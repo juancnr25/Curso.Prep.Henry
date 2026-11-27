@@ -1,0 +1,82 @@
+name: Compilar APK del Lector
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'celta/**'
+      - 'lector-apk/**'
+      - '.github/workflows/lector-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lector-apk
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Copiar la app web
+        run: |
+          rm -rf www && mkdir www
+          cp -r ../celta/. www/
+          rm -f www/sw.js www/README.md
+
+      - name: Crear proyecto Android
+        run: |
+          rm -rf android
+          npx cap add android
+
+      - name: Íconos, permisos, versión y firma
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: bash scripts/patch-android.sh
+
+      - name: Sincronizar web con Android
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: lector-apk/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Renombrar APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Lector.apk
+
+      - name: Guardar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lector-APK
+          path: lector-apk/Lector.apk
+
+      - name: Publicar Release con el APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lector-apk-v${{ github.run_number }}
+          name: Lector APK (compilación ${{ github.run_number }})
+          body: |
+            APK del Lector de libros para Android. Instálalo encima de la versión anterior: conservas tu biblioteca.
+            Descarga directa de la última versión: https://github.com/juancnr25/Curso.Prep.Henry/releases/latest/download/Lector.apk
+          files: lector-apk/Lector.apk
+          make_latest: true

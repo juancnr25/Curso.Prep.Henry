@@ -1,0 +1,7 @@
+{
+  "appId": "com.jc.lector",
+  "appName": "Lector",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#2b3a30" }
+}
