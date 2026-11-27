@@ -1,13 +1,13 @@
 {
-  "name": "El sueño del celta",
-  "short_name": "El celta",
-  "description": "Lector personal: el texto del libro se importa y queda solo en tu dispositivo.",
+  "name": "Lector de libros",
+  "short_name": "Lector",
+  "description": "Convierte PDF, EPUB, DOCX, TXT, MD y HTML en libros para leer con efecto de hoja. Todo queda en tu dispositivo.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#2b3a30",
+  "background_color": "#3a2e24",
   "theme_color": "#3a2e24",
   "icons": [
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},

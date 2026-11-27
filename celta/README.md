@@ -1,5 +1,6 @@
-# Lector — El sueño del celta
+# Lector de libros (PWA)
 
-PWA de lectura con fondo blanco, oscuro o papel, tamaño de letra ajustable y efecto de paso de página.
+Convierte PDF, EPUB, DOCX, TXT, Markdown y HTML en libros para leer con fondo blanco, oscuro o papel, letra ajustable y efecto de hoja.
 
-Este repositorio **no contiene el texto del libro**. El texto se importa desde un archivo local la primera vez y queda guardado solo en el dispositivo (IndexedDB).
+- La conversión ocurre en el navegador (pdf.js y fflate incluidos en `vendor/`).
+- Los libros se guardan solo en el dispositivo (IndexedDB). Este repositorio no contiene ningún libro.
