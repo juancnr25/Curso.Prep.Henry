@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#3a2e24">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="El sueño del celta">
+<title>El sueño del celta · Mario Vargas Llosa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Literata:opsz,wght@7..72,400;7..72,500;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --fs:19px; --lh:1.6; --font:'Literata', Georgia, 'Iowan Old Style', serif;
+  --ui:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --desk:#e7e5e1; --paper:#ffffff; --ink:#1f1d1a; --muted:#8a857c; --rule:#d9d4cb;
+  --accent:#8b3a2a; --panel:rgba(255,255,255,.92); --panel-ink:#1f1d1a; --shadow:0 10px 40px rgba(0,0,0,.18);
+  --tex:none; --page-h:600px; --pad-x:28px; --pad-y:20px;
+}
+html[data-theme="dark"]{
+  --desk:#0d0d0f; --paper:#18181b; --ink:#d9d4ca; --muted:#7c786f; --rule:#2e2d2b;
+  --accent:#d7926b; --panel:rgba(30,30,34,.94); --panel-ink:#e6e1d7; --shadow:0 10px 40px rgba(0,0,0,.6);
+}
+html[data-theme="paper"]{
+  --desk:#3a2e24; --paper:#efe1c3; --ink:#3a2c1d; --muted:#8c7556; --rule:#cdb68e;
+  --accent:#8b3a1e; --panel:rgba(244,234,212,.95); --panel-ink:#3a2c1d; --shadow:0 14px 50px rgba(0,0,0,.45);
+  --tex:
+    radial-gradient(ellipse at 50% 50%, rgba(255,250,235,0) 55%, rgba(120,84,40,.22) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .4 0 0 0 0 .18 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.02 .4' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .3 0 0 0 0 .15 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--desk);color:var(--ink);transition:background .35s}
+html[data-theme="paper"] body{background:radial-gradient(ellipse at 50% 30%,#4a3b2d 0%,#2c221a 100%)}
+body{font-family:var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+
+/* ===== Escenario y hoja ===== */
+#stage{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden;perspective:2200px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.sheet{grid-area:1/1;position:relative;width:min(100vw,740px);height:100dvh;background-color:var(--paper);background-image:var(--tex);
+  color:var(--ink);display:flex;flex-direction:column;padding:calc(var(--pad-y) + env(safe-area-inset-top)) var(--pad-x) calc(var(--pad-y) + env(safe-area-inset-bottom));
+  transition:background-color .35s,color .35s;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform-origin:left center}
+@media (min-width:760px){
+  .sheet{height:calc(100dvh - 48px);border-radius:3px 8px 8px 3px;box-shadow:var(--shadow)}
+  .sheet::before{content:"";position:absolute;inset:0 auto 0 0;width:26px;border-radius:3px 0 0 3px;pointer-events:none;
+    background:linear-gradient(90deg,rgba(0,0,0,.16),rgba(0,0,0,0))}
+}
+.run{display:flex;justify-content:space-between;align-items:center;gap:12px;font:500 11px/1.5 var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);height:22px;flex:none;opacity:.9}
+.run span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot{flex:none;height:22px;display:flex;align-items:flex-end;justify-content:center;font:500 12px/1 var(--ui);color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.05em}
+.clip{flex:1;overflow:hidden;position:relative;margin:6px 0}
+.flow{font-family:var(--font);font-size:var(--fs);line-height:var(--lh);column-fill:auto;will-change:transform;
+  hyphens:auto;-webkit-hyphens:auto;text-rendering:optimizeLegibility;font-feature-settings:"onum" 1,"kern" 1}
+.flow.justify p{text-align:justify}
+.flow p{margin:0;text-indent:1.4em;orphans:2;widows:2}
+.flow p.first{text-indent:0}
+.flow p.first.cap::first-letter{float:left;font-size:3.35em;line-height:.82;padding:.06em .08em 0 0;color:var(--accent);font-weight:500}
+.fullpage{height:var(--page-h);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-after:column;-webkit-column-break-after:always;break-inside:avoid;overflow:hidden}
+.cover h1{font-family:var(--font);font-weight:500;font-size:2.4em;line-height:1.08;margin:0 0 .5em;letter-spacing:-.01em}
+.cover .author{font-variant:small-caps;letter-spacing:.18em;font-size:1em;color:var(--muted)}
+.orn{display:block;width:80px;height:1px;background:var(--rule);margin:1.6em auto;position:relative}
+.orn::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;background:var(--accent);transform:translate(-50%,-50%) rotate(45deg)}
+.copy{font-size:.72em;line-height:1.6;color:var(--muted);justify-content:flex-end;padding-bottom:2em}
+.dedic{font-style:italic;font-size:.95em;line-height:1.8}
+.epi{max-width:22em;font-style:italic;font-size:.92em;line-height:1.7;text-align:left}
+.epi .who{font-style:normal;font-variant:small-caps;letter-spacing:.12em;margin-top:1.2em;text-align:right;color:var(--muted)}
+.epi .src{font-style:italic;text-align:right;color:var(--muted)}
+.part h2{font-family:var(--font);font-weight:500;font-size:2.1em;margin:0;letter-spacing:.02em}
+.part .lab{font:500 .62em/1 var(--ui);letter-spacing:.3em;text-transform:uppercase;color:var(--muted);margin-bottom:1.4em}
+.chead{text-align:center;padding-top:calc(var(--page-h) * .14);margin-bottom:2.2em;break-inside:avoid;break-after:avoid}
+.chead .num{font-weight:500;font-size:2.2em;line-height:1;color:var(--accent);letter-spacing:.06em}
+.chead .ttl{font-weight:500;font-size:1.8em;line-height:1.1}
+.sec-epi{margin:0 auto 2.2em;max-width:18em;font-style:italic;font-size:.88em;line-height:1.6;text-align:left;break-inside:avoid}
+.sec-epi .who{font-style:normal;font-variant:small-caps;letter-spacing:.12em;text-align:right;color:var(--muted);margin-top:.5em}
+.flow p.sign{text-align:right;font-style:italic;color:var(--muted);text-indent:0;margin-top:1em}
+.end{display:inline-block;width:1px;height:1px}
+
+/* hojas animadas */
+.leafwrap{grid-area:1/1;position:relative;z-index:5;pointer-events:none;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transform-origin:left center}
+.leafwrap>.sheet{position:absolute;inset:0;width:100%!important;height:100%!important;margin:0}
+.leafback{position:absolute;inset:0;background-color:var(--paper);background-image:var(--tex);transform:rotateY(180deg);backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:8px 3px 3px 8px}
+.leafback .shade{background:linear-gradient(270deg,rgba(0,0,0,.04) 0%,rgba(0,0,0,.22) 100%)}
+.leaf{pointer-events:none}
+.shade{position:absolute;inset:0;pointer-events:none;opacity:0;border-radius:inherit}
+.leaf .shade{background:linear-gradient(90deg,rgba(0,0,0,.05) 0%,rgba(0,0,0,.28) 100%)}
+.under-shade{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;background:linear-gradient(90deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 60%)}
+
+/* ===== Barras ===== */
+.bar{position:fixed;left:0;right:0;z-index:20;background:var(--panel);color:var(--panel-ink);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);
+  transition:transform .28s cubic-bezier(.3,.7,.3,1),opacity .28s;display:flex;align-items:center;gap:8px;padding:8px 10px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+#top{top:0;padding-top:calc(8px + env(safe-area-inset-top));transform:translateY(-110%);opacity:0}
+#bottom{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom));transform:translateY(110%);opacity:0;flex-direction:column;align-items:stretch;gap:6px}
+body.ui #top,body.ui #bottom{transform:none;opacity:1}
+.ibtn{width:42px;height:42px;border:0;background:transparent;color:inherit;border-radius:12px;display:grid;place-items:center;cursor:pointer;flex:none}
+.ibtn:active{background:rgba(127,127,127,.18)}
+.ibtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#top .t{flex:1;min-width:0;text-align:center}
+#top .t b{display:block;font:600 15px/1.2 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .t small{display:block;font:12px/1.3 var(--ui);opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog-row{display:flex;align-items:center;gap:10px;font:500 12px/1 var(--ui);font-variant-numeric:tabular-nums}
+.prog-row span{min-width:44px;opacity:.75}
+.prog-row span:last-child{text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:28px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--v,0%),rgba(127,127,127,.3) var(--v,0%))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:rgba(127,127,127,.3)}
+input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--paper);border:2px solid var(--accent);margin-top:-8px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--paper);border:2px solid var(--accent)}
+#scrubLabel{text-align:center;font:12px/1.2 var(--ui);opacity:.7;min-height:15px}
+
+/* ===== Paneles ===== */
+.scrim{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.panel{position:fixed;z-index:31;background:var(--panel);color:var(--panel-ink);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);transition:transform .32s cubic-bezier(.3,.7,.3,1);font-family:var(--ui)}
+#settings{left:0;right:0;bottom:0;margin:0 auto;max-width:560px;border-radius:20px 20px 0 0;transform:translateY(105%);padding:10px 20px calc(22px + env(safe-area-inset-bottom));max-height:86dvh;overflow:auto}
+#settings.on{transform:none}
+.grab{width:40px;height:5px;border-radius:5px;background:rgba(127,127,127,.4);margin:0 auto 12px}
+.row{margin:14px 0}
+.row>label{display:block;font:600 12px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase;opacity:.6;margin-bottom:10px}
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.sw{border:2px solid transparent;border-radius:14px;height:64px;cursor:pointer;display:flex;align-items:flex-end;justify-content:center;padding:8px;font:600 12px/1 var(--ui);box-shadow:inset 0 0 0 1px rgba(127,127,127,.3)}
+.sw[aria-pressed=true]{border-color:var(--accent)}
+.sw.light{background:#fff;color:#222}
+.sw.dark{background:#18181b;color:#ddd}
+.sw.paper{background-color:#efe1c3;color:#3a2c1d;background-image:radial-gradient(ellipse,rgba(0,0,0,0) 50%,rgba(120,84,40,.25) 100%)}
+.sizer{display:flex;align-items:center;gap:12px}
+.sizer .a{font-family:Georgia,serif;width:28px;text-align:center;opacity:.8}
+.sizer .val{min-width:42px;text-align:right;font:500 13px/1 var(--ui);font-variant-numeric:tabular-nums;opacity:.7}
+.seg{display:flex;background:rgba(127,127,127,.14);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:inherit;padding:9px 4px;border-radius:9px;font:500 13px/1.1 var(--ui);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.18);color:var(--ink)}
+.seg.fonts button:nth-child(1){font-family:'Literata',Georgia,serif}
+.seg.fonts button:nth-child(2){font-family:'EB Garamond',Garamond,serif;font-size:15px}
+.seg.fonts button:nth-child(3){font-family:var(--ui)}
+#toc{top:0;bottom:0;left:0;width:min(86vw,360px);transform:translateX(-105%);overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 0 calc(24px + env(safe-area-inset-bottom));box-shadow:var(--shadow)}
+#toc.on{transform:none}
+#toc h3{font:600 12px/1 var(--ui);letter-spacing:.14em;text-transform:uppercase;opacity:.55;margin:18px 22px 8px}
+#toc .book{padding:6px 22px 10px;border-bottom:1px solid rgba(127,127,127,.2)}
+#toc .book b{font:600 18px/1.25 'Literata',Georgia,serif;display:block}
+#toc .book small{opacity:.6;font-size:13px}
+#toc button{display:flex;width:100%;align-items:center;gap:12px;border:0;background:transparent;color:inherit;text-align:left;padding:11px 22px;font:15px/1.3 var(--ui);cursor:pointer}
+#toc button:active{background:rgba(127,127,127,.15)}
+#toc button .n{font-family:'Literata',Georgia,serif;min-width:34px;color:var(--accent);font-weight:500}
+#toc button .pc{margin-left:auto;font-size:12px;opacity:.5;font-variant-numeric:tabular-nums}
+#toc button.cur{background:rgba(127,127,127,.13);font-weight:600}
+#hint{position:fixed;left:50%;bottom:calc(40px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:25;background:rgba(20,20,20,.82);color:#fff;font:13px/1.35 var(--ui);padding:10px 16px;border-radius:14px;text-align:center;opacity:0;transition:opacity .4s;pointer-events:none;max-width:88vw}
+#hint.on{opacity:1}
+#importer{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(ellipse at 50% 30%,#2b3a30 0%,#1c231e 100%);color:#efe4cc;font-family:var(--ui);text-align:center}
+#importer[hidden]{display:none}
+#importer .box{max-width:440px}
+#importer h1{font:500 34px/1.1 'Literata',Georgia,serif;margin:0 0 6px;color:#f3e9d2}
+#importer .by{font-variant:small-caps;letter-spacing:.16em;color:#d6b678;margin-bottom:26px}
+#importer p{font-size:15px;line-height:1.55;opacity:.85;margin:0 0 14px}
+#importer .go{display:inline-flex;align-items:center;gap:10px;margin-top:10px;background:#d6b678;color:#1f2a22;border:0;border-radius:14px;padding:14px 22px;font:600 16px/1 var(--ui);cursor:pointer}
+#importer .msg{min-height:22px;margin-top:16px;font-size:14px;color:#f0b9a0}
+#importer .small{font-size:12.5px;opacity:.6;margin-top:22px}
+.danger{width:100%;margin-top:6px;border:1px solid rgba(160,60,40,.45);background:transparent;color:#b5482c;border-radius:12px;padding:11px;font:500 13px/1 var(--ui);cursor:pointer}
+html[data-theme="dark"] .danger{color:#e48b6e}
+@media (prefers-reduced-motion:reduce){.bar,.panel{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="sheet" id="sheet">
+    <div class="run"><span>El sueño del celta</span><span class="runR"></span></div>
+    <div class="clip"><div class="flow"></div></div>
+    <div class="foot"></div>
+  </div>
+</div>
+
+<header class="bar" id="top">
+  <button class="ibtn" id="btnToc" aria-label="Índice"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  <div class="t"><b>El sueño del celta</b><small id="topSub">Mario Vargas Llosa</small></div>
+  <button class="ibtn" id="btnSet" aria-label="Ajustes de lectura"><svg viewBox="0 0 24 24"><path d="M4 19 9.5 5h1L16 19M6.2 14h7.6"/><path d="M17 19l2.5-6.5h.5L22.5 19M18 17h3.8" stroke-width="1.5"/></svg></button>
+</header>
+
+<footer class="bar" id="bottom">
+  <div id="scrubLabel"></div>
+  <div class="prog-row"><span id="pctL">0%</span><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Avance en el libro"><span id="pageL"></span></div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+
+<aside class="panel" id="toc" aria-label="Índice">
+  <div class="book"><b>El sueño del celta</b><small>Mario Vargas Llosa</small></div>
+  <div id="tocList"></div>
+</aside>
+
+<section class="panel" id="settings" aria-label="Ajustes de lectura">
+  <div class="grab"></div>
+  <div class="row"><label>Fondo</label>
+    <div class="themes">
+      <button class="sw light" data-theme="light">Blanco</button>
+      <button class="sw dark" data-theme="dark">Oscuro</button>
+      <button class="sw paper" data-theme="paper">Papel</button>
+    </div>
+  </div>
+  <div class="row"><label>Tamaño de letra</label>
+    <div class="sizer"><span class="a" style="font-size:14px">A</span><input type="range" id="fs" min="14" max="32" step="1"><span class="a" style="font-size:24px">A</span><span class="val" id="fsVal"></span></div>
+  </div>
+  <div class="row"><label>Tipografía</label>
+    <div class="seg fonts" id="fontSeg">
+      <button data-font="literata">Literata</button><button data-font="garamond">Garamond</button><button data-font="sans">Sans</button>
+    </div>
+  </div>
+  <div class="row"><label>Interlineado</label>
+    <div class="seg" id="lhSeg"><button data-lh="1.4">Compacto</button><button data-lh="1.6">Normal</button><button data-lh="1.85">Amplio</button></div>
+  </div>
+  <div class="row"><label>Alineación</label>
+    <div class="seg" id="alSeg"><button data-al="justify">Justificado</button><button data-al="left">Izquierda</button></div>
+  </div>
+  <div class="row"><label>Efecto al cambiar página</label>
+    <div class="seg" id="fxSeg"><button data-fx="curl">Hoja 3D</button><button data-fx="slide">Deslizar</button><button data-fx="fade">Fundido</button><button data-fx="none">Ninguno</button></div>
+  </div>
+  <div class="row"><button class="danger" id="btnWipe">Quitar el libro de este dispositivo</button></div>
+</section>
+
+<div id="hint">Toca el borde derecho o izquierdo para pasar página.<br>Toca el centro para abrir el menú.</div>
+
+<div id="importer" hidden>
+  <div class="box">
+    <h1>El sueño del celta</h1>
+    <div class="by">Mario Vargas Llosa</div>
+    <p>Este lector no trae el texto del libro. Importa tu archivo <b>El_sueno_del_celta.libro.json</b> una sola vez; quedará guardado solo en este dispositivo.</p>
+    <button class="go" id="pick">Importar libro</button>
+    <input type="file" id="file" hidden>
+    <div class="msg" id="impMsg"></div>
+    <div class="small" id="impTip"></div>
+  </div>
+</div>
+<script>
+function startReader(DATA){
+'use strict';
+const FONTS = {literata:"'Literata', Georgia, 'Iowan Old Style', serif", garamond:"'EB Garamond', Garamond, 'Palatino Linotype', Palatino, serif", sans:"system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"};
+const GAP = 48;
+const KEY = 'celta-lector-v1';
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* ---------- Unidades ---------- */
+const units = [{id:'portada', title:'Portada', label:'Portada', kind:'front', paras:[]}];
+DATA.units.forEach(u => units.push(Object.assign({}, u, {label: u.kind==='chapter' ? 'Capítulo ' + u.title : u.title})));
+const uChars = units.map(u => u.kind==='front' ? 600 : u.paras.reduce((a,p)=>a+p.length,0));
+const before = []; let tot = 0; uChars.forEach((c,i)=>{before[i]=tot; tot+=c;});
+const partOfUnit = []; let curPart = '';
+units.forEach((u,i)=>{ if(u.part) curPart=u.part; if(u.kind!=='chapter') curPart = (u.kind==='front'?'':''); partOfUnit[i]=curPart; });
+
+/* ---------- Ajustes ---------- */
+const def = {theme:'paper', fs: innerWidth < 500 ? 19 : 21, font:'literata', lh:1.6, al:'justify', fx:'curl'};
+let S = Object.assign({}, def), pos = {u:1, a:0};
+try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw) { Object.assign(S, raw.s||{}); if (raw.p) pos = raw.p; } } catch(e) {}
+if (!(pos.u >= 0 && pos.u < units.length)) pos = {u:0, a:0};
+function sig(){ return [W, H, S.fs, S.font, S.lh, S.al].join('|'); }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({s:S, p:{u:cur.u, a:getAnchor(), pg:cur.page, sig:sig()}})); } catch(e) {} }
+
+/* ---------- Estado de página ---------- */
+const sheet = $('#sheet'), clip = sheet.querySelector('.clip'), flow = sheet.querySelector('.flow');
+const foot = sheet.querySelector('.foot'), runR = sheet.querySelector('.runR');
+let cur = {u:-1, page:0, pages:1, a:0, dirty:false}, W = 0, H = 0, paraEls = [];
+
+function applyStyle(){
+  const r = document.documentElement;
+  r.dataset.theme = S.theme;
+  r.style.setProperty('--fs', S.fs + 'px');
+  r.style.setProperty('--lh', S.lh);
+  r.style.setProperty('--font', FONTS[S.font] || FONTS.literata);
+  const padX = Math.round(Math.max(20, Math.min(56, innerWidth * 0.065)));
+  r.style.setProperty('--pad-x', padX + 'px');
+  flow.classList.toggle('justify', S.al === 'justify');
+  const tc = {light:'#e7e5e1', dark:'#0d0d0f', paper:'#3a2e24'}[S.theme];
+  document.querySelector('meta[name=theme-color]').setAttribute('content', tc);
+}
+
+function unitHTML(i){
+  const u = units[i];
+  if (u.kind === 'front') {
+    const f = DATA.front;
+    return `<div class="fullpage cover"><h1>${esc(f.title)}</h1><span class="orn"></span><div class="author">${esc(f.author)}</div></div>`+
+      `<div class="fullpage copy">${f.copyright.map(esc).join('<br>')}</div>`+
+      `<div class="fullpage dedic">${f.dedication.map(esc).join('<br>')}</div>`+
+      `<div class="fullpage"><div class="epi">${f.epigraph.map(esc).join('<br>')}<div class="who">${esc(f.epigraphAuthor)}</div><div class="src">${esc(f.epigraphSource)}</div></div></div>`+
+      `<span class="end"></span>`;
+  }
+  let h = '';
+  if (u.part) h += `<div class="fullpage part"><div class="lab">${({'El Congo':'Primera parte','La Amazonía':'Segunda parte','Irlanda':'Tercera parte'})[u.part]||''}</div><h2>${esc(u.part)}</h2><span class="orn"></span></div>`;
+  h += u.kind === 'chapter' ? `<div class="chead"><div class="num">${u.title}</div><span class="orn"></span></div>`
+                           : `<div class="chead"><div class="ttl">${esc(u.title)}</div><span class="orn"></span></div>`;
+  if (u.epigraph) h += `<div class="sec-epi">${u.epigraph.map(esc).join('<br>')}<div class="who">${esc(u.epigraphAuthor)}</div></div>`;
+  u.paras.forEach((p, k) => {
+    let cls = '';
+    if (k === 0) cls = 'first' + (/^[A-Za-zÁÉÍÓÚÑ¿¡]/.test(p) && !/^[¿¡]/.test(p) ? ' cap' : '');
+    if (u.id === 'epilogo' && /^Madrid, \d/.test(p)) cls = 'sign';
+    h += `<p data-i="${k}"${cls ? ` class="${cls}"` : ''}>${esc(p)}</p>`;
+  });
+  return h + '<span class="end"></span>';
+}
+
+function measure(){
+  clip.style.width = ''; clip.style.height = '';
+  W = Math.floor(clip.getBoundingClientRect().width);
+  H = Math.floor(clip.getBoundingClientRect().height);
+  clip.style.width = W + 'px'; clip.style.height = H + 'px';
+  document.documentElement.style.setProperty('--page-h', H + 'px');
+  flow.style.width = W + 'px'; flow.style.height = H + 'px';
+  flow.style.columnWidth = W + 'px'; flow.style.columnGap = GAP + 'px';
+}
+function countPages(){
+  const end = flow.querySelector('.end');
+  const f = flow.getBoundingClientRect(), r = end.getBoundingClientRect();
+  return Math.max(1, Math.floor((r.left - f.left + 2) / (W + GAP)) + 1);
+}
+function pageOf(el){
+  const r = (el.getClientRects()[0]) || el.getBoundingClientRect();
+  const f = flow.getBoundingClientRect();
+  return Math.max(0, Math.floor((r.left - f.left + 2) / (W + GAP)));
+}
+function renderUnit(i){
+  flow.style.transform = 'translateX(0)';
+  flow.innerHTML = unitHTML(i);
+  cur.u = i;
+  paraEls = Array.from(flow.querySelectorAll('p[data-i]'));
+  cur.pages = countPages();
+}
+function show(page){
+  cur.page = Math.max(0, Math.min(cur.pages - 1, page));
+  cur.dirty = true;
+  flow.style.transform = `translateX(${-cur.page * (W + GAP)}px)`;
+  const u = units[cur.u];
+  runR.textContent = u.kind === 'front' ? '' : (partOfUnit[cur.u] ? partOfUnit[cur.u] + ' · ' : '') + (u.kind==='chapter' ? u.title : u.title);
+  foot.textContent = u.kind === 'front' ? '' : `${cur.page + 1} / ${cur.pages}`;
+  updateUI();
+}
+function anchor(){
+  if (!paraEls.length || cur.page === 0) return 0;
+  let lo = 0, hi = paraEls.length - 1, k = paraEls.length;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (pageOf(paraEls[m]) >= cur.page) { k = m; hi = m - 1; } else lo = m + 1; }
+  if (k >= paraEls.length) return paraEls.length - 1;
+  if (k === 0) return 0;
+  const r = paraEls[k].getClientRects()[0], f = flow.getBoundingClientRect();
+  return (pageOf(paraEls[k]) === cur.page && r && r.top - f.top < 4) ? k : k - 1;
+}
+function getAnchor(){ if (cur.dirty) { cur.a = anchor(); cur.dirty = false; } return cur.a; }
+function goTo(u, a, opts){
+  opts = opts || {};
+  if (u !== cur.u || opts.force) renderUnit(u);
+  let page = 0;
+  if (a === 'last') page = cur.pages - 1;
+  else if (opts.page != null) page = opts.page;
+  else if (a > 0 && paraEls[a]) page = pageOf(paraEls[a]);
+  show(page);
+  if (a !== 'last' && opts.page == null) { cur.a = a; cur.dirty = false; }
+}
+function relayout(){
+  const a = cur.u >= 0 ? getAnchor() : pos.a;
+  const u = cur.u >= 0 ? cur.u : pos.u;
+  const s0 = sig(), p0 = cur.page, n0 = cur.pages, u0 = cur.u, dirty0 = cur.dirty;
+  applyStyle(); measure();
+  renderUnit(u);
+  if (u === u0 && sig() === s0 && cur.pages === n0) { show(p0); cur.a = a; cur.dirty = dirty0; }
+  else goTo(u, a);
+  save();
+}
+
+/* ---------- Pasar página con efecto ---------- */
+let anims = [], cleanup = null;
+function finishAnims(){ anims.forEach(a => { try { a.finish(); } catch(e){} }); anims = []; if (cleanup) { cleanup(); cleanup = null; } }
+function makeLeaf(){
+  const w = document.createElement('div'); w.className = 'leafwrap';
+  w.style.width = sheet.offsetWidth + 'px'; w.style.height = sheet.offsetHeight + 'px';
+  const c = sheet.cloneNode(true); c.removeAttribute('id'); c.classList.add('leaf');
+  const s = document.createElement('div'); s.className = 'shade'; c.appendChild(s);
+  const b = document.createElement('div'); b.className = 'leafback'; const bs = document.createElement('div'); bs.className = 'shade'; b.appendChild(bs);
+  w.append(c, b);
+  return {w, c, b, front:s, back:bs};
+}
+function turn(dir){
+  finishAnims();
+  let tu = cur.u, tp = cur.page + dir;
+  if (tp >= cur.pages) { if (cur.u >= units.length - 1) return bump(dir); tu = cur.u + 1; tp = 0; }
+  else if (tp < 0) { if (cur.u <= 0) return bump(dir); tu = cur.u - 1; tp = 'last'; }
+  const apply = () => { if (tu !== cur.u) goTo(tu, tp === 'last' ? 'last' : 0); else show(tp); save(); };
+  const fx = S.fx;
+  if (fx === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
+  const stage = $('#stage');
+  const old = makeLeaf(); stage.appendChild(old.w);
+  apply();
+  let leaf = old, under = null;
+  if (dir < 0) { leaf = makeLeaf(); stage.appendChild(leaf.w); under = old; under.w.style.zIndex = 4; }
+  const ushade = document.createElement('div'); ushade.className = 'under-shade';
+  ushade.style.gridArea = '1/1'; ushade.style.position = 'relative';
+  ushade.style.width = sheet.offsetWidth + 'px'; ushade.style.height = sheet.offsetHeight + 'px';
+  if (under) ushade.style.zIndex = 4;
+  stage.insertBefore(ushade, leaf.w);
+  const o = {fill:'forwards'};
+  let dur;
+  if (fx === 'curl') {
+    dur = 720; o.duration = dur; o.easing = 'cubic-bezier(.45,.05,.35,1)';
+    let rot = [{transform:'rotateY(0deg)'},{transform:'rotateY(-180deg)'}];
+    let fr  = [{opacity:0},{opacity:.6, offset:.5},{opacity:.6}];
+    let bk  = [{opacity:.6},{opacity:.6, offset:.5},{opacity:0}];
+    let fade = [{opacity:1},{opacity:1, offset:.82},{opacity:0}];
+    let us  = [{opacity:.9},{opacity:0}];
+    if (dir < 0) { rot = rot.slice().reverse(); fr = [{opacity:.6},{opacity:.6, offset:.5},{opacity:0}]; bk = [{opacity:0},{opacity:.6, offset:.5},{opacity:.6}]; fade = [{opacity:0},{opacity:1, offset:.18},{opacity:1}]; us = [{opacity:0},{opacity:.9}]; }
+    anims.push(leaf.w.animate(rot, o));
+    anims.push(leaf.front.animate(fr, o));
+    anims.push(leaf.back.animate(bk, o));
+    anims.push(leaf.c.animate(fade, Object.assign({}, o, {easing:'linear'})));
+    anims.push(leaf.b.animate(fade, Object.assign({}, o, {easing:'linear'})));
+    anims.push(ushade.animate(us, Object.assign({}, o, {easing:'ease-out'})));
+  } else if (fx === 'slide') {
+    dur = 380; o.duration = dur; o.easing = 'cubic-bezier(.32,.62,.28,1)';
+    const a = {transform:'translateX(0)', boxShadow:'0 0 30px rgba(0,0,0,.35)'}, b = {transform:'translateX(-104%)', boxShadow:'0 0 30px rgba(0,0,0,.35)'};
+    anims.push(leaf.w.animate(dir > 0 ? [a, b] : [b, a], o));
+  } else {
+    dur = 300; o.duration = dur; o.easing = 'ease';
+    anims.push(leaf.w.animate(dir > 0 ? [{opacity:1},{opacity:0}] : [{opacity:0},{opacity:1}], o));
+  }
+  const done = () => { leaf.w.remove(); if (under) under.w.remove(); ushade.remove(); };
+  cleanup = done;
+  anims[0].onfinish = () => { if (cleanup === done) { done(); cleanup = null; anims = []; } };
+}
+function bump(dir){
+  sheet.animate([{transform:'translateX(0)'},{transform:`translateX(${-dir*10}px)`},{transform:'translateX(0)'}], {duration:260, easing:'ease-out'});
+}
+
+/* ---------- UI ---------- */
+const scrub = $('#scrub');
+let scrubbing = false;
+function progress(){ return (before[cur.u] + uChars[cur.u] * ((cur.page + 1) / cur.pages)) / tot; }
+function updateUI(){
+  const p = progress();
+  $('#pctL').textContent = Math.round(p * 100) + '%';
+  const u = units[cur.u];
+  $('#pageL').textContent = u.kind === 'front' ? '' : `${cur.page + 1}/${cur.pages}`;
+  $('#topSub').textContent = u.kind === 'front' ? 'Mario Vargas Llosa' : (partOfUnit[cur.u] ? partOfUnit[cur.u] + ' · ' : '') + u.label;
+  if (!scrubbing) { scrub.value = Math.round(p * 1000); scrub.style.setProperty('--v', (p * 100) + '%'); $('#scrubLabel').textContent = ''; }
+  document.querySelectorAll('#tocList button').forEach(b => b.classList.toggle('cur', +b.dataset.u === cur.u));
+}
+function locate(frac){
+  const target = frac * tot;
+  let u = 0; while (u < units.length - 1 && before[u + 1] <= target) u++;
+  let rem = target - before[u], a = 0;
+  const ps = units[u].paras;
+  for (let k = 0; k < ps.length; k++) { if (rem < ps[k].length) { a = k; break; } rem -= ps[k].length; a = k; }
+  return {u, a};
+}
+scrub.addEventListener('input', () => {
+  scrubbing = true;
+  const f = scrub.value / 1000, L = locate(f);
+  scrub.style.setProperty('--v', (f * 100) + '%');
+  $('#scrubLabel').textContent = `${(partOfUnit[L.u] ? partOfUnit[L.u] + ' · ' : '')}${units[L.u].label} · ${Math.round(f * 100)}%`;
+});
+scrub.addEventListener('change', () => {
+  const L = locate(scrub.value / 1000);
+  scrubbing = false; finishAnims(); goTo(L.u, L.a); save();
+});
+
+function buildToc(){
+  const box = $('#tocList'); let h = '', part = null;
+  units.forEach((u, i) => {
+    if (u.part && u.part !== part) { part = u.part; h += `<h3>${esc(part)}</h3>`; }
+    if (u.kind !== 'chapter' && u.kind !== 'front' && part !== '') { part = ''; h += `<h3>Final</h3>`; }
+    const pc = Math.round(before[i] / tot * 100);
+    h += `<button data-u="${i}"><span class="n">${u.kind === 'chapter' ? u.title : '·'}</span><span>${u.kind === 'chapter' ? 'Capítulo ' + u.title : esc(u.title)}</span><span class="pc">${pc}%</span></button>`;
+  });
+  box.innerHTML = h;
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; finishAnims(); goTo(+b.dataset.u, 0); save(); closePanels(); setUI(false); });
+}
+
+const scrim = $('#scrim');
+function openPanel(id){ closePanels(); $(id).classList.add('on'); scrim.classList.add('on'); }
+function closePanels(){ document.querySelectorAll('.panel.on').forEach(p => p.classList.remove('on')); scrim.classList.remove('on'); }
+function setUI(on){ document.body.classList.toggle('ui', on); }
+scrim.addEventListener('click', closePanels);
+$('#btnToc').addEventListener('click', () => openPanel('#toc'));
+$('#btnSet').addEventListener('click', () => openPanel('#settings'));
+
+function syncControls(){
+  document.querySelectorAll('[data-theme]').forEach(b => b.tagName === 'BUTTON' && b.setAttribute('aria-pressed', b.dataset.theme === S.theme));
+  document.querySelectorAll('[data-font]').forEach(b => b.setAttribute('aria-pressed', b.dataset.font === S.font));
+  document.querySelectorAll('[data-lh]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.lh === +S.lh));
+  document.querySelectorAll('[data-al]').forEach(b => b.setAttribute('aria-pressed', b.dataset.al === S.al));
+  document.querySelectorAll('[data-fx]').forEach(b => b.setAttribute('aria-pressed', b.dataset.fx === S.fx));
+  const fs = $('#fs'); fs.value = S.fs; fs.style.setProperty('--v', ((S.fs - 14) / 18 * 100) + '%'); $('#fsVal').textContent = S.fs + ' px';
+}
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.theme) { S.theme = b.dataset.theme; applyStyle(); save(); }
+  else if (b.dataset.font) { S.font = b.dataset.font; relayout(); }
+  else if (b.dataset.lh) { S.lh = +b.dataset.lh; relayout(); }
+  else if (b.dataset.al) { S.al = b.dataset.al; relayout(); }
+  else if (b.dataset.fx) { S.fx = b.dataset.fx; save(); }
+  syncControls();
+});
+let fsRaf = 0;
+$('#fs').addEventListener('input', e => {
+  S.fs = +e.target.value; syncControls();
+  cancelAnimationFrame(fsRaf); fsRaf = requestAnimationFrame(relayout);
+});
+
+/* ---------- Entrada: toques, gestos, teclado ---------- */
+const stage = $('#stage');
+let tx = 0, ty = 0, tt = 0, moved = false, touchUsed = false;
+stage.addEventListener('touchstart', e => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tt = Date.now(); moved = false; touchUsed = true; }, {passive:true});
+stage.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.abs(t.clientX - tx) > 10 || Math.abs(t.clientY - ty) > 10) moved = true; }, {passive:true});
+stage.addEventListener('touchend', e => {
+  const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+  if (moved && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { e.preventDefault(); if (document.body.classList.contains('ui')) setUI(false); turn(dx < 0 ? 1 : -1); }
+  else if (!moved && Date.now() - tt < 500) { e.preventDefault(); tap(t.clientX); }
+}, {passive:false});
+stage.addEventListener('click', e => { if (touchUsed) return; tap(e.clientX); });
+function tap(x){
+  if (document.body.classList.contains('ui')) { setUI(false); return; }
+  const w = innerWidth;
+  if (x < w * 0.3) turn(-1); else if (x > w * 0.7) turn(1); else setUI(true);
+}
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (['ArrowRight','PageDown',' '].includes(e.key)) { e.preventDefault(); turn(1); }
+  else if (['ArrowLeft','PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
+  else if (e.key === 'Escape') { closePanels(); setUI(false); }
+});
+let wheelLock = 0;
+stage.addEventListener('wheel', e => { if (Date.now() < wheelLock) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (Math.abs(d) < 12) return; wheelLock = Date.now() + 450; turn(d > 0 ? 1 : -1); }, {passive:true});
+
+let rz = 0;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { finishAnims(); relayout(); }, 150); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+/* ---------- Inicio ---------- */
+applyStyle(); buildToc(); syncControls(); measure();
+goTo(pos.u, pos.a, {force:true, page: pos.sig === sig() ? pos.pg : null});
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => relayout());
+let seen = false; try { seen = !!localStorage.getItem(KEY + '-hint'); localStorage.setItem(KEY + '-hint', '1'); } catch(e) {}
+if (!seen) { const h = $('#hint'); setTimeout(() => h.classList.add('on'), 400); setTimeout(() => h.classList.remove('on'), 4200); }
+}
+
+/* ---------- Almacenamiento local del libro (IndexedDB) ---------- */
+const DB = 'celta-lector', ST = 'libro';
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function dbGet(){ const db = await idb(); return new Promise((res, rej) => { const q = db.transaction(ST).objectStore(ST).get('data'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function dbPut(v){ const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction(ST, 'readwrite'); tx.objectStore(ST).put(v, 'data'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function dbDel(){ const db = await idb(); return new Promise((res) => { const tx = db.transaction(ST, 'readwrite'); tx.objectStore(ST).delete('data'); tx.oncomplete = res; }); }
+function valid(d){ return d && d.front && Array.isArray(d.units) && d.units.length > 3 && d.units.every(u => Array.isArray(u.paras)); }
+
+const imp = document.getElementById('importer'), msg = document.getElementById('impMsg'), fileIn = document.getElementById('file');
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isIOS && !standalone) document.getElementById('impTip').innerHTML = 'Consejo: primero toca <b>Compartir → Agregar a pantalla de inicio</b> y abre el lector desde ese ícono. El iPad guarda por separado los datos de Safari y los de la app instalada.';
+document.getElementById('pick').addEventListener('click', () => fileIn.click());
+fileIn.addEventListener('change', async () => {
+  const f = fileIn.files[0]; if (!f) return;
+  msg.textContent = 'Leyendo archivo…';
+  try {
+    const d = JSON.parse(await f.text());
+    if (!valid(d)) throw new Error('formato');
+    await dbPut(d);
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e) {}
+    imp.hidden = true; startReader(d);
+  } catch (e) { msg.textContent = 'Ese archivo no es el libro. Elige El_sueno_del_celta.libro.json.'; }
+  fileIn.value = '';
+});
+document.getElementById('btnWipe').addEventListener('click', async () => {
+  if (!confirm('¿Quitar el libro de este dispositivo? Tendrás que importarlo de nuevo para leer.')) return;
+  await dbDel(); location.reload();
+});
+(async () => {
+  let d = null;
+  try { d = await dbGet(); } catch(e) {}
+  if (valid(d)) startReader(d); else imp.hidden = false;
+})();
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+</script>
+</body>
+</html>
