@@ -1,4 +1,4 @@
-const VERSION = 'lector-v4';
+const VERSION = 'lector-v5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'importers.js?v=2', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/fflate.mjs', 'fonts/literata-latin-400-normal.woff2', 'fonts/literata-latin-500-normal.woff2', 'fonts/literata-latin-600-normal.woff2', 'fonts/literata-latin-400-italic.woff2', 'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-500-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

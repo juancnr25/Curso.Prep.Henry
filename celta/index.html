@@ -237,6 +237,109 @@ html[data-theme="paper"] .bprog span:first-child i{background:#d6b678}
 .sw2::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
 .sw2[aria-pressed=true]{background:var(--accent)}
 .sw2[aria-pressed=true]::after{transform:translateX(20px)}
+
+/* ===== Estadísticas ===== */
+#motiv{max-width:1100px;margin:0 auto 22px;display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 4px 18px rgba(0,0,0,.18);cursor:pointer}
+#motiv:active{transform:scale(.99)}
+.mring{position:relative;width:58px;height:58px;flex:none}
+.mring span{position:absolute;inset:0;display:grid;place-items:center;font:700 17px/1 var(--ui);font-variant-numeric:tabular-nums}
+.mring small{font-size:10px;font-weight:500;opacity:.6}
+.mtxt{flex:1;min-width:0}
+.mtxt b{display:block;font:600 15px/1.3 var(--ui)}
+.mtxt span{display:block;font-size:13px;line-height:1.4;opacity:.7;margin-top:2px}
+.mstreak{display:flex;flex-direction:column;align-items:center;flex:none;min-width:44px}
+.mstreak b{font:700 20px/1 var(--ui)}
+.mstreak small{font-size:11px;opacity:.6}
+.flame{width:22px;height:22px;fill:#e8833a}
+.ring .rbg{fill:none;stroke:rgba(127,127,127,.22);stroke-width:7}
+.ring .rfg{fill:none;stroke:var(--accent);stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .6s}
+html[data-theme="paper"] .ring .rfg{stroke:#a8552e}
+#stats{position:fixed;inset:0;z-index:45;overflow:auto;-webkit-overflow-scrolling:touch;color:var(--desk-ink);font-family:var(--ui);display:none;background:var(--desk);
+  padding:calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+html[data-theme="paper"] #stats{background:radial-gradient(ellipse at 50% 30%,#4a3b2d 0%,#2c221a 100%)}
+body.st #stats{display:block}
+.sthead{display:flex;align-items:center;gap:6px;max-width:1100px;margin:0 auto 16px}
+.sthead h1{margin:0;font:600 26px/1.1 'Literata',Georgia,serif}
+.sthead .ibtn{color:var(--desk-ink)}
+#stBody{max-width:1100px;margin:0 auto}
+.sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.card{background:var(--card);color:var(--ink);border-radius:18px;padding:18px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.card h3{margin:0;font:600 15px/1.3 var(--ui)}
+.card h3 small{font-weight:500;opacity:.55;margin-left:6px}
+.card.wide{margin-bottom:14px}
+.hero{grid-column:1/-1;display:flex;align-items:center;gap:22px;position:relative}
+.hero .ring{flex:none}
+.rwrap{position:relative;width:132px;height:132px;flex:none}
+.hero .hin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.hero .hin b{display:block;font:700 40px/1 var(--ui);font-variant-numeric:tabular-nums}
+.hero .hin span{font-size:12px;opacity:.65}
+.htxt b{display:block;font:600 20px/1.25 'Literata',Georgia,serif}
+.htxt span{display:block;font-size:14.5px;line-height:1.5;opacity:.75;margin-top:6px}
+.kpi .k{display:flex;align-items:center;gap:6px}
+.kpi .k b{font:700 32px/1 var(--ui);font-variant-numeric:tabular-nums}
+.kpi .k i{font-style:normal;font-size:16px;opacity:.5}
+.kpi > span{display:block;font-size:13px;margin-top:6px;opacity:.8}
+.kpi small{display:block;font-size:12px;opacity:.55;margin-top:6px;line-height:1.4}
+.ch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.tip{font-size:12.5px;opacity:.7;font-variant-numeric:tabular-nums}
+.chart{display:block;overflow:visible;max-width:100%}
+.leg{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px;opacity:.75}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.lk{width:12px;height:12px;border-radius:3px;background:var(--accent);opacity:.45}.lk.ok{opacity:1}
+.ln{width:18px;border-top:1.5px dashed var(--ink);opacity:.6}
+.chart .hit{fill:transparent;cursor:pointer}
+.chart .b{fill:var(--accent);opacity:.45}
+.chart .b.ok{opacity:1}
+.chart .b.zero{fill:rgba(127,127,127,.35);opacity:1}
+.chart .bar.sel .b,.chart .bar:hover .b{opacity:1;filter:brightness(1.1)}
+.chart .goal{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:5 5;opacity:.45;vector-effect:non-scaling-stroke}
+.chart .gl{fill:var(--muted);font:11px var(--ui);text-anchor:end}
+.chart .ax{fill:var(--muted);font:11px var(--ui);text-anchor:middle}
+.chart .ax.today{fill:var(--ink);font-weight:700}
+.heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:3px;align-items:center}
+.hl{font-size:11px;opacity:.65}
+.hh{font-size:10px;opacity:.55;text-align:left}
+.hc{aspect-ratio:1;border-radius:3px;background:rgba(127,127,127,.13);position:relative;cursor:pointer}
+.hc::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--accent);opacity:var(--a)}
+.hc.sel{outline:2px solid var(--ink);outline-offset:1px}
+.blocks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.blocks div{display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.blocks span{opacity:.7}
+.blocks i,.bp i{display:block;height:6px;border-radius:6px;background:rgba(127,127,127,.2);overflow:hidden}
+.blocks em,.bp em{display:block;height:100%;background:var(--accent);border-radius:6px}
+.blocks b{font-size:13px;font-variant-numeric:tabular-nums}
+.goals label{display:block;font:600 11.5px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin:16px 0 8px}
+.goals .seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.step{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.step button{width:40px;height:40px;border-radius:12px;border:0;background:rgba(127,127,127,.16);color:inherit;font:600 20px/1 var(--ui);cursor:pointer}
+.step b{font:700 22px/1 var(--ui);min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
+.step span{font-size:13px;opacity:.7}
+.brow{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid rgba(127,127,127,.18)}
+.brow:first-of-type{border-top:0}
+.bt{flex:1;min-width:0}
+.bt b{display:block;font:600 14px/1.3 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt span{font-size:12.5px;opacity:.65}
+.bp{display:flex;align-items:center;gap:8px;width:34%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.bp i{flex:1}
+.muted{opacity:.65;font-size:14px;line-height:1.5;margin:10px 0 0}
+.ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.ach .a{border-radius:14px;padding:12px;background:rgba(127,127,127,.1);opacity:.45}
+.ach .a.on{opacity:1;background:rgba(127,127,127,.14);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.ach .medal{font-size:22px;color:var(--accent);line-height:1}
+.ach b{display:block;font:600 13.5px/1.3 var(--ui);margin-top:6px}
+.ach span{display:block;font-size:12px;opacity:.7;line-height:1.35;margin-top:2px}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-160%);z-index:80;background:rgba(24,24,26,.92);color:#fff;border-radius:16px;padding:12px 18px;font-family:var(--ui);text-align:center;transition:transform .35s cubic-bezier(.3,.7,.3,1);max-width:min(92vw,440px);box-shadow:0 10px 30px rgba(0,0,0,.35);pointer-events:none}
+#toast.on{transform:translate(-50%,0)}
+#toast b{display:block;font:600 15px/1.3 var(--ui)}
+#toast span{display:block;font-size:13px;opacity:.8;margin-top:3px}
+#toast.big{background:linear-gradient(135deg,#a8552e,#d6893f)}
+.bdone{position:absolute;left:8px;top:8px;background:rgba(32,120,70,.92);color:#fff;font:600 10.5px/1 var(--ui);letter-spacing:.05em;padding:5px 7px;border-radius:7px}
+@media (max-width:700px){
+  .sgrid{grid-template-columns:repeat(2,1fr)}
+  .hero{flex-direction:column;align-items:flex-start}
+  .blocks{grid-template-columns:repeat(2,1fr)}
+  .bp{width:40%}
+}
 </style>
 </head>
 <body class="lib">
@@ -244,9 +347,11 @@ html[data-theme="paper"] .bprog span:first-child i{background:#d6b678}
 <main id="library">
   <div class="libhead">
     <h1>Biblioteca</h1>
+    <button class="ibtn" id="btnStats" aria-label="Estadísticas"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
     <button class="ibtn" id="libSet" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 19 9.5 5h1L16 19M6.2 14h7.6"/><path d="M17 19l2.5-6.5h.5L22.5 19M18 17h3.8" stroke-width="1.5"/></svg></button>
     <button class="addbtn" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>
   </div>
+  <div id="motiv" role="button" aria-label="Ver estadísticas"></div>
   <div id="shelf"></div>
   <div class="empty" id="empty" hidden>
     <h2>Tu biblioteca está vacía</h2>
@@ -320,6 +425,11 @@ html[data-theme="paper"] .bprog span:first-child i{background:#d6b678}
 
 <div id="busy"><div class="card"><div class="fn" id="busyFn"></div><div class="st" id="busySt"></div><div class="bar2"><i id="busyBar"></i></div><div class="err" id="busyErr"></div><button id="busyOk" hidden>Entendido</button></div></div>
 <div class="sheetmenu" id="bookMenu"><div class="h" id="bmTitle"></div><button data-act="open">Abrir</button><button data-act="restart">Empezar desde el inicio</button><button data-act="delete" class="red">Quitar de la biblioteca</button><button data-act="cancel">Cancelar</button></div>
+<section id="stats" aria-label="Estadísticas">
+  <div class="sthead"><button class="ibtn" id="stBack" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Tu lectura</h1></div>
+  <div id="stBody"></div>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="hint">Toca el borde derecho o izquierdo para pasar página.<br>Toca el centro para abrir el menú.</div>
 
 <script>
@@ -513,7 +623,8 @@ function turn(dir){
   let tu = cur.u, tp = cur.page + dir;
   if (tp >= cur.pages) { if (cur.u >= units.length - 1) return bump(dir); tu = cur.u + 1; tp = 0; }
   else if (tp < 0) { if (cur.u <= 0) return bump(dir); tu = cur.u - 1; tp = 'last'; }
-  const apply = () => { if (tu !== cur.u) goTo(tu, tp === 'last' ? 'last' : 0); else show(tp); savePos(); };
+  const f0 = progress(), u0 = cur.u;
+  const apply = () => { if (tu !== cur.u) goTo(tu, tp === 'last' ? 'last' : 0); else show(tp); savePos(); Stats.onTurn(dir, f0, progress(), dir > 0 && tu !== u0 && !units[tu].cont); };
   const fx = S.fx;
   if (fx === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
   const stage = $('#stage');
@@ -622,6 +733,7 @@ $('#btnSet').addEventListener('click', () => openPanel('#settings'));
 $('#libSet').addEventListener('click', () => openPanel('#settings'));
 $('#btnLib').addEventListener('click', () => closeBook());
 addEventListener('popstate', () => {
+  if (document.body.classList.contains('st')) { Stats.close(true); return; }
   const open = document.querySelector('.panel.on,.sheetmenu.on') || document.body.classList.contains('ui');
   if (open) { closePanels(); setUI(false); if (BOOK) history.pushState({book:BOOK.id}, ''); return; }
   if (BOOK) closeBook(true);
@@ -653,7 +765,7 @@ $('#fs').addEventListener('input', e => { S.fs = +e.target.value; saveS(); syncC
 /* ---- entrada ---- */
 const stage = $('#stage');
 let tx = 0, ty = 0, tt = 0, moved = false, touchUsed = false;
-stage.addEventListener('touchstart', e => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tt = Date.now(); moved = false; touchUsed = true; }, {passive:true});
+stage.addEventListener('touchstart', e => { Stats.act(); const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tt = Date.now(); moved = false; touchUsed = true; }, {passive:true});
 stage.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.abs(t.clientX - tx) > 10 || Math.abs(t.clientY - ty) > 10) moved = true; }, {passive:true});
 stage.addEventListener('touchend', e => {
   const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
@@ -667,6 +779,7 @@ function tap(x){
   if (x < w * 0.3) { buzz(5); turn(-1); } else if (x > w * 0.7) { buzz(5); turn(1); } else setUI(true);
 }
 addEventListener('keydown', e => {
+  if (BOOK) Stats.act();
   if (!BOOK || e.target.tagName === 'INPUT') return;
   if (['ArrowRight','PageDown',' '].includes(e.key)) { e.preventDefault(); turn(1); }
   else if (['ArrowLeft','PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
@@ -692,7 +805,7 @@ async function openBook(id, restart){
   if (p && p.off != null) { const L = locate(p.off / tot); p = {u:L.u, a:L.a}; }
   if (!p || !(p.u >= 0 && p.u < units.length)) p = {u: book.units.length ? 1 : 0, a:0};
   goTo(p.u, p.a || 0, {force:true, page: p.sig === sig() ? p.pg : null});
-  savePos();
+  savePos(); Stats.start();
   ls.set('lector-ultimo', id);
   if (!(history.state && history.state.book)) history.pushState({book:id}, '');
   let seen = ls.get('lector-hint'); if (!seen) { ls.set('lector-hint', 1); const h = $('#hint'); setTimeout(() => h.classList.add('on'), 400); setTimeout(() => h.classList.remove('on'), 4200); }
@@ -721,8 +834,9 @@ async function renderShelf(){
   list.sort((a, b) => b._t - a._t);
   shelfCache = list;
   $('#empty').hidden = list.length > 0;
+  Stats.renderStrip(); $('#motiv').hidden = list.length === 0;
   $('#shelf').innerHTML = list.map(b => `<div class="book" data-id="${b.id}">
-    <div class="bcover">${b.cover ? `<img src="${b.cover}" alt="" loading="lazy">` : genCover(b)}</div>
+    <div class="bcover">${Stats.isDone(b.id) ? '<span class="bdone">TERMINADO</span>' : ''}${b.cover ? `<img src="${b.cover}" alt="" loading="lazy">` : genCover(b)}</div>
     <button class="more" data-id="${b.id}" aria-label="Opciones"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     <div class="binfo"><div class="t">${esc(b.title)}</div><div class="a">${esc(b.author || (b.source || '').toUpperCase())}</div>
     <div class="bprog"><span><i style="width:${Math.round(b._f * 100)}%"></i></span><span>${b._f ? Math.round(b._f * 100) + '%' : 'Nuevo'}</span></div></div></div>`).join('');
@@ -791,6 +905,214 @@ async function migrate(){
   }
   ls.set('lector-migrado', 1);
 }
+
+/* ================= Estadísticas, metas y logros ================= */
+const Stats = (() => {
+  const KST = 'lector-stats';
+  const ST = Object.assign({days:{}, books:{}, done:{}, goals:{daily:20, week:5, year:12}, best:0, ach:{}}, ls.get(KST) || {});
+  ST.goals = Object.assign({daily:20, week:5, year:12}, ST.goals || {});
+  const save = () => ls.set(KST, ST);
+  const pad = n => String(n).padStart(2, '0');
+  const dk = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const day = (k = dk()) => ST.days[k] || (ST.days[k] = {s:0, p:0, w:0, h:new Array(24).fill(0)});
+  const DIAS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'], MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  const fmtMin = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)} min`; };
+  const fmtNum = n => Math.round(n).toLocaleString('es-PE');
+  let lastAct = 0, lastTick = 0;
+  const IDLE = 5 * 60000;
+
+  /* --- registro de tiempo --- */
+  function act(){ lastAct = Date.now(); }
+  function start(){ lastTick = Date.now(); act(); }
+  function tick(){
+    const now = Date.now(), dt = Math.min(15, (now - (lastTick || now)) / 1000); lastTick = now;
+    if (!BOOK || document.hidden || document.body.classList.contains('lib') || document.body.classList.contains('st') || now - lastAct > IDLE || dt <= 0) return;
+    const d = day(), goal = ST.goals.daily * 60, before = d.s;
+    d.s += dt; d.h[new Date().getHours()] += dt;
+    const b = ST.books[BOOK.id] || (ST.books[BOOK.id] = {s:0, w:0, first:dk()});
+    b.s += dt; b.last = dk();
+    if (before < goal && d.s >= goal) toast(`Meta de hoy cumplida: ${ST.goals.daily} min`, `Llevas ${streak()} ${streak() === 1 ? 'día' : 'días'} seguidos leyendo.`);
+    ST.best = Math.max(ST.best || 0, streak());
+    save(); checkAch();
+  }
+  setInterval(tick, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) lastTick = Date.now(); });
+
+  function onTurn(dir, f0, f1, newChapter){
+    act();
+    if (!BOOK) return;
+    const d = day();
+    if (dir > 0) {
+      d.p++;
+      const df = f1 - f0;
+      if (df > 0 && df < 0.03) { const w = df * BOOK.chars / 6; d.w += w; const b = ST.books[BOOK.id] || (ST.books[BOOK.id] = {s:0, w:0, first:dk()}); b.w += w; }
+      if (f1 >= 0.995 && !ST.done[BOOK.id]) {
+        ST.done[BOOK.id] = dk();
+        const n = booksThisYear();
+        toast(`¡Terminaste «${BOOK.title}»!`, `Llevas ${n} de ${ST.goals.year} libros este año.`, true);
+      } else if (newChapter) {
+        toast('Capítulo terminado', `Vas en el ${Math.round(f1 * 100)}% del libro.`);
+      }
+    }
+    save(); checkAch();
+  }
+
+  /* --- cálculos --- */
+  const ACTIVE = () => Math.min(300, ST.goals.daily * 60);
+  const isActive = k => ST.days[k] && ST.days[k].s >= ACTIVE();
+  function streak(){
+    const d = new Date(); let n = 0;
+    if (!isActive(dk(d))) d.setDate(d.getDate() - 1);
+    while (isActive(dk(d))) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function weekStart(){ const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+  function range(from, days){ const out = []; const d = new Date(from); for (let i = 0; i < days; i++) { out.push(dk(d)); d.setDate(d.getDate() + 1); } return out; }
+  const sumS = keys => keys.reduce((a, k) => a + (ST.days[k] ? ST.days[k].s : 0), 0);
+  function booksThisYear(){ const y = String(new Date().getFullYear()); return Object.values(ST.done).filter(d => d.startsWith(y)).length; }
+  function speed(){
+    let w = 0, s = 0; const from = new Date(); from.setDate(from.getDate() - 30);
+    for (const [k, d] of Object.entries(ST.days)) if (parse(k) >= from && d.w > 0) { w += d.w; s += d.s; }
+    return s > 300 ? w / (s / 60) : 0;
+  }
+  const totals = () => Object.values(ST.days).reduce((a, d) => ({s:a.s + d.s, w:a.w + d.w, p:a.p + d.p}), {s:0, w:0, p:0});
+
+  /* --- logros --- */
+  const ACH = [
+    ['start', 'Primera página', 'Empezaste a registrar tu lectura', () => totals().s >= 60],
+    ['r3', 'Racha de 3', 'Leíste 3 días seguidos', () => Math.max(ST.best || 0, streak()) >= 3],
+    ['r7', 'Semana completa', '7 días seguidos leyendo', () => Math.max(ST.best || 0, streak()) >= 7],
+    ['r30', 'Hábito de hierro', '30 días seguidos leyendo', () => Math.max(ST.best || 0, streak()) >= 30],
+    ['h1', 'Primera hora', '1 hora de lectura en total', () => totals().s >= 3600],
+    ['h10', 'Lector constante', '10 horas de lectura', () => totals().s >= 36000],
+    ['h50', 'Devorador de libros', '50 horas de lectura', () => totals().s >= 180000],
+    ['w10', '10 mil palabras', 'Leíste 10 000 palabras', () => totals().w >= 10000],
+    ['w100', '100 mil palabras', 'Leíste 100 000 palabras', () => totals().w >= 100000],
+    ['b1', 'Primer libro', 'Terminaste un libro', () => Object.keys(ST.done).length >= 1],
+    ['b5', 'Estantería llena', 'Terminaste 5 libros', () => Object.keys(ST.done).length >= 5],
+    ['g7', 'Cumplidor', '7 días con la meta diaria cumplida', () => Object.values(ST.days).filter(d => d.s >= ST.goals.daily * 60).length >= 7],
+    ['early', 'Madrugador', 'Leíste antes de las 7 a. m.', () => Object.values(ST.days).some(d => d.h.slice(4, 7).some(v => v >= 120))],
+    ['night', 'Búho nocturno', 'Leíste después de las 11 p. m.', () => Object.values(ST.days).some(d => d.h[23] >= 120 || d.h.slice(0, 3).some(v => v >= 120))],
+  ];
+  function checkAch(){
+    for (const [id, name, , ok] of ACH) if (!ST.ach[id] && ok()) { ST.ach[id] = dk(); save(); toast('Logro desbloqueado', name, true); break; }
+  }
+
+  /* --- aviso flotante --- */
+  let toastT = 0;
+  function toast(title, sub, big){
+    const t = $('#toast'); t.innerHTML = `<b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`;
+    t.classList.toggle('big', !!big); t.classList.add('on'); buzz(big ? 40 : 15);
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), big ? 4500 : 3000);
+  }
+
+  /* --- mensajes para animarte --- */
+  function message(){
+    const today = day(dk()).s, goal = ST.goals.daily * 60, st = streak(), act = isActive(dk());
+    if (today >= goal) return {t:'Meta de hoy cumplida', s: st > 1 ? `Llevas ${st} días seguidos. Mañana vas por el día ${st + 1}.` : 'Mañana vuelve para empezar tu racha.'};
+    if (today > 0) { const left = Math.max(1, Math.ceil((goal - today) / 60)); return {t:`Te faltan ${left} min para tu meta`, s: act && st ? `Tu racha va en ${st} ${st === 1 ? 'día' : 'días'}.` : `Lee ${Math.max(1, Math.ceil((ACTIVE() - today) / 60))} min más y hoy cuenta para tu racha.`}; }
+    if (st > 0) return {t:`Tu racha de ${st} ${st === 1 ? 'día' : 'días'} te espera`, s:`Lee ${Math.round(ACTIVE() / 60)} minutos hoy para no perderla.`};
+    const h = favHour();
+    return {t:'Empieza una racha hoy', s: h != null ? `Sueles leer a las ${h}:00. Unas páginas bastan.` : `Con ${ST.goals.daily} minutos al día terminas un libro de 300 páginas en unas 3 semanas.`};
+  }
+  function ring(frac, size){
+    const r = size / 2 - 6, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
+    return `<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><circle cx="${size/2}" cy="${size/2}" r="${r}" class="rbg"/><circle cx="${size/2}" cy="${size/2}" r="${r}" class="rfg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}" transform="rotate(-90 ${size/2} ${size/2})"/></svg>`;
+  }
+  const FLAME = '<svg class="flame" viewBox="0 0 24 24"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.5-5.5C10 10 11 11 12 11c0-3-1.5-5.5 0-9z"/></svg>';
+  function renderStrip(){
+    const el = $('#motiv'); if (!el) return;
+    const today = day(dk()).s, m = message(), st = streak();
+    el.innerHTML = `<div class="mring">${ring(today / (ST.goals.daily * 60), 58)}<span>${Math.round(today / 60)}<small>/${ST.goals.daily}</small></span></div>
+      <div class="mtxt"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></div>
+      <div class="mstreak">${FLAME}<b>${st}</b><small>${st === 1 ? 'día' : 'días'}</small></div>`;
+  }
+  function favHour(){
+    const h = new Array(24).fill(0); Object.values(ST.days).forEach(d => d.h.forEach((v, i) => h[i] += v));
+    const mx = Math.max(...h); return mx > 300 ? h.indexOf(mx) : null;
+  }
+
+  /* --- pantalla de estadísticas --- */
+  async function render(){
+    const box = $('#stBody'), now = new Date(), tk = dk(now);
+    const goal = ST.goals.daily * 60, today = day(tk).s, st = streak(), tot = totals(), sp = speed();
+    const ws = weekStart(), wk = range(ws, 7), pw = range(new Date(ws.getTime() - 7 * 864e5), 7);
+    const wS = sumS(wk), pS = sumS(pw), wGoal = wk.filter(k => ST.days[k] && ST.days[k].s >= goal).length;
+    const diff = pS ? Math.round((wS - pS) / pS * 100) : null;
+    const yBooks = booksThisYear(), m = message();
+    let h = `<div class="sgrid">
+    <div class="card hero"><div class="rwrap">${ring(today / goal, 132)}<div class="hin"><b>${Math.round(today / 60)}</b><span>de ${ST.goals.daily} min hoy</span></div></div>
+      <div class="htxt"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></div></div>
+    <div class="card kpi"><div class="k">${FLAME}<b>${st}</b></div><span>${st === 1 ? 'día' : 'días'} de racha</span><small>Mejor racha: ${Math.max(ST.best || 0, st)}</small></div>
+    <div class="card kpi"><div class="k"><b>${wGoal}</b><i>/${ST.goals.week}</i></div><span>días con meta esta semana</span><small>${fmtMin(wS)}${diff != null ? ` · ${diff >= 0 ? '+' : ''}${diff}% vs. semana pasada` : ''}</small></div>
+    <div class="card kpi"><div class="k"><b>${yBooks}</b><i>/${ST.goals.year}</i></div><span>libros en ${now.getFullYear()}</span><small>${Object.keys(ST.done).length} terminados en total</small></div>
+    <div class="card kpi"><div class="k"><b>${sp ? Math.round(sp) : '–'}</b></div><span>palabras por minuto</span><small>${fmtNum(tot.w)} palabras · ${fmtMin(tot.s)} en total</small></div>
+    </div>`;
+    // barras de los últimos 14 días
+    const days14 = range(new Date(now.getTime() - 13 * 864e5), 14).map(k => ({k, s: ST.days[k] ? ST.days[k].s : 0}));
+    const mx = Math.max(goal * 1.25, ...days14.map(d => d.s));
+    const W = Math.max(280, Math.round(($('#stBody').clientWidth || 640) - 36)), H = 170, bw = W / 14;
+    let bars = '';
+    days14.forEach((d, i) => {
+      const bh = d.s ? Math.max(4, d.s / mx * (H - 20)) : 0, x = i * bw + 5, y = H - bh, dt = parse(d.k);
+      const cls = d.s >= goal ? 'b ok' : 'b';
+      bars += `<g class="bar" data-tip="${DIAS[dt.getDay()]} ${dt.getDate()} ${MESES[dt.getMonth()]} · ${d.s ? fmtMin(d.s) : 'sin lectura'}${ST.days[d.k] && ST.days[d.k].w > 0 ? ' · ' + fmtNum(ST.days[d.k].w) + ' palabras' : ''}">
+        <rect class="hit" x="${i * bw}" y="0" width="${bw}" height="${H}"/>${bh ? `<rect class="${cls}" x="${x}" y="${y}" width="${bw - 10}" height="${bh}" rx="4"/>` : `<rect class="b zero" x="${x}" y="${H - 2}" width="${bw - 10}" height="2" rx="1"/>`}
+        <text x="${i * bw + bw / 2}" y="${H + 16}" class="ax${d.k === tk ? ' today' : ''}">${d.k === tk ? 'Hoy' : DIAS[dt.getDay()].slice(0, 2)}</text></g>`;
+    });
+    const gy = H - goal / mx * (H - 20);
+    h += `<div class="card wide"><div class="ch"><h3>Minutos por día</h3><span class="tip" id="tip14">Toca una barra para ver el detalle</span></div>
+      <svg class="chart" viewBox="0 -6 ${W} ${H + 26}" width="${W}" height="${H + 32}">${bars}<line class="goal" x1="0" x2="${W}" y1="${gy}" y2="${gy}"/></svg>
+      <div class="leg"><span><i class="lk ok"></i>Meta cumplida</span><span><i class="lk"></i>Bajo la meta</span><span><i class="ln"></i>Meta: ${ST.goals.daily} min</span></div></div>`;
+    // horario: día de la semana × hora
+    const grid = Array.from({length:7}, () => new Array(24).fill(0)); let any = 0;
+    for (const [k, d] of Object.entries(ST.days)) { const wd = (parse(k).getDay() + 6) % 7; d.h.forEach((v, i) => { grid[wd][i] += v; any += v; }); }
+    const gmx = Math.max(1, ...grid.flat());
+    const L = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+    let cells = '';
+    grid.forEach((row, r) => { cells += `<div class="hl">${L[r]}</div>`; row.forEach((v, c) => { const a = v ? 0.15 + 0.85 * Math.sqrt(v / gmx) : 0; cells += `<div class="hc" style="--a:${a.toFixed(2)}" data-tip="${L[r]} ${c}:00–${c + 1}:00 · ${v ? fmtMin(v) : 'sin lectura'}"></div>`; }); });
+    let hrs = '<div></div>'; for (let c = 0; c < 24; c++) hrs += `<div class="hh">${c % 3 === 0 ? c : ''}</div>`;
+    const blocks = [['Madrugada', 0, 5], ['Mañana', 5, 12], ['Tarde', 12, 19], ['Noche', 19, 24]].map(([n, a, b]) => [n, grid.reduce((s, row) => s + row.slice(a, b).reduce((x, y) => x + y, 0), 0)]);
+    const bt = blocks.reduce((a, b) => a + b[1], 0) || 1, fav = favHour();
+    const wdTot = grid.map(r => r.reduce((a, b) => a + b, 0)), favWd = wdTot.indexOf(Math.max(...wdTot));
+    h += `<div class="card wide"><div class="ch"><h3>Tu horario de lectura</h3><span class="tip" id="tipH">${any ? `Lees más los ${['lunes','martes','miércoles','jueves','viernes','sábados','domingos'][favWd]}${fav != null ? `, alrededor de las ${fav}:00` : ''}` : 'Aparecerá cuando registres tus primeras sesiones'}</span></div>
+      <div class="heat">${cells}${hrs}</div>
+      <div class="blocks">${blocks.map(([n, v]) => `<div><span>${n}</span><i><em style="width:${Math.round(v / bt * 100)}%"></em></i><b>${Math.round(v / bt * 100)}%</b></div>`).join('')}</div></div>`;
+    // metas
+    const seg = (key, vals, suf) => `<div class="seg">${vals.map(v => `<button data-goal="${key}" data-v="${v}" aria-pressed="${ST.goals[key] === v}">${v}${suf}</button>`).join('')}</div>`;
+    h += `<div class="card wide goals"><h3>Tus metas</h3>
+      <label>Minutos al día</label>${seg('daily', [10, 15, 20, 30, 45, 60], '')}
+      <label>Días por semana</label>${seg('week', [3, 4, 5, 6, 7], '')}
+      <label>Libros al año</label><div class="step"><button data-goal="year" data-d="-1">−</button><b>${ST.goals.year}</b><button data-goal="year" data-d="1">+</button><span>${yBooks >= ST.goals.year ? '¡Meta anual cumplida!' : (() => { const r = ST.goals.year - yBooks, ml = 12 - now.getMonth(); return `Te faltan ${r} ${r === 1 ? 'libro' : 'libros'} en ${now.getFullYear()}` + (ml > 1 ? `: unos ${Math.ceil(r / ml)} por mes` : ''); })()}</span></div></div>`;
+    // libros
+    let list = []; try { list = await Repo.list(); } catch(e) {}
+    const rows = list.map(b => {
+      const sb = ST.books[b.id] || {s:0, w:0}; const p = ls.get(KP + b.id); const f = ST.done[b.id] ? 1 : (p && p.f || 0);
+      const left = sp ? (b.chars / 6) * (1 - f) / sp * 60 : 0;
+      return {b, sb, f, left};
+    }).filter(r => r.sb.s > 0 || r.f > 0).sort((a, z) => z.sb.s - a.sb.s);
+    h += `<div class="card wide"><h3>Tus libros</h3>${rows.length ? rows.map(r => `<div class="brow"><div class="bt"><b>${esc(r.b.title)}</b><span>${fmtMin(r.sb.s)} leyendo${ST.done[r.b.id] ? ' · terminado' : r.left ? ` · te quedan unas ${fmtMin(r.left)}` : ''}</span></div><div class="bp"><i><em style="width:${Math.round(r.f * 100)}%"></em></i><b>${Math.round(r.f * 100)}%</b></div></div>`).join('') : '<p class="muted">Abre un libro y empieza a leer: aquí verás cuánto tiempo le dedicas a cada uno.</p>'}</div>`;
+    // logros
+    h += `<div class="card wide"><h3>Logros <small>${Object.keys(ST.ach).length} de ${ACH.length}</small></h3><div class="ach">${ACH.map(([id, n, d]) => `<div class="a${ST.ach[id] ? ' on' : ''}"><div class="medal">${ST.ach[id] ? '★' : '☆'}</div><b>${n}</b><span>${d}</span></div>`).join('')}</div></div>`;
+    box.innerHTML = h;
+  }
+  function open(){ document.body.classList.add('st'); render(); $('#stats').scrollTop = 0; if (!(history.state && history.state.st)) history.pushState({st:1}, ''); }
+  function close(fromPop){ if (fromPop !== true && history.state && history.state.st) { history.back(); return; } document.body.classList.remove('st'); renderStrip(); }
+  $('#stBody').addEventListener('click', e => {
+    const tipEl = e.target.closest('[data-tip]');
+    if (tipEl) { const host = tipEl.closest('.card').querySelector('.tip'); if (host) host.textContent = tipEl.dataset.tip; document.querySelectorAll('#stBody .sel').forEach(x => x.classList.remove('sel')); tipEl.classList.add('sel'); return; }
+    const g = e.target.closest('[data-goal]'); if (!g) return;
+    const k = g.dataset.goal;
+    if (g.dataset.d) ST.goals.year = Math.max(1, Math.min(200, ST.goals.year + +g.dataset.d)); else ST.goals[k] = +g.dataset.v;
+    save(); render();
+  });
+  $('#stBody').addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) return; const host = t.closest('.card').querySelector('.tip'); if (host) host.textContent = t.dataset.tip; });
+  return {act, start, onTurn, renderStrip, open, close, isDone: id => !!ST.done[id]};
+})();
+$('#btnStats').addEventListener('click', () => Stats.open());
+$('#stBack').addEventListener('click', () => Stats.close());
+$('#motiv').addEventListener('click', () => Stats.open());
 
 /* ================= Inicio ================= */
 applyStyle(); syncControls();
