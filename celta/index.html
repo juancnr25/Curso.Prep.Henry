@@ -69,6 +69,12 @@ body{font-family:var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavio
 .flow.justify p{text-align:justify}
 .flow p{margin:0;text-indent:1.4em;orphans:2;widows:2}
 .flow p.first{text-indent:0}
+.flow p.sh{text-indent:0;text-align:left;font-weight:600;color:var(--accent);margin:1.15em 0 .35em;break-after:avoid;-webkit-column-break-after:avoid}
+.flow p.sh+p{text-indent:0}
+.flow p.fig{text-indent:0;text-align:center;margin:.9em 0;break-inside:avoid;-webkit-column-break-inside:avoid}
+.flow p.fig img{display:block;width:100%;height:auto;max-height:calc(var(--page-h) * .74);object-fit:contain;margin:0 auto}
+.flow p.fig .cap{display:block;font-size:.78em;line-height:1.35;color:var(--muted);font-style:italic;margin-top:.5em;text-align:center}
+html[data-theme="dark"] .flow p.fig img{filter:invert(.88) hue-rotate(180deg)}
 .flow p.first.cap::first-letter{float:left;font-size:3.35em;line-height:.82;padding:.06em .08em 0 0;color:var(--accent);font-weight:500}
 .fullpage{height:var(--page-h);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-after:column;-webkit-column-break-after:always;break-inside:avoid;overflow:hidden}
 .cover h1{font-family:var(--font);font-weight:500;font-size:2.4em;line-height:1.08;margin:0 0 .5em;letter-spacing:-.01em}
@@ -531,6 +537,11 @@ function unitHTML(i){
   h += head;
   if (u.epigraph) h += `<div class="sec-epi">${u.epigraph.map(esc).join('<br>')}<div class="who">${esc(u.epigraphAuthor || '')}</div></div>`;
   u.paras.forEach((p, k) => {
+    if (p.charCodeAt(0) === 0xE000) {
+      const f = (B.figs || [])[parseInt(p.slice(1), 10)];
+      if (f) { h += `<p data-i="${k}" class="fig"><img src="${esc(f.src)}" alt="${esc(f.alt || f.cap || '')}">${f.cap ? `<span class="cap">${esc(f.cap)}</span>` : ''}</p>`; return; }
+    }
+    if (p.charCodeAt(0) === 0xE001) { h += `<p data-i="${k}" class="sh">${esc(p.slice(1))}</p>`; return; }
     let cls = '';
     if (k === 0 && head) cls = 'first' + (/^[A-Za-zÁÉÍÓÚÑÀ-ÿ]/.test(p) ? ' cap' : '');
     if (u.sign && k === u.paras.length - 1 && /^[A-ZÁÉÍÓÚ][\wáéíóúñ ]+, \d/.test(p)) cls = 'sign';
@@ -857,7 +868,7 @@ $('#bookMenu').addEventListener('click', async e => {
 
 /* ---- importar ---- */
 let importerP = null;
-function loadImporter(){ return importerP || (importerP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'importers.js?v=2'; s.onload = () => res(window.LectorImport); s.onerror = () => { importerP = null; rej(new Error('No se pudo cargar el convertidor. Revisa tu conexión y vuelve a intentar.')); }; document.head.appendChild(s); })); }
+function loadImporter(){ return importerP || (importerP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'importers.js?v=3'; s.onload = () => res(window.LectorImport); s.onerror = () => { importerP = null; rej(new Error('No se pudo cargar el convertidor. Revisa tu conexión y vuelve a intentar.')); }; document.head.appendChild(s); })); }
 const fileIn = $('#file');
 $('#addBtn').addEventListener('click', () => fileIn.click());
 $('#addBtn2').addEventListener('click', () => fileIn.click());

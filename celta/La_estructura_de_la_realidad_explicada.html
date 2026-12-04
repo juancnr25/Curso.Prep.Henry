@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La estructura de la realidad, explicada</title>
+<meta name="author" content="Análisis del libro de David Deutsch (1997)">
+<style>
+body{max-width:720px;margin:0 auto;padding:24px 20px 80px;font-family:Georgia,'Times New Roman',serif;font-size:19px;line-height:1.6;color:#2b2622;background:#fbf7ef}
+h1{font-size:1.9em;line-height:1.2;text-align:center;margin:1.2em 0 .3em}
+h2{font-size:1.45em;margin:2.2em 0 .6em;color:#8b3a2a;border-bottom:1px solid #d9cdb6;padding-bottom:.2em}
+h3{font-size:1.1em;margin:1.4em 0 .3em;color:#8b3a2a}
+p{margin:.4em 0;text-align:justify;hyphens:auto}
+figure{margin:1.4em 0;text-align:center}
+figure svg{width:100%;height:auto}
+figcaption{font-size:.8em;font-style:italic;color:#7a736a;margin-top:.4em}
+</style>
+</head>
+<body>
+<h1>La estructura de la realidad, explicada</h1>
+<h2>Antes de empezar</h2>
+
+<h3>Qué tienes en las manos</h3>
+<p>Esta guía analiza La estructura de la realidad (The Fabric of Reality), el libro que el físico David Deutsch publicó en 1997. La escribí para que la leas sin saber física avanzada. Cada capítulo del libro tiene aquí su propio capítulo de análisis, con la idea central explicada en palabras simples, un diagrama y una sección de crítica donde reviso qué se sostiene y qué no en 2026.</p>
+<p>No encontrarás citas largas del libro. Todo lo que sigue es mi explicación y mi evaluación de las ideas de Deutsch. Si algo te engancha, vale la pena ir al original: Deutsch escribe con claridad y con mucho humor seco.</p>
+
+<h3>Quién es David Deutsch</h3>
+<p>Deutsch nació en Haifa, Israel, en 1953, y trabaja en la Universidad de Oxford. En 1985 publicó el artículo que describe por primera vez una computadora cuántica universal, una máquina capaz de simular cualquier sistema físico. Por ese trabajo y el que siguió, la comunidad lo considera uno de los padres de la computación cuántica. En 2023 recibió el Premio Breakthrough de Física Fundamental, compartido con Charles Bennett, Gilles Brassard y Peter Shor.</p>
+<p>Deutsch tiene una particularidad: casi no da clases ni ocupa cargos. Trabaja desde su casa en Oxford, rodeado de papeles, y dedica su tiempo a pensar los problemas más grandes que encuentra. Ese estilo se nota en el libro. Escribe como alguien que no le debe explicaciones a ninguna escuela de pensamiento.</p>
+
+<h3>Qué quiere demostrar el libro</h3>
+<p>La pregunta de fondo suena enorme: ¿cómo es la realidad, de verdad, en su forma más general? Deutsch responde que hoy tenemos cuatro teorías tan profundas que, juntas, nos dan la primera visión de conjunto que merece llamarse una teoría del mundo. Las cuatro son la física cuántica en la versión de Hugh Everett, la teoría del conocimiento de Karl Popper, la teoría de la computación de Alan Turing y la teoría de la evolución en la versión de Richard Dawkins.</p>
+<p>Cada una por separado deja cabos sueltos. Deutsch sostiene que, cuando las tejes juntas, los cabos se amarran entre sí. De ahí el título: la estructura, o la trama, de la realidad.</p>
+
+<figure aria-label="Los cuatro hilos del libro">
+<svg viewBox="0 0 640 330" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Los cuatro hilos que Deutsch teje</text>
+<g font-size="15" fill="#2b2622">
+<text x="12" y="78">Física cuántica</text><text x="12" y="96" fill="#7a736a" font-size="13">Everett</text>
+<text x="12" y="148">Conocimiento</text><text x="12" y="166" fill="#7a736a" font-size="13">Popper</text>
+<text x="12" y="218">Computación</text><text x="12" y="236" fill="#7a736a" font-size="13">Turing</text>
+<text x="12" y="288">Evolución</text><text x="12" y="306" fill="#7a736a" font-size="13">Dawkins</text>
+</g>
+<g fill="none" stroke-width="7" stroke-linecap="round">
+<path d="M140 84 C260 84 300 150 360 170 S440 150 470 175" stroke="#b5541c"/>
+<path d="M140 154 C250 154 300 200 360 180 S440 160 470 165" stroke="#1f6f78"/>
+<path d="M140 224 C250 224 300 160 360 160 S440 190 470 158" stroke="#7a5c99"/>
+<path d="M140 294 C260 294 300 210 360 190 S440 170 470 182" stroke="#5f7d3a"/>
+</g>
+<rect x="470" y="140" width="150" height="58" rx="10" fill="#f3dcc4" stroke="#2b2622" stroke-width="1.5"/>
+<text x="545" y="165" text-anchor="middle" font-size="15" fill="#2b2622">La estructura</text>
+<text x="545" y="185" text-anchor="middle" font-size="15" fill="#2b2622">de la realidad</text>
+<text x="545" y="230" text-anchor="middle" font-size="13" fill="#7a736a">cada hilo sostiene</text>
+<text x="545" y="247" text-anchor="middle" font-size="13" fill="#7a736a">a los otros tres</text>
+</svg>
+<figcaption>Figura 1. La tesis del libro en una imagen: cuatro teorías que por separado dejan huecos y juntas forman una visión del mundo.</figcaption>
+</figure>
+
+<h3>Cómo leer esta guía</h3>
+<p>Los capítulos de análisis siguen el orden del libro, que tiene catorce. Los títulos que uso son traducciones mías, así que pueden variar un poco respecto de la edición en español. Al final hay cuatro secciones extra: lo que el tiempo le hizo al libro, la conexión con Loki, un glosario y preguntas para que pongas a prueba lo aprendido.</p>
+<p>Te recomiendo leer en orden. Deutsch construye cada idea sobre la anterior, y la parte del tiempo y los viajes al pasado (capítulos 11 y 12) solo se entiende bien después de las sombras del capítulo 2.</p>
+
+<h2>Capítulo 1. Una teoría de todo</h2>
+
+<h3>La idea central</h3>
+<p>Deutsch abre con una distinción que atraviesa todo el libro: predecir y explicar son cosas diferentes. Una teoría que predice te dice qué va a pasar. Una teoría que explica te dice por qué pasa. Él defiende que el objetivo real de la ciencia es la explicación, y que las predicciones sirven sobre todo para poner a prueba las explicaciones.</p>
+<p>Piensa en un oráculo que acierta cualquier predicción experimental que le pidas. ¿Te daría eso toda la ciencia? Deutsch dice que no. Tendrías respuestas sin entender nada. Para diseñar un puente, un motor o un tratamiento, necesitas saber cómo funcionan las cosas, porque el oráculo solo responde lo que le preguntas, y para hacer buenas preguntas tienes que entender.</p>
+
+<h3>El miedo a no poder saberlo todo</h3>
+<p>Mucha gente cree que el conocimiento crece tanto que nadie puede abarcarlo. Deutsch acepta que los datos crecen sin parar, pero dice que la comprensión crece de otra manera. Cuando aparece una teoría más profunda, reemplaza a muchas teorías pequeñas. Copérnico, Newton y luego Einstein comprimieron la astronomía en cada vez menos ideas. Por eso un estudiante de hoy puede entender más del universo que el mejor astrónomo de hace cinco siglos.</p>
+<p>Su apuesta: el conocimiento se vuelve cada vez más profundo, y por eso una persona sí puede comprender lo esencial de todo lo que se sabe, aunque no pueda memorizar todos los detalles.</p>
+
+<figure aria-label="Amplitud contra profundidad">
+<svg viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">La comprensión crece hacia arriba</text>
+<polygon points="320,52 560,300 80,300" fill="#cfe5e7" stroke="#1f6f78" stroke-width="2"/>
+<line x1="223" y1="152" x2="417" y2="152" stroke="#1f6f78" stroke-dasharray="5 4"/>
+<line x1="150" y1="228" x2="490" y2="228" stroke="#1f6f78" stroke-dasharray="5 4"/>
+<text x="320" y="112" text-anchor="middle" font-size="15" fill="#2b2622">pocas teorías</text>
+<text x="320" y="130" text-anchor="middle" font-size="15" fill="#2b2622">profundas</text>
+<text x="320" y="196" text-anchor="middle" font-size="15" fill="#2b2622">leyes particulares</text>
+<g fill="#b5541c"><circle cx="130" cy="280" r="4"/><circle cx="160" cy="268" r="4"/><circle cx="190" cy="285" r="4"/><circle cx="220" cy="262" r="4"/><circle cx="250" cy="282" r="4"/><circle cx="280" cy="270" r="4"/><circle cx="310" cy="286" r="4"/><circle cx="340" cy="264" r="4"/><circle cx="370" cy="281" r="4"/><circle cx="400" cy="268" r="4"/><circle cx="430" cy="285" r="4"/><circle cx="460" cy="266" r="4"/><circle cx="490" cy="283" r="4"/><circle cx="515" cy="271" r="4"/></g>
+<text x="320" y="325" text-anchor="middle" font-size="14" fill="#2b2622">miles de datos y observaciones</text>
+<path d="M590 290 L590 70" stroke="#b5541c" stroke-width="3" marker-end="url(#fl1)"/>
+<defs><marker id="fl1" markerWidth="10" markerHeight="10" refX="5" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b5541c"/></marker></defs>
+<text x="605" y="190" font-size="13" fill="#b5541c" transform="rotate(-90 605 190)" text-anchor="middle">menos ideas explican más</text>
+</svg>
+<figcaption>Figura 2. Los datos se acumulan en la base, pero cada teoría más profunda explica una porción mayor con menos piezas.</figcaption>
+</figure>
+
+<h3>Contra el instrumentalismo</h3>
+<p>Deutsch ataca una postura que llama instrumentalismo: la idea de que las teorías científicas son solo herramientas para predecir y que no tiene sentido preguntar si describen algo real. Muchos físicos adoptaron esa postura frente a la mecánica cuántica con la frase "calla y calcula". Para Deutsch eso equivale a rendirse. Si una teoría funciona tan bien, lo razonable es tomarse en serio lo que dice sobre el mundo, aunque suene extraño.</p>
+<p>Ese principio prepara el terreno para el capítulo 2. Si te tomas en serio la mecánica cuántica, dice Deutsch, terminas aceptando universos paralelos.</p>
+
+<h3>Mi evaluación</h3>
+<p>La distinción entre predecir y explicar es la parte más sólida y útil del capítulo. Te sirve en cualquier campo. En una investigación de incidentes, por ejemplo, saber que una maniobra falla una de cada cien veces es una predicción; saber por qué falla es lo que te permite diseñar el control.</p>
+<p>La parte discutible es la confianza en que la comprensión siempre se comprime. En biología, medicina o clima, buena parte del conocimiento útil sigue siendo amplio y detallado, y ninguna teoría profunda lo ha reemplazado. Deutsch tendría que responder que eso refleja un estado temporal de esas ciencias. Puede tener razón, pero es una apuesta, y conviene leerla como tal.</p>
+
+<h2>Capítulo 2. Sombras</h2>
+
+<h3>El experimento que lo cambia todo</h3>
+<p>Este es el capítulo más importante del libro. Deutsch parte de algo que puedes ver con una linterna: la sombra que proyecta un objeto. Si haces pasar luz por agujeros muy pequeños, la sombra deja de tener bordes limpios y aparecen franjas claras y oscuras. Los físicos lo llaman interferencia.</p>
+<p>El caso clásico usa una placa con dos rendijas. Si tapas una, la luz que pasa por la otra ilumina una zona de la pantalla. Si abres las dos, esperarías más luz en todas partes. Pasa otra cosa: aparecen bandas oscuras en lugares que antes estaban iluminados. Abrir una segunda rendija oscurece puntos de la pantalla.</p>
+
+<figure aria-label="Experimento de la doble rendija">
+<svg viewBox="0 0 640 320" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Dos rendijas: lo esperado y lo que ocurre</text>
+<circle cx="70" cy="170" r="16" fill="#f3dcc4" stroke="#b5541c" stroke-width="2"/>
+<text x="70" y="214" text-anchor="middle" font-size="14" fill="#2b2622">fuente</text>
+<rect x="230" y="60" width="12" height="80" fill="#2b2622"/><rect x="230" y="152" width="12" height="36" fill="#2b2622"/><rect x="230" y="200" width="12" height="80" fill="#2b2622"/>
+<text x="236" y="300" text-anchor="middle" font-size="14" fill="#2b2622">dos rendijas</text>
+<g stroke="#b5541c" stroke-width="1.3" fill="none" opacity=".75">
+<path d="M86 165 L230 146"/><path d="M86 175 L230 194"/>
+<path d="M242 146 C300 120 360 110 430 90"/><path d="M242 146 C300 150 360 170 430 200"/><path d="M242 194 C300 170 360 150 430 140"/><path d="M242 194 C300 220 360 240 430 250"/>
+</g>
+<rect x="430" y="60" width="10" height="220" fill="#d8d2c6"/>
+<g fill="#b5541c"><rect x="440" y="72" width="40" height="14"/><rect x="440" y="104" width="40" height="14"/><rect x="440" y="138" width="40" height="22"/><rect x="440" y="178" width="40" height="14"/><rect x="440" y="210" width="40" height="14"/><rect x="440" y="244" width="40" height="12"/></g>
+<text x="460" y="300" text-anchor="middle" font-size="14" fill="#2b2622">lo que ocurre</text>
+<rect x="540" y="60" width="10" height="220" fill="#d8d2c6"/>
+<rect x="550" y="110" width="40" height="40" fill="#1f6f78" opacity=".55"/><rect x="550" y="180" width="40" height="40" fill="#1f6f78" opacity=".55"/>
+<text x="570" y="300" text-anchor="middle" font-size="14" fill="#2b2622">lo esperado</text>
+<text x="460" y="50" text-anchor="middle" font-size="13" fill="#7a736a">franjas</text>
+<text x="570" y="50" text-anchor="middle" font-size="13" fill="#7a736a">dos manchas</text>
+</svg>
+<figcaption>Figura 3. Con dos rendijas abiertas no ves dos manchas sumadas: ves franjas claras y oscuras. Algunos puntos se oscurecen al abrir la segunda rendija.</figcaption>
+</figure>
+
+<h3>Un fotón a la vez</h3>
+<p>Hasta aquí todo se explica con ondas, como las olas que chocan en un estanque. El problema aparece cuando bajas la intensidad de la luz hasta que sale un solo fotón, una sola partícula de luz, cada cierto tiempo. Los detectores registran puntos sueltos, uno por fotón. Pero si esperas y acumulas miles de puntos, las franjas vuelven a formarse. Y los puntos nunca caen en las bandas oscuras.</p>
+<p>Ahora la pregunta se vuelve incómoda. Si cada fotón pasa solo, por una sola rendija, ¿cómo "sabe" que la otra rendija está abierta? Algo pasa por la otra rendija y desvía al fotón. Ese algo no lo detecta ningún aparato, pero produce efectos medibles.</p>
+
+<h3>Los fotones sombra</h3>
+<p>Deutsch llama a esos acompañantes invisibles fotones sombra, y a los que sí detectamos, fotones tangibles. Los fotones sombra se comportan como fotones en todo: atraviesan rendijas, se bloquean con barreras, siguen las mismas leyes. Solo hay una diferencia: interactúan con los fotones tangibles únicamente a través de la interferencia, y con nada más de nuestro mundo.</p>
+<p>Deutsch va más lejos con un razonamiento en cadena. Los fotones sombra chocan con barreras sombra, que también deben existir. Las barreras sombra forman parte de laboratorios sombra, manejados por físicos sombra. Todo lo que hay en nuestro universo tiene contrapartes que forman universos completos, paralelos al nuestro. Al conjunto lo llama multiverso.</p>
+<p>Según su cálculo, cada fotón tangible viene acompañado de una cantidad enorme de fotones sombra, porque la interferencia se mantiene aunque abras muchas rendijas diminutas. Lo que tú llamas "el universo" sería apenas una capa de una estructura mucho más grande.</p>
+
+<figure aria-label="Fotón tangible y fotones sombra">
+<svg viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Un fotón visible, muchos invisibles</text>
+<circle cx="60" cy="160" r="12" fill="#f3dcc4" stroke="#b5541c" stroke-width="2"/>
+<g fill="#2b2622"><rect x="260" y="50" width="10" height="38"/><rect x="260" y="98" width="10" height="34"/><rect x="260" y="142" width="10" height="30"/><rect x="260" y="182" width="10" height="34"/><rect x="260" y="226" width="10" height="40"/></g>
+<path d="M72 160 L260 93 L270 93 L480 150" stroke="#b5541c" stroke-width="4" fill="none"/>
+<g stroke="#1f6f78" stroke-width="2" stroke-dasharray="6 5" fill="none">
+<path d="M72 160 L260 137 L270 137 L480 150"/><path d="M72 160 L260 177 L270 177 L480 150"/><path d="M72 160 L260 221 L270 221 L480 150"/>
+</g>
+<rect x="480" y="50" width="10" height="216" fill="#d8d2c6"/>
+<circle cx="485" cy="150" r="7" fill="#b5541c"/>
+<text x="500" y="120" font-size="14" fill="#b5541c">lo detectas</text>
+<text x="500" y="138" font-size="14" fill="#b5541c">aquí</text>
+<text x="95" y="72" font-size="14" fill="#b5541c">fotón tangible</text>
+<text x="80" y="262" font-size="14" fill="#1f6f78">fotones sombra:</text>
+<text x="80" y="280" font-size="14" fill="#1f6f78">no los ves, pero desvían al tangible</text>
+</svg>
+<figcaption>Figura 4. La lectura de Deutsch: el fotón que detectas interfiere con fotones de otros universos que pasan por las otras rendijas.</figcaption>
+</figure>
+
+<h3>De dónde sale esta idea</h3>
+<p>Deutsch no inventó el multiverso. En 1957, Hugh Everett propuso tomar al pie de la letra la ecuación de la mecánica cuántica, sin agregarle el famoso "colapso" de la función de onda. Si lo haces, la ecuación describe todas las posibilidades ocurriendo a la vez, cada una en su rama. Durante décadas casi nadie lo tomó en serio. Deutsch fue de los primeros en defenderlo con fuerza y en sacarle consecuencias prácticas, como la computación cuántica del capítulo 9.</p>
+
+<h3>Mi evaluación</h3>
+<p>El razonamiento es elegante y difícil de esquivar si aceptas la premisa de Deutsch: que la explicación más directa de la interferencia de un solo fotón es que algo real pasa por las otras rendijas. El experimento es real y se ha repetido miles de veces, también con electrones, átomos y moléculas grandes.</p>
+<p>La parte discutible es el salto a "universos completos". Otras interpretaciones explican el mismo experimento sin multiverso. La mecánica de Bohm, por ejemplo, dice que existe una onda guía real que pasa por ambas rendijas y una partícula que pasa por una sola. Deutsch respondería que esa onda guía contiene toda la estructura de los otros universos y que Bohm solo se niega a llamarlos así. Los físicos siguen divididos en este punto. Lo que el experimento demuestra sin discusión es que la física de lo pequeño no se parece al sentido común. Lo que Deutsch infiere de él es una interpretación fuerte, defendible, y todavía en disputa.</p>
+<h2>Capítulo 3. Resolver problemas</h2>
+
+<h3>La pregunta</h3>
+<p>Si el multiverso no se ve, ¿cómo podemos saber que existe? Para responder, Deutsch tiene que explicar primero cómo sabemos cualquier cosa. Su respuesta viene del filósofo austriaco Karl Popper, y choca con lo que te enseñaron en el colegio sobre el método científico.</p>
+
+<h3>El mito de la inducción</h3>
+<p>La versión escolar dice así: observas muchas veces un fenómeno, notas un patrón y lo generalizas en una ley. Ver mil cisnes blancos te lleva a "todos los cisnes son blancos". A eso se le llama inducción. Popper y Deutsch sostienen que la ciencia nunca funcionó de esa manera.</p>
+<p>Un ejemplo clásico lo muestra. Un pollo de granja recibe comida cada mañana durante mil días. Si el pollo razonara por inducción, el día mil uno esperaría comida con total confianza. Ese día el granjero le tuerce el cuello. Los mil días de datos no le dieron al pollo ninguna seguridad. Le faltaba una explicación: por qué el granjero lo alimentaba.</p>
+<p>Hay un problema más profundo. Ninguna observación te dice qué observar. Para notar un patrón necesitas una idea previa de qué importa. Las ideas van primero, y los datos sirven para ponerlas a prueba.</p>
+
+<h3>Cómo funciona de verdad</h3>
+<p>Según Popper, el conocimiento crece en un ciclo que Deutsch resume en cinco pasos. Partes de un problema, algo que tus ideas actuales no explican. Propones conjeturas, explicaciones tentativas, a veces muy audaces. Las criticas y las pones a prueba para eliminar las que fallan. La que sobrevive reemplaza a la anterior. Y esa nueva teoría trae problemas nuevos, mejores que los de antes.</p>
+
+<figure aria-label="Ciclo de Popper">
+<svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f3" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b5541c"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Cómo crece el conocimiento, según Popper</text>
+<g font-size="15" fill="#2b2622" text-anchor="middle">
+<rect x="235" y="45" width="170" height="50" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="320" y="75">1. Problema</text>
+<rect x="440" y="125" width="180" height="56" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="530" y="150">2. Conjeturas</text><text x="530" y="168" font-size="12" fill="#7a736a">ideas audaces</text>
+<rect x="390" y="250" width="200" height="56" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="490" y="275">3. Crítica y pruebas</text><text x="490" y="293" font-size="12" fill="#7a736a">eliminar errores</text>
+<rect x="60" y="250" width="200" height="56" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="160" y="275">4. Mejor explicación</text><text x="160" y="293" font-size="12" fill="#7a736a">reemplaza a la anterior</text>
+<rect x="20" y="125" width="180" height="56" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="110" y="150">5. Nuevos problemas</text><text x="110" y="168" font-size="12" fill="#7a736a">más profundos</text>
+</g>
+<g stroke="#b5541c" stroke-width="2.5" fill="none" marker-end="url(#f3)">
+<path d="M405 75 Q480 85 520 122"/><path d="M540 181 Q545 220 520 247"/><path d="M390 280 L264 280"/><path d="M130 250 Q110 220 110 184"/><path d="M130 125 Q160 85 232 72"/>
+</g>
+<text x="320" y="200" text-anchor="middle" font-size="14" fill="#1f6f78">los datos entran en el paso 3,</text>
+<text x="320" y="218" text-anchor="middle" font-size="14" fill="#1f6f78">para descartar ideas</text>
+</svg>
+<figcaption>Figura 5. El ciclo de Popper. Las observaciones sirven para eliminar conjeturas, nunca para fabricarlas.</figcaption>
+</figure>
+
+<h3>Por qué importa para el multiverso</h3>
+<p>Si aceptas este esquema, la pregunta "¿has visto otro universo?" pierde fuerza. Tampoco has visto un dinosaurio, el interior del Sol ni un átomo de forma directa. Aceptas que existen porque son parte de la mejor explicación disponible de lo que sí observas. Deutsch dice que los universos paralelos tienen el mismo estatus: forman parte de la mejor explicación que tenemos de la interferencia.</p>
+
+<h3>Mi evaluación</h3>
+<p>El enfoque de Popper describe bien cómo trabajan los científicos creativos. También describe bien un buen proceso de investigación de incidentes: hipótesis, contraste con evidencia, descarte, y una explicación final que abre nuevas preguntas.</p>
+<p>Ten en cuenta que la crítica de la inducción es una posición fuerte, y muchos filósofos de la ciencia la rechazan. La corriente bayesiana, hoy muy influyente, sostiene que la evidencia sí aumenta o disminuye de forma gradual la confianza que puedes tener en una teoría. Las herramientas de aprendizaje automático que usas a diario, como los modelos de lenguaje, aprenden patrones a partir de datos, algo que se parece bastante a la inducción. Deutsch respondería que esos sistemas no crean explicaciones nuevas. El debate sigue abierto.</p>
+
+<h2>Capítulo 4. Criterios de realidad</h2>
+
+<h3>La patada a la piedra</h3>
+<p>En el siglo XVIII, el obispo George Berkeley sostenía que solo existen las ideas en la mente y que la materia es una ilusión. Cuenta la anécdota que el escritor Samuel Johnson, al oír el argumento, pateó una piedra grande y dijo algo así como "lo refuto así". Los filósofos se burlaron de él durante dos siglos por lo simple del gesto. Deutsch lo rescata.</p>
+<p>Según Deutsch, Johnson tenía razón por un motivo preciso: la piedra le devolvió el golpe. Al patearla, recibió una respuesta que él no controlaba y que tenía su propia complejidad, como el dolor en el pie y el ruido del choque. Algo que te responde así, con autonomía y con detalle, merece llamarse real.</p>
+
+<h3>El criterio de Deutsch</h3>
+<p>Deutsch formaliza la idea en un criterio que te conviene memorizar. Si, según la explicación más simple disponible, una entidad se comporta de forma compleja y autónoma, entonces esa entidad es real. Compleja significa que su respuesta contiene mucha información. Autónoma significa que no la decides tú.</p>
+<p>Aplícalo a los fotones sombra del capítulo 2. Desvían a los fotones tangibles de forma compleja, porque producen patrones de franjas muy precisos, y autónoma, porque tú no eliges dónde caen. Por el criterio de Johnson, son reales.</p>
+
+<figure aria-label="Criterio de realidad">
+<svg viewBox="0 0 640 330" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f4" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2b2622"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">La prueba de la patada</text>
+<g stroke="#2b2622" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="70" cy="80" r="14"/><path d="M70 94 L70 145 M70 110 L48 130 M70 110 L92 125 M70 145 L52 190 M70 145 L110 170"/></g>
+<path d="M150 165 Q170 140 200 150 Q215 175 190 190 Q160 195 150 165 z" fill="#d8d2c6" stroke="#2b2622" stroke-width="2"/>
+<path d="M115 160 L140 160" stroke="#b5541c" stroke-width="2.5" marker-end="url(#f4)"/>
+<text x="95" y="215" font-size="14" fill="#b5541c">patada</text>
+<path d="M200 140 Q230 100 260 112" stroke="#1f6f78" stroke-width="2.5" fill="none" marker-end="url(#f4)"/>
+<text x="120" y="88" font-size="14" fill="#1f6f78">la piedra responde</text>
+<g font-size="15" fill="#2b2622">
+<rect x="300" y="50" width="320" height="110" rx="10" fill="#cfe5e7" stroke="#1f6f78"/>
+<text x="315" y="78">¿La respuesta es compleja?</text>
+<text x="315" y="102">¿La respuesta es autónoma?</text>
+<text x="315" y="126" fill="#7a736a" font-size="13">(no la decides tú)</text>
+<text x="315" y="150" font-weight="bold">Si ambas son sí: es real</text>
+</g>
+<g font-size="14" fill="#2b2622">
+<text x="40" y="250" font-weight="bold">Aplicado a:</text>
+<text x="40" y="275">Una piedra</text><text x="300" y="275" fill="#1f6f78">real</text>
+<text x="40" y="298">Los fotones sombra</text><text x="300" y="298" fill="#1f6f78">reales (Deutsch)</text>
+<text x="40" y="321">Las personas de tu sueño</text><text x="300" y="321" fill="#b5541c">fallan: las genera tu cerebro</text>
+</g>
+</svg>
+<figcaption>Figura 6. El criterio de realidad de Deutsch, inspirado en la patada de Samuel Johnson.</figcaption>
+</figure>
+
+<h3>Galileo y la Inquisición</h3>
+<p>Deutsch usa un caso histórico para mostrar qué se juega aquí. La Inquisición no le prohibió a Galileo calcular con el modelo de Copérnico. Le prohibió afirmar que la Tierra se mueve de verdad. La Iglesia aceptaba el modelo como herramienta de predicción, igual que un planetario que reproduce el cielo sin pretender que el cielo funcione con engranajes. Deutsch ve en esa postura un antecedente del instrumentalismo del capítulo 1, y la considera un error con consecuencias graves: si renuncias a preguntar qué es real, frenas el avance de la comprensión.</p>
+
+<h3>El solipsismo, refutado</h3>
+<p>El solipsista dice que solo existe su mente y que todo lo demás es una especie de sueño. Deutsch le responde con su criterio. Para explicar la riqueza de lo que percibe, el solipsista necesita suponer que su "mente" contiene estrellas, otras personas, leyes físicas y dinosaurios con todo su detalle. Termina describiendo el mismo universo de siempre, con otro nombre. Su teoría se vuelve más complicada sin explicar nada adicional, y por eso pierde.</p>
+
+<h3>Mi evaluación</h3>
+<p>El criterio funciona muy bien como regla práctica. Lo usas sin darte cuenta cuando confías en que un instrumento mide algo real porque sus lecturas varían de forma compleja e independiente de lo que tú quisieras ver.</p>
+<p>El punto débil está en la frase "según la explicación más simple". Decidir qué explicación es más simple ya implica elegir una teoría. Para un seguidor de Everett, la explicación más simple de la interferencia incluye universos paralelos. Para un seguidor de Bohm, incluye una onda guía. El criterio no zanja esa disputa por sí solo; la traslada a otra pregunta.</p>
+
+<h2>Capítulo 5. Realidad virtual</h2>
+
+<h3>Por qué un físico habla de realidad virtual</h3>
+<p>En 1997 la realidad virtual era un casco pesado y gráficos pobres. Deutsch no se interesa por la tecnología de moda. Usa la idea para hacer una pregunta de fondo: ¿qué tan bien puede una máquina hacer que vivas un entorno que no existe?</p>
+<p>Define un generador de realidad virtual como una máquina que le da a tus sentidos lo que recibirían en otro entorno y que responde a tus acciones. Al proceso lo llama renderizar, igual que en los videojuegos. Un simulador de vuelo para pilotos es un buen ejemplo: el piloto mueve los mandos y la cabina reacciona como lo haría el avión real.</p>
+
+<h3>Tu cerebro ya hace realidad virtual</h3>
+<p>Aquí viene el giro. Deutsch sostiene que toda tu experiencia es, en un sentido técnico, realidad virtual. Tus ojos reciben luz y tus oídos vibraciones; con esas señales, el cerebro construye un modelo del mundo y eso es lo que experimentas. Nunca tocas la realidad sin intermediario. Tu cerebro la renderiza.</p>
+<p>Los sueños lo confirman: ahí tu cerebro genera un entorno completo sin recibir datos de afuera. Despierto, hace lo mismo, pero con correcciones constantes desde los sentidos.</p>
+
+<figure aria-label="Realidad virtual y percepción">
+<svg viewBox="0 0 640 320" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f5" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2b2622"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Todo lo que vives pasa por un renderizado</text>
+<g font-size="15" fill="#2b2622" text-anchor="middle">
+<rect x="15" y="70" width="130" height="64" rx="10" fill="#cfe5e7" stroke="#1f6f78"/><text x="80" y="98">Entorno</text><text x="80" y="118" font-size="12" fill="#7a736a">real o generado</text>
+<rect x="175" y="70" width="120" height="64" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="235" y="98">Sentidos</text><text x="235" y="118" font-size="12" fill="#7a736a">ojos, oídos, piel</text>
+<rect x="325" y="70" width="140" height="64" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="395" y="98">Cerebro</text><text x="395" y="118" font-size="12" fill="#7a736a">arma un modelo</text>
+<rect x="495" y="70" width="130" height="64" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="560" y="98">Experiencia</text><text x="560" y="118" font-size="12" fill="#7a736a">lo que "ves"</text>
+</g>
+<g stroke="#2b2622" stroke-width="2" marker-end="url(#f5)"><path d="M145 102 L172 102"/><path d="M295 102 L322 102"/><path d="M465 102 L492 102"/></g>
+<path d="M560 134 Q560 230 330 230 Q80 230 80 138" stroke="#1f6f78" stroke-width="2" fill="none" marker-end="url(#f5)"/>
+<text x="320" y="252" text-anchor="middle" font-size="14" fill="#1f6f78">tus acciones cambian el entorno, y el ciclo sigue</text>
+<rect x="160" y="170" width="150" height="40" rx="8" fill="none" stroke="#7a5c99" stroke-dasharray="6 4"/>
+<text x="235" y="195" text-anchor="middle" font-size="13" fill="#7a5c99">generador de RV</text>
+<path d="M235 170 L235 137" stroke="#7a5c99" stroke-width="2" marker-end="url(#f5)"/>
+<text x="320" y="292" text-anchor="middle" font-size="13" fill="#7a736a">un generador de realidad virtual reemplaza al entorno: le entrega a tus sentidos</text>
+<text x="320" y="310" text-anchor="middle" font-size="13" fill="#7a736a">lo que recibirían en otro lugar y reacciona a lo que haces</text>
+</svg>
+<figcaption>Figura 7. Para Deutsch, la percepción y la realidad virtual comparten la misma estructura.</figcaption>
+</figure>
+
+<h3>El repertorio</h3>
+<p>Deutsch introduce una palabra clave: repertorio. Es el conjunto de todos los entornos que un generador puede renderizar. Una consola tiene el repertorio de sus juegos. Pero si la consola se puede programar, su repertorio crece con cada programa nuevo. La pregunta que deja planteada para el capítulo 6 es si existe un generador con un repertorio que incluya todos los entornos físicamente posibles.</p>
+<p>También marca límites. Ninguna realidad virtual puede renderizar lógicamente lo imposible, como un círculo cuadrado. Y ninguna puede engañarte sobre todo, porque siempre puedes hacer experimentos. Lo que sí puede lograr es que no distingas el entorno renderizado del real.</p>
+
+<h3>Mi evaluación</h3>
+<p>En 2026 la idea suena menos rara que en 1997. Los cascos de realidad mixta y los videojuegos con física realista hacen fácil de imaginar el generador del que habla Deutsch. La neurociencia actual también respalda la parte del cerebro como modelo: la teoría del procesamiento predictivo describe la percepción como una hipótesis que el cerebro corrige con los datos de los sentidos.</p>
+<p>Lo que no está resuelto es el paso de "la percepción se parece a una realidad virtual" a conclusiones sobre la conciencia. Deutsch no afirma que una simulación de un cerebro sienta algo, aunque su enfoque lo sugiere. Esa pregunta sigue sin respuesta en la ciencia.</p>
+
+<h2>Capítulo 6. Universalidad y límites de la computación</h2>
+
+<h3>La máquina de Turing</h3>
+<p>En 1936, el matemático británico Alan Turing describió una máquina imaginaria muy simple: una cinta, un cabezal que lee y escribe símbolos, y una tabla de reglas. Demostró algo sorprendente: una sola máquina de ese tipo, con el programa adecuado, puede hacer cualquier cálculo que cualquier otra máquina pueda hacer. A esa propiedad se le llama universalidad. Tu celular, tu laptop y la computadora de una nave espacial son, en este sentido, la misma máquina con distintos programas y distinta velocidad.</p>
+
+<h3>De la computación a la realidad virtual</h3>
+<p>Deutsch conecta a Turing con el capítulo anterior. Un generador de realidad virtual es una computadora conectada a tus sentidos. Si las computadoras son universales, quizá también exista un generador universal de realidad virtual, capaz de renderizar cualquier entorno físicamente posible.</p>
+<p>Deutsch lo propone como principio físico, y lo llama principio de Turing: es posible construir un generador de realidad virtual cuyo repertorio incluya todos los entornos físicamente posibles. Fíjate que lo presenta como una ley de la naturaleza, del mismo tipo que la conservación de la energía. Si es cierto, significa que la realidad tiene una propiedad curiosa: sus partes pueden imitar a cualquier otra parte.</p>
+
+<h3>Los entornos inalcanzables</h3>
+<p>Antes de llegar ahí, Deutsch prueba que hay entornos que ninguna realidad virtual puede renderizar. Los llama con una palabra inventada, cantgotu, que en inglés suena a "no puedes ir ahí". La prueba usa el argumento diagonal del matemático Georg Cantor.</p>
+<p>Imagina que haces una lista con todos los programas posibles de un generador, uno por fila. En cada columna pones un minuto de la experiencia: lo que el programa te muestra en el minuto 1, en el 2, en el 3. Ahora fabricas un entorno nuevo con una regla: en el minuto 1 hace algo distinto de lo que hace el programa 1; en el minuto 2, algo distinto del programa 2; y así con todos. Ese entorno difiere de cada programa de la lista en al menos un minuto. Ningún programa lo renderiza.</p>
+
+<figure aria-label="Argumento diagonal">
+<svg viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">El truco diagonal de Cantor</text>
+<g font-size="14" fill="#2b2622" text-anchor="middle">
+<text x="230" y="62">min 1</text><text x="300" y="62">min 2</text><text x="370" y="62">min 3</text><text x="440" y="62">min 4</text><text x="510" y="62">min 5</text>
+<text x="105" y="95" text-anchor="end">Programa 1</text><text x="105" y="135" text-anchor="end">Programa 2</text><text x="105" y="175" text-anchor="end">Programa 3</text><text x="105" y="215" text-anchor="end">Programa 4</text><text x="105" y="255" text-anchor="end">Programa 5</text>
+</g>
+<g fill="#f7f3ea" stroke="#cdb68e">
+<rect x="200" y="72" width="60" height="36"/><rect x="270" y="72" width="60" height="36"/><rect x="340" y="72" width="60" height="36"/><rect x="410" y="72" width="60" height="36"/><rect x="480" y="72" width="60" height="36"/>
+<rect x="200" y="112" width="60" height="36"/><rect x="270" y="112" width="60" height="36"/><rect x="340" y="112" width="60" height="36"/><rect x="410" y="112" width="60" height="36"/><rect x="480" y="112" width="60" height="36"/>
+<rect x="200" y="152" width="60" height="36"/><rect x="270" y="152" width="60" height="36"/><rect x="340" y="152" width="60" height="36"/><rect x="410" y="152" width="60" height="36"/><rect x="480" y="152" width="60" height="36"/>
+<rect x="200" y="192" width="60" height="36"/><rect x="270" y="192" width="60" height="36"/><rect x="340" y="192" width="60" height="36"/><rect x="410" y="192" width="60" height="36"/><rect x="480" y="192" width="60" height="36"/>
+<rect x="200" y="232" width="60" height="36"/><rect x="270" y="232" width="60" height="36"/><rect x="340" y="232" width="60" height="36"/><rect x="410" y="232" width="60" height="36"/><rect x="480" y="232" width="60" height="36"/>
+</g>
+<g fill="#f3dcc4" stroke="#b5541c" stroke-width="2"><rect x="200" y="72" width="60" height="36"/><rect x="270" y="112" width="60" height="36"/><rect x="340" y="152" width="60" height="36"/><rect x="410" y="192" width="60" height="36"/><rect x="480" y="232" width="60" height="36"/></g>
+<g font-size="15" fill="#2b2622" text-anchor="middle">
+<text x="230" y="96">A</text><text x="300" y="96">B</text><text x="370" y="96">A</text><text x="440" y="96">A</text><text x="510" y="96">B</text>
+<text x="230" y="136">B</text><text x="300" y="136">B</text><text x="370" y="136">A</text><text x="440" y="136">B</text><text x="510" y="136">A</text>
+<text x="230" y="176">A</text><text x="300" y="176">A</text><text x="370" y="176">A</text><text x="440" y="176">B</text><text x="510" y="176">B</text>
+<text x="230" y="216">B</text><text x="300" y="216">A</text><text x="370" y="216">B</text><text x="440" y="216">B</text><text x="510" y="216">A</text>
+<text x="230" y="256">A</text><text x="300" y="256">B</text><text x="370" y="256">B</text><text x="440" y="256">A</text><text x="510" y="256">A</text>
+</g>
+<text x="105" y="307" text-anchor="end" font-size="14" fill="#1f6f78" font-weight="bold">Entorno nuevo</text>
+<g fill="#cfe5e7" stroke="#1f6f78" stroke-width="2"><rect x="200" y="285" width="60" height="36"/><rect x="270" y="285" width="60" height="36"/><rect x="340" y="285" width="60" height="36"/><rect x="410" y="285" width="60" height="36"/><rect x="480" y="285" width="60" height="36"/></g>
+<g font-size="15" fill="#1f6f78" text-anchor="middle" font-weight="bold"><text x="230" y="309">B</text><text x="300" y="309">A</text><text x="370" y="309">B</text><text x="440" y="309">A</text><text x="510" y="309">B</text></g>
+<text x="560" y="150" font-size="13" fill="#b5541c">diagonal:</text>
+<text x="560" y="168" font-size="13" fill="#b5541c">se invierte</text>
+</svg>
+<figcaption>Figura 8. El entorno nuevo invierte la diagonal, así que difiere de cada programa de la lista en un minuto. Ningún programa lo puede generar.</figcaption>
+</figure>
+
+<h3>Entonces, ¿hay límites o no?</h3>
+<p>Parece una contradicción con el principio de Turing, pero Deutsch la resuelve con cuidado. Los entornos cantgotu son lógicamente posibles, pero ninguno de ellos existe en la naturaleza, porque ningún proceso físico los produce. El principio de Turing habla solo de entornos físicamente posibles. La realidad física, dice Deutsch, cabe completa dentro del repertorio de una sola máquina. Eso hace que el mundo sea comprensible: la naturaleza permite que una parte de ella, como tu cerebro o una computadora, contenga un modelo fiel de cualquier otra parte.</p>
+
+<h3>Mi evaluación</h3>
+<p>La universalidad de Turing es un teorema demostrado y una base de la tecnología moderna. El argumento diagonal también es matemática sólida.</p>
+<p>El principio de Turing en la versión fuerte de Deutsch, en cambio, es una conjetura sobre la física. Hoy no se conoce ningún fenómeno físico que una computadora cuántica no pueda simular en principio, y eso lo respalda. Pero "en principio" puede esconder costos gigantescos de tiempo y energía. Algunos físicos, como Roger Penrose, sostienen además que la mente humana hace algo que ninguna computadora puede hacer. Casi nadie acepta hoy el argumento de Penrose, pero la pregunta de fondo no se ha cerrado del todo.</p>
+<h2>Capítulo 7. Una conversación sobre la justificación</h2>
+
+<h3>Un capítulo en forma de diálogo</h3>
+<p>Deutsch escribe este capítulo como una conversación entre él y un personaje que llama el criptoinductivista: alguien que dice aceptar a Popper, pero que en el fondo sigue creyendo en la inducción. El diálogo existe porque la crítica de la inducción del capítulo 3 deja una objeción muy natural, y Deutsch quiere enfrentarla de frente.</p>
+
+<h3>La objeción de la torre</h3>
+<p>El criptoinductivista plantea esto: imagina que subes a lo alto de un edificio de cincuenta pisos. Hay dos teorías. Una dice que si saltas, caes. La otra dice que si saltas, flotas. Las dos coinciden con todo lo observado hasta hoy, porque nadie ha saltado de ese edificio este martes a esta hora. Si la experiencia pasada no justifica nada, ¿por qué no saltas?</p>
+<p>La respuesta de Deutsch tiene dos partes. Primero: la teoría de que flotas carece de mecanismo; afirma algo sin explicarlo. Para tomarla en serio, tendría que explicar por qué la gravedad funciona en todos lados menos aquí, y no lo hace. Segundo: decides con la mejor explicación que ha sobrevivido a la crítica, aunque ninguna esté demostrada. La teoría de la gravedad ha resistido intentos muy serios de refutarla; la del salto flotante nunca ha sido una competidora seria.</p>
+
+<h3>Confianza sin certeza</h3>
+<p>Lo que Deutsch defiende en el fondo es que puedes actuar con mucha confianza sin tener certeza. Esa confianza viene de la calidad de las explicaciones disponibles y de la crítica que han superado. Ninguna teoría está garantizada, y aun así puedes decidir con criterio.</p>
+
+<h3>Mi evaluación</h3>
+<p>Es el capítulo más filosófico y el que más divide a los lectores. A favor: el diálogo muestra que el enfoque de Popper puede responder objeciones prácticas. En contra: muchos lectores sienten que Deutsch introduce la inducción por la puerta de atrás. Cuando dice que la gravedad "ha resistido la crítica", está usando, en parte, el hecho de que nunca ha fallado en el pasado. Un bayesiano diría que eso es justamente confirmación acumulada con otro nombre.</p>
+<p>Mi consejo: quédate con la parte práctica, que es muy valiosa. Cuando evalúas un riesgo, la pregunta útil es "¿qué explicación tengo de por qué esto es seguro?". Contar cuántas veces salió bien te dice poco. En seguridad industrial sabes bien que cien maniobras sin incidente no prueban que la maniobra sea segura.</p>
+
+<h2>Capítulo 8. El significado de la vida</h2>
+
+<h3>Qué es la vida para un físico</h3>
+<p>Deutsch toma la teoría de la evolución en la versión de Richard Dawkins, centrada en los replicadores. Un replicador es algo que hace que el entorno fabrique copias de sí mismo. Los genes son replicadores: usan la maquinaria de la célula para copiarse. Las ideas que se transmiten entre personas, que Dawkins llamó memes, también lo son.</p>
+<p>Los genes que sobreviven son los que están adaptados a su nicho, y estar adaptado significa contener conocimiento. El gen que fabrica el ojo de un águila contiene, de forma implícita, información sobre la luz, las distancias y las presas. Ese conocimiento nadie lo escribió: se creó por variación y selección, el mismo mecanismo de conjetura y crítica de Popper, pero sin mente.</p>
+
+<h3>Los genes como realidad virtual</h3>
+<p>Deutsch une esta idea con el capítulo 5. Un gen funciona como el programa de un generador de realidad virtual: le indica al organismo cómo construir un cuerpo y cómo comportarse en su entorno. El organismo "renderiza" su nicho, en el sentido de que encarna un modelo de él.</p>
+
+<h3>¿Importa la vida en el universo?</h3>
+<p>La opinión dominante entre científicos dice que no. La vida sería un fenómeno menor, una capa delgada sobre un planeta común. Las estrellas y las galaxias siguen leyes que no dependen de nosotros. Deutsch discrepa con un argumento en dos pasos.</p>
+<p>Primero, la vida inteligente puede crecer en poder. Ya modificamos el clima del planeta. En el futuro, el conocimiento podría permitir controlar procesos astrofísicos, como apagar o encender estrellas. Para predecir qué le pasará a una estrella dentro de mil millones de años, tal vez tengas que predecir qué harán quienes vivan cerca de ella.</p>
+<p>Segundo, y aquí entra el multiverso, el conocimiento tiene una huella física especial.</p>
+
+<h3>El cristal del multiverso</h3>
+<p>Imagina que comparas el ADN de una misma especie en muchos universos vecinos del multiverso. Las partes del ADN que no hacen nada útil, el llamado ADN basura, cambian de un universo a otro por mutaciones al azar, porque ninguna selección las mantiene. Las partes que sí contienen conocimiento, los genes útiles, se repiten casi idénticas en todos esos universos, porque la selección elimina las variantes que fallan.</p>
+<p>Si pudieras ver el multiverso entero, el conocimiento aparecería como una estructura regular, parecida a un cristal, que se extiende a través de muchos universos. La materia sin conocimiento se vería desordenada. Para Deutsch, esa es la diferencia física más profunda entre la vida y lo demás.</p>
+
+<figure aria-label="El cristal del multiverso">
+<svg viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">El mismo ADN visto en seis universos</text>
+<g font-size="13" fill="#7a736a" text-anchor="middle"><text x="125" y="58">univ. 1</text><text x="205" y="58">univ. 2</text><text x="285" y="58">univ. 3</text><text x="365" y="58">univ. 4</text><text x="445" y="58">univ. 5</text><text x="525" y="58">univ. 6</text></g>
+<g stroke="#2b2622" stroke-width=".8">
+<rect x="105" y="70" width="40" height="40" fill="#7a5c99"/><rect x="185" y="70" width="40" height="40" fill="#d8d2c6"/><rect x="265" y="70" width="40" height="40" fill="#5f7d3a"/><rect x="345" y="70" width="40" height="40" fill="#cdb68e"/><rect x="425" y="70" width="40" height="40" fill="#7a5c99"/><rect x="505" y="70" width="40" height="40" fill="#e3a77a"/>
+<rect x="105" y="110" width="40" height="40" fill="#e3a77a"/><rect x="185" y="110" width="40" height="40" fill="#5f7d3a"/><rect x="265" y="110" width="40" height="40" fill="#d8d2c6"/><rect x="345" y="110" width="40" height="40" fill="#7a5c99"/><rect x="425" y="110" width="40" height="40" fill="#cdb68e"/><rect x="505" y="110" width="40" height="40" fill="#5f7d3a"/>
+<rect x="105" y="150" width="40" height="40" fill="#b5541c"/><rect x="185" y="150" width="40" height="40" fill="#b5541c"/><rect x="265" y="150" width="40" height="40" fill="#b5541c"/><rect x="345" y="150" width="40" height="40" fill="#b5541c"/><rect x="425" y="150" width="40" height="40" fill="#b5541c"/><rect x="505" y="150" width="40" height="40" fill="#b5541c"/>
+<rect x="105" y="190" width="40" height="40" fill="#1f6f78"/><rect x="185" y="190" width="40" height="40" fill="#1f6f78"/><rect x="265" y="190" width="40" height="40" fill="#1f6f78"/><rect x="345" y="190" width="40" height="40" fill="#1f6f78"/><rect x="425" y="190" width="40" height="40" fill="#1f6f78"/><rect x="505" y="190" width="40" height="40" fill="#1f6f78"/>
+<rect x="105" y="230" width="40" height="40" fill="#cdb68e"/><rect x="185" y="230" width="40" height="40" fill="#e3a77a"/><rect x="265" y="230" width="40" height="40" fill="#7a5c99"/><rect x="345" y="230" width="40" height="40" fill="#5f7d3a"/><rect x="425" y="230" width="40" height="40" fill="#d8d2c6"/><rect x="505" y="230" width="40" height="40" fill="#e3a77a"/>
+</g>
+<rect x="95" y="146" width="460" height="88" fill="none" stroke="#2b2622" stroke-width="2.5" stroke-dasharray="7 4" rx="6"/>
+<text x="565" y="185" font-size="13" fill="#2b2622">genes</text><text x="565" y="201" font-size="13" fill="#2b2622">útiles</text>
+<text x="20" y="95" font-size="13" fill="#7a736a">ADN</text><text x="20" y="111" font-size="13" fill="#7a736a">basura</text>
+<text x="20" y="255" font-size="13" fill="#7a736a">ADN</text><text x="20" y="271" font-size="13" fill="#7a736a">basura</text>
+<text x="320" y="300" text-anchor="middle" font-size="14" fill="#2b2622">donde hay conocimiento, la estructura se repite entre universos;</text>
+<text x="320" y="320" text-anchor="middle" font-size="14" fill="#2b2622">donde no lo hay, cada universo muestra algo distinto</text>
+</svg>
+<figcaption>Figura 9. El "cristal del multiverso": el conocimiento forma bandas regulares que atraviesan muchos universos.</figcaption>
+</figure>
+
+<h3>Mi evaluación</h3>
+<p>La idea de que los genes contienen conocimiento creado por selección es sólida y la comparten muchos biólogos. La imagen del cristal del multiverso es brillante como metáfora y te ayuda a pensar qué tiene de especial la información útil.</p>
+<p>La parte especulativa es la segunda: que la vida terminará controlando procesos astrofísicos. Nada en la física lo prohíbe, pero tampoco hay forma de comprobarlo hoy. Además, la imagen del cristal depende por completo de que el multiverso de Everett sea real. Si otra interpretación cuántica resulta correcta, el argumento pierde su soporte, aunque la tesis biológica sobre el conocimiento en los genes se mantiene en pie.</p>
+
+<h2>Capítulo 9. Computadoras cuánticas</h2>
+
+<h3>La idea</h3>
+<p>Aquí Deutsch habla de su propio campo. Una computadora cuántica usa cúbits en lugar de bits. Un bit vale 0 o 1. Un cúbit puede estar en una superposición de 0 y 1, y varios cúbits juntos pueden estar en superposición de muchísimas combinaciones a la vez. En el lenguaje de Deutsch, la computadora cuántica reparte un cálculo entre muchos universos y después junta los resultados por interferencia.</p>
+
+<h3>El algoritmo de Shor</h3>
+<p>En 1994, Peter Shor descubrió un algoritmo cuántico para factorizar números enteros grandes, es decir, encontrar los números primos que multiplicados dan ese número. Para una computadora normal, factorizar un número de cientos de dígitos tomaría más tiempo que la edad del universo. Para una computadora cuántica suficientemente grande, tomaría horas o días. Ese problema importa porque buena parte de la criptografía de internet, el sistema RSA, depende de que factorizar sea difícil.</p>
+
+<h3>La pregunta desafiante</h3>
+<p>Deutsch usa el algoritmo de Shor como argumento a favor del multiverso. Su razonamiento: cuando una computadora cuántica factorice un número enorme, el cálculo intermedio involucrará una cantidad de pasos mayor que el número de átomos del universo visible, que ronda 10 elevado a 80. Entonces pregunta a quien niegue el multiverso: ¿dónde se hizo ese cálculo? Si solo existe un universo, no alcanzan los recursos para explicarlo.</p>
+
+<figure aria-label="Computación clásica y cuántica">
+<svg viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f9" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2b2622"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Un camino contra muchas ramas que interfieren</text>
+<text x="160" y="60" text-anchor="middle" font-size="15" fill="#2b2622">Computadora clásica</text>
+<circle cx="40" cy="150" r="8" fill="#2b2622"/>
+<path d="M48 150 L110 150 L130 120 L180 120 L200 170 L260 170 L280 150" stroke="#b5541c" stroke-width="3" fill="none" marker-end="url(#f9)"/>
+<text x="160" y="210" text-anchor="middle" font-size="13" fill="#7a736a">un estado a la vez,</text>
+<text x="160" y="227" text-anchor="middle" font-size="13" fill="#7a736a">paso tras paso</text>
+<line x1="320" y1="50" x2="320" y2="240" stroke="#cdb68e"/>
+<text x="480" y="60" text-anchor="middle" font-size="15" fill="#2b2622">Computadora cuántica</text>
+<circle cx="350" cy="150" r="8" fill="#2b2622"/>
+<g stroke="#1f6f78" stroke-width="2" fill="none">
+<path d="M358 150 C400 150 410 80 460 80 C520 80 540 150 600 150"/><path d="M358 150 C400 150 410 110 460 110 C520 110 540 150 600 150"/><path d="M358 150 C400 150 420 140 460 140 C520 140 540 150 600 150"/><path d="M358 150 C400 150 420 165 460 165 C520 165 540 150 600 150"/><path d="M358 150 C400 150 410 195 460 195 C520 195 540 150 600 150"/><path d="M358 150 C400 150 410 225 460 225 C520 225 540 150 600 150"/>
+</g>
+<circle cx="606" cy="150" r="8" fill="#b5541c"/>
+<text x="480" y="257" text-anchor="middle" font-size="13" fill="#7a736a">las ramas calculan y se recombinan:</text>
+<text x="480" y="274" text-anchor="middle" font-size="13" fill="#7a736a">la interferencia deja la respuesta</text>
+<rect x="40" y="295" width="560" height="34" rx="6" fill="#f3dcc4" stroke="#b5541c"/>
+<text x="320" y="318" text-anchor="middle" font-size="14" fill="#2b2622">Deutsch: si el cálculo necesita más pasos que átomos hay (10^80), ¿dónde ocurrió?</text>
+</svg>
+<figcaption>Figura 10. La lectura de Deutsch sobre la computación cuántica: muchas versiones del cálculo en paralelo que se recombinan.</figcaption>
+</figure>
+
+<h3>Qué pasó desde 1997</h3>
+<p>En 1997 no existía ninguna computadora cuántica útil. Hoy el panorama cambió mucho. En 2019 Google anunció que su procesador Sycamore había resuelto una tarea artificial más rápido que cualquier supercomputadora. En 2024 presentó el chip Willow, que mostró por primera vez que la corrección de errores mejora al agregar más cúbits. En 2025, el Premio Nobel de Física premió a John Clarke, Michel Devoret y John Martinis por los experimentos con circuitos eléctricos cuánticos que dieron origen a esos chips. En julio de 2026, IBM y la Universidad de Chicago anunciaron un cálculo con 70 cúbits lógicos, protegidos contra errores, en un problema que las computadoras clásicas no pueden resolver en un tiempo razonable.</p>
+<p>Factorizar números del tamaño que usa la criptografía real todavía no es posible. Pero las estimaciones de cuántos cúbits harían falta bajan rápido: en 2019 se hablaba de 20 millones; en 2025, Craig Gidney, de Google, bajó la cifra a menos de un millón; y trabajos de 2026 proponen arquitecturas con alrededor de cien mil. Por eso los gobiernos ya están migrando a criptografía resistente a computadoras cuánticas.</p>
+
+<h3>Mi evaluación</h3>
+<p>Deutsch acertó en lo técnico: predijo que las computadoras cuánticas eran posibles cuando muchos lo dudaban, y hoy existen.</p>
+<p>El argumento filosófico, en cambio, convence menos de lo que parece. Primero, una computadora cuántica no "prueba todas las respuestas a la vez y elige la buena". Esa descripción popular es engañosa: el algoritmo funciona porque la interferencia cancela los caminos equivocados, y solo algunos problemas tienen la estructura que lo permite. El científico de la computación Scott Aaronson insiste mucho en esto. Segundo, todas las interpretaciones de la mecánica cuántica predicen que el algoritmo de Shor funciona. Que la computadora funcione no distingue entre Everett, Bohm o Copenhague. El argumento de Deutsch le exige a quien niega el multiverso una explicación de dónde ocurre el cálculo, y esa exigencia es justa, pero los rivales tienen respuestas propias. El experimento por sí solo no decide.</p>
+
+<h2>Capítulo 10. La naturaleza de las matemáticas</h2>
+
+<h3>¿Las matemáticas son seguras?</h3>
+<p>La mayoría de la gente piensa que las matemáticas son el único conocimiento con certeza total. Una demostración, una vez hecha, vale para siempre. Deutsch ataca esa creencia.</p>
+<p>Su punto de partida: cuando demuestras un teorema, haces un proceso físico. Escribes en papel, piensas con un cerebro de neuronas o corres un programa en una computadora. Confías en ese proceso porque tienes una teoría física sobre cómo funcionan el lápiz, el papel, tu cerebro o la máquina. Si esa teoría estuviera equivocada, tu prueba podría estar mal sin que lo notes.</p>
+
+<h3>Las matemáticas dependen de la física</h3>
+<p>Esto lleva a una conclusión que incomoda a muchos matemáticos: lo que podemos demostrar depende de las leyes de la física. Si el universo tuviera otras leyes, otros cálculos serían posibles y conoceríamos otras verdades matemáticas. Las verdades matemáticas existen por sí mismas, pero nuestro acceso a ellas pasa siempre por objetos físicos.</p>
+
+<figure aria-label="Cómo conocemos las matemáticas">
+<svg viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f10" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2b2622"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">El camino hacia una verdad matemática</text>
+<g font-size="14" fill="#2b2622" text-anchor="middle">
+<rect x="10" y="70" width="140" height="70" rx="10" fill="#cfe5e7" stroke="#1f6f78"/><text x="80" y="100">Leyes de</text><text x="80" y="118">la física</text>
+<rect x="170" y="70" width="140" height="70" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="240" y="94">Objetos que</text><text x="240" y="112">calculan</text><text x="240" y="130" font-size="11" fill="#7a736a">cerebro, PC, papel</text>
+<rect x="330" y="70" width="140" height="70" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="400" y="100">Pruebas</text><text x="400" y="118">y cálculos</text>
+<rect x="490" y="70" width="140" height="70" rx="10" fill="#f3dcc4" stroke="#b5541c"/><text x="560" y="100">Conocimiento</text><text x="560" y="118">matemático</text>
+</g>
+<g stroke="#2b2622" stroke-width="2" marker-end="url(#f10)"><path d="M150 105 L167 105"/><path d="M310 105 L327 105"/><path d="M470 105 L487 105"/></g>
+<rect x="60" y="180" width="520" height="92" rx="10" fill="none" stroke="#7a5c99" stroke-dasharray="6 4"/>
+<text x="320" y="206" text-anchor="middle" font-size="14" fill="#7a5c99">Si la física fuera distinta, sabríamos demostrar cosas distintas.</text>
+<text x="320" y="228" text-anchor="middle" font-size="14" fill="#7a5c99">Gödel: en todo sistema de reglas suficientemente rico</text>
+<text x="320" y="248" text-anchor="middle" font-size="14" fill="#7a5c99">hay verdades que esas reglas no pueden demostrar.</text>
+</svg>
+<figcaption>Figura 11. Para Deutsch, toda prueba es un proceso físico, y por eso nuestro conocimiento matemático depende de la física.</figcaption>
+</figure>
+
+<h3>Gödel y Turing</h3>
+<p>Deutsch repasa dos resultados que hundieron el sueño de una matemática completa y segura. En 1931, Kurt Gödel demostró que cualquier sistema de reglas capaz de manejar la aritmética contiene afirmaciones verdaderas que el propio sistema no puede demostrar. En 1936, Turing probó que ningún programa puede decidir, para cualquier otro programa, si se detendrá o seguirá corriendo para siempre. Ambos resultados muestran que las matemáticas tienen límites internos. Deutsch los lee con optimismo: siempre habrá problemas nuevos que resolver, y la creatividad matemática nunca se agota.</p>
+
+<h3>La intuición no es infalible</h3>
+<p>Muchos matemáticos, siguiendo a Platón, creen que acceden a las verdades matemáticas por intuición directa. Deutsch responde que la intuición matemática es una facultad del cerebro, moldeada por la evolución y la experiencia, y como toda facultad puede equivocarse. La historia de las matemáticas tiene ejemplos de "verdades evidentes" que resultaron falsas.</p>
+
+<h3>Mi evaluación</h3>
+<p>Los teoremas de Gödel y de Turing son matemática demostrada. La tesis de que el conocimiento matemático depende de la física es original y provocadora, y tiene buenos argumentos.</p>
+<p>La crítica más común sostiene que Deutsch confunde dos cosas: la verdad de un teorema y nuestra forma de saberla. Que tú necesites un cerebro físico para comprobar que 2 más 2 es 4 no hace que esa verdad dependa de la física. Deutsch está de acuerdo con eso, y su punto es más fino: su tesis se refiere a nuestro conocimiento de esa verdad. Leído así, el capítulo es razonable. Leído de forma descuidada, parece decir más de lo que dice.</p>
+<h2>Capítulo 11. El tiempo, el primer concepto cuántico</h2>
+
+<h3>El tiempo que fluye</h3>
+<p>Tu experiencia diaria te dice que el tiempo fluye. Hay un "ahora" que avanza: el pasado ya pasó, el futuro todavía no llega. Deutsch sostiene que esa imagen, aunque intuitiva, no resiste el análisis.</p>
+<p>Empieza con una pregunta simple: si el tiempo fluye, ¿a qué velocidad lo hace? La única respuesta posible es "un segundo por segundo", que no dice nada. Para que algo fluya, necesitas otro tiempo contra el cual medir ese flujo, y entonces ese segundo tiempo también tendría que fluir. Caes en una cadena sin fin.</p>
+
+<h3>El universo bloque</h3>
+<p>La física de Einstein ofrece otra imagen. En la relatividad, el tiempo es una dimensión más, junto con las tres del espacio. Toda la historia del universo existe como un bloque de cuatro dimensiones, el espaciotiempo. Ningún momento es especial. "Ahora" funciona como "aquí": te indica dónde estás tú, no un lugar privilegiado del universo.</p>
+<p>Deutsch acepta esta imagen como un avance, pero dice que está incompleta. El espaciotiempo de Einstein no tiene lugar para el cambio de verdad ni para la libertad de elegir: todo está fijo en el bloque.</p>
+
+<h3>Instantáneas en el multiverso</h3>
+<p>La propuesta de Deutsch combina el bloque con el multiverso. Piensa en cada instante como una instantánea, una foto completa del universo en ese momento. En física clásica, cada instantánea tiene una sola siguiente. En el multiverso, cada instantánea existe en muchas versiones, y las leyes de la física relacionan unas con otras como una red, no como una fila.</p>
+<p>De ahí sale el título del capítulo. Deutsch dice que "otros tiempos" son un caso especial de "otros universos". El momento de ayer y el universo paralelo de al lado tienen el mismo estatus: son instantáneas distintas del mismo multiverso. El concepto de tiempo, entendido así, es cuántico desde el inicio.</p>
+
+<figure aria-label="El tiempo según Deutsch">
+<svg viewBox="0 0 640 330" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f11" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b5541c"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Dos imágenes del tiempo</text>
+<text x="150" y="62" text-anchor="middle" font-size="15" fill="#2b2622">Sentido común</text>
+<line x1="20" y1="150" x2="280" y2="150" stroke="#2b2622" stroke-width="2"/>
+<g fill="#d8d2c6" stroke="#2b2622"><rect x="30" y="130" width="30" height="40"/><rect x="80" y="130" width="30" height="40"/><rect x="130" y="130" width="30" height="40"/><rect x="230" y="130" width="30" height="40"/></g>
+<rect x="180" y="130" width="30" height="40" fill="#f3dcc4" stroke="#b5541c" stroke-width="3"/>
+<path d="M195 100 L195 124" stroke="#b5541c" stroke-width="3" marker-end="url(#f11)"/>
+<text x="195" y="92" text-anchor="middle" font-size="14" fill="#b5541c">"ahora"</text>
+<path d="M150 200 L240 200" stroke="#b5541c" stroke-width="2.5" marker-end="url(#f11)"/>
+<text x="150" y="228" text-anchor="middle" font-size="13" fill="#7a736a">un foco que avanza por una fila</text>
+<line x1="320" y1="50" x2="320" y2="250" stroke="#cdb68e"/>
+<text x="480" y="62" text-anchor="middle" font-size="15" fill="#2b2622">Deutsch</text>
+<g stroke="#1f6f78" stroke-width="1.5" fill="none">
+<path d="M375 150 L425 110"/><path d="M375 150 L425 150"/><path d="M375 150 L425 190"/>
+<path d="M455 110 L505 85"/><path d="M455 110 L505 125"/><path d="M455 150 L505 125"/><path d="M455 150 L505 165"/><path d="M455 190 L505 165"/><path d="M455 190 L505 210"/>
+<path d="M535 85 L585 75"/><path d="M535 125 L585 115"/><path d="M535 165 L585 160"/><path d="M535 210 L585 205"/>
+</g>
+<g fill="#cfe5e7" stroke="#1f6f78"><rect x="350" y="135" width="25" height="30"/><rect x="425" y="95" width="30" height="30"/><rect x="425" y="135" width="30" height="30"/><rect x="425" y="175" width="30" height="30"/><rect x="505" y="70" width="30" height="30"/><rect x="505" y="110" width="30" height="30"/><rect x="505" y="150" width="30" height="30"/><rect x="505" y="195" width="30" height="30"/><rect x="585" y="62" width="25" height="26"/><rect x="585" y="102" width="25" height="26"/><rect x="585" y="147" width="25" height="26"/><rect x="585" y="192" width="25" height="26"/></g>
+<text x="480" y="252" text-anchor="middle" font-size="13" fill="#7a736a">una red de instantáneas: todas existen,</text>
+<text x="480" y="269" text-anchor="middle" font-size="13" fill="#7a736a">ninguna tiene un foco especial</text>
+<text x="320" y="312" text-anchor="middle" font-size="14" fill="#2b2622">"Otros tiempos" son un caso especial de "otros universos".</text>
+</svg>
+<figcaption>Figura 12. A la izquierda, el tiempo como fila con un "ahora" que avanza. A la derecha, la imagen de Deutsch: instantáneas conectadas en red dentro del multiverso.</figcaption>
+</figure>
+
+<h3>¿Y el libre albedrío?</h3>
+<p>Aquí Deutsch saca una consecuencia interesante. En el bloque de Einstein, tus elecciones ya están escritas. En el multiverso, cuando decides, hay versiones de ti que eligen distinto, y la proporción entre ellas depende de cómo eres y de lo que piensas. Tu deliberación cambia qué tan probable es cada resultado. Para Deutsch eso le devuelve sentido a la idea de que podrías haber actuado de otra manera.</p>
+
+<h3>Mi evaluación</h3>
+<p>La crítica del "tiempo que fluye" es estándar en la filosofía de la física y la comparten muchos especialistas. La imagen del universo bloque es la lectura más común de la relatividad.</p>
+<p>La propuesta de las instantáneas cuánticas es original, y se parece a ideas de otros físicos, como Julian Barbour, que también describe el universo como un conjunto de "ahoras" sin flujo. Sin embargo, la física todavía no tiene una teoría que una la mecánica cuántica con la gravedad, y sin esa teoría nadie sabe qué es el tiempo en el nivel más profundo. El capítulo te da un marco para pensar, pero no un resultado establecido. Sobre el libre albedrío, ten cuidado: que existan versiones de ti que elijan distinto no resuelve el problema para todos los filósofos, porque cada versión sigue actuando según leyes físicas que no eligió.</p>
+
+<h2>Capítulo 12. Viajar en el tiempo</h2>
+
+<h3>Viajar al futuro es fácil</h3>
+<p>Deutsch empieza separando dos casos. Viajar al futuro no tiene misterio: la relatividad lo permite y ocurre todos los días. Si te mueves muy rápido o estás cerca de una masa grande, tu reloj avanza más lento que el de otros. Los satélites GPS tienen que corregir este efecto cada día para que tu celular marque bien tu posición. Un astronauta que viajara cerca de la velocidad de la luz volvería a una Tierra donde pasaron muchos más años que para él.</p>
+
+<h3>Viajar al pasado es el problema</h3>
+<p>Viajar al pasado es otra historia. La relatividad general, la teoría de la gravedad de Einstein, admite soluciones con curvas temporales cerradas: caminos en el espaciotiempo que regresan a su propio pasado. El matemático Kurt Gödel encontró una en 1949. Los agujeros de gusano, si existieran y pudieran estabilizarse, también podrían crearlas.</p>
+<p>El obstáculo son las paradojas. La más famosa: viajas al pasado y evitas que tu abuelo conozca a tu abuela. Entonces no naces, y si no naces, no viajas, y si no viajas, tu abuelo sí conoce a tu abuela. La historia se vuelve contradictoria.</p>
+
+<h3>La solución del multiverso</h3>
+<p>Deutsch publicó en 1991 un modelo matemático de lo que pasaría con sistemas cuánticos en una curva temporal cerrada. Su conclusión se puede decir en una frase: si viajas al pasado en el multiverso, llegas al pasado de otro universo.</p>
+<p>Partes del universo A en el año 2030 y apareces en 1990, pero en el universo B. Ahí puedes impedir que tu abuelo conozca a tu abuela. En B, tú no nacerás. En A, donde saliste, la historia sigue intacta y tú sí naciste. No hay contradicción, porque las dos historias nunca coinciden en el mismo universo.</p>
+
+<figure aria-label="Viaje al pasado en el multiverso">
+<svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f12" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b5541c"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">La paradoja del abuelo, resuelta por Deutsch</text>
+<line x1="180" y1="70" x2="180" y2="320" stroke="#1f6f78" stroke-width="4"/>
+<line x1="460" y1="70" x2="460" y2="320" stroke="#7a5c99" stroke-width="4"/>
+<text x="180" y="58" text-anchor="middle" font-size="15" fill="#1f6f78" font-weight="bold">Universo A</text>
+<text x="460" y="58" text-anchor="middle" font-size="15" fill="#7a5c99" font-weight="bold">Universo B</text>
+<g font-size="13" fill="#7a736a" text-anchor="end"><text x="60" y="95">2030</text><text x="60" y="300">1990</text></g>
+<text x="60" y="198" text-anchor="end" font-size="13" fill="#7a736a">tiempo</text>
+<path d="M70 300 L70 100" stroke="#7a736a" stroke-width="1.5" marker-end="url(#f12)"/>
+<circle cx="180" cy="95" r="9" fill="#b5541c"/>
+<text x="195" y="88" font-size="13" fill="#2b2622">el viajero sale</text>
+<circle cx="180" cy="300" r="7" fill="#1f6f78"/>
+<text x="90" y="330" font-size="13" fill="#2b2622">abuelos se conocen</text>
+<text x="90" y="347" font-size="13" fill="#1f6f78">tú naces: historia intacta</text>
+<path d="M190 95 C330 95 330 300 448 300" stroke="#b5541c" stroke-width="3" fill="none" stroke-dasharray="8 5" marker-end="url(#f12)"/>
+<circle cx="460" cy="300" r="9" fill="#b5541c"/>
+<text x="475" y="296" font-size="13" fill="#2b2622">llega a 1990</text>
+<text x="475" y="314" font-size="13" fill="#2b2622">de otro universo</text>
+<text x="475" y="232" font-size="13" fill="#7a5c99">impide que sus</text>
+<text x="475" y="249" font-size="13" fill="#7a5c99">abuelos se conozcan</text>
+<line x1="440" y1="80" x2="480" y2="120" stroke="#7a5c99" stroke-width="2"/><line x1="480" y1="80" x2="440" y2="120" stroke="#7a5c99" stroke-width="2"/>
+<text x="490" y="96" font-size="13" fill="#7a5c99">en B, el viajero</text>
+<text x="490" y="113" font-size="13" fill="#7a5c99">nunca nacerá</text>
+</svg>
+<figcaption>Figura 13. En el modelo de Deutsch, el viajero llega al pasado de otro universo. Cada historia se mantiene coherente consigo misma.</figcaption>
+</figure>
+
+<h3>La paradoja del conocimiento</h3>
+<p>Deutsch analiza una paradoja menos conocida y, para él, más grave. Imagina que viajas al pasado y le entregas a Shakespeare una copia de sus obras completas. Él las copia y las publica. Esas obras son las que tú leíste antes de viajar. Entonces, ¿quién las escribió? Nadie las creó: aparecieron de la nada dentro del bucle.</p>
+<p>Deutsch sostiene que esto viola un principio más profundo que la lógica: el conocimiento solo puede surgir por procesos creativos, como la evolución o el pensamiento. En el multiverso el problema se resuelve. Hay universos donde Shakespeare escribió las obras por sí mismo. El viajero sale de uno de ellos y lleva las copias a otro. El conocimiento tuvo un autor, solo que en otra rama.</p>
+
+<h3>Mi evaluación</h3>
+<p>El viaje al futuro por relatividad está comprobado con relojes atómicos y satélites. Las curvas temporales cerradas son soluciones legítimas de las ecuaciones de Einstein.</p>
+<p>Lo demás es especulación bien armada. Nadie sabe si las curvas temporales cerradas pueden existir en nuestro universo. Stephen Hawking propuso en 1992 la conjetura de protección cronológica: alguna ley física, todavía desconocida, impediría que se formen. El modelo de Deutsch es matemáticamente sólido y tiene una consecuencia curiosa que se ha estudiado después: con una curva temporal cerrada al estilo Deutsch, una computadora podría resolver problemas que hoy están fuera de alcance. Algunos investigadores ven en eso un indicio de que esas curvas no existen. Otros modelos, como el de Novikov, proponen lo contrario a Deutsch: que en el pasado solo puedes hacer lo que ya ocurrió. La física no ha decidido entre ellos.</p>
+
+<h2>Capítulo 13. Los cuatro hilos</h2>
+
+<h3>La síntesis</h3>
+<p>Este capítulo amarra todo el libro. Deutsch repasa los cuatro hilos y muestra cómo cada uno llena los huecos de los otros.</p>
+<p>• La física cuántica de Everett dice qué existe: un multiverso.</p>
+<p>• La epistemología de Popper dice cómo se crea el conocimiento: por conjeturas y crítica.</p>
+<p>• La computación de Turing dice qué se puede calcular y simular: todo lo físicamente posible, si el principio de Turing es cierto.</p>
+<p>• La evolución de Dawkins dice cómo surge el conocimiento sin mente: por replicadores y selección.</p>
+
+<figure aria-label="Los cuatro hilos conectados">
+<svg viewBox="0 0 640 380" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Cómo se sostienen entre sí</text>
+<g stroke="#2b2622" stroke-width="1.6"><line x1="170" y1="105" x2="470" y2="105"/><line x1="170" y1="285" x2="470" y2="285"/><line x1="120" y1="135" x2="120" y2="255"/><line x1="520" y1="135" x2="520" y2="255"/><line x1="170" y1="130" x2="470" y2="260"/><line x1="470" y1="130" x2="170" y2="260"/></g>
+<g font-size="15" text-anchor="middle">
+<rect x="20" y="70" width="200" height="66" rx="12" fill="#f3dcc4" stroke="#b5541c" stroke-width="2"/><text x="120" y="98" fill="#2b2622" font-weight="bold">Física cuántica</text><text x="120" y="118" font-size="12" fill="#7a736a">qué existe</text>
+<rect x="420" y="70" width="200" height="66" rx="12" fill="#cfe5e7" stroke="#1f6f78" stroke-width="2"/><text x="520" y="98" fill="#2b2622" font-weight="bold">Conocimiento</text><text x="520" y="118" font-size="12" fill="#7a736a">cómo se crea</text>
+<rect x="20" y="252" width="200" height="66" rx="12" fill="#e4dcef" stroke="#7a5c99" stroke-width="2"/><text x="120" y="280" fill="#2b2622" font-weight="bold">Computación</text><text x="120" y="300" font-size="12" fill="#7a736a">qué se puede simular</text>
+<rect x="420" y="252" width="200" height="66" rx="12" fill="#dfe8d2" stroke="#5f7d3a" stroke-width="2"/><text x="520" y="280" fill="#2b2622" font-weight="bold">Evolución</text><text x="520" y="300" font-size="12" fill="#7a736a">cómo surge sin mente</text>
+</g>
+<g font-size="12" fill="#2b2622" text-anchor="middle">
+<rect x="225" y="92" width="190" height="24" fill="#fbf7ef"/><text x="320" y="109">pruebas cuánticas de teorías</text>
+<rect x="225" y="272" width="190" height="24" fill="#fbf7ef"/><text x="320" y="289">genes como programas</text>
+<text x="70" y="200" transform="rotate(-90 70 195)">cúbits, simulación</text>
+<text x="578" y="200" transform="rotate(90 572 195)">selección = crítica</text>
+</g>
+<text x="320" y="355" text-anchor="middle" font-size="14" fill="#2b2622">cada línea es una pregunta que un hilo no puede responder solo</text>
+</svg>
+<figcaption>Figura 14. Los cuatro hilos y algunas de sus conexiones. Ninguno basta solo; juntos forman la visión del mundo del libro.</figcaption>
+</figure>
+
+<h3>Por qué nadie los había unido</h3>
+<p>Deutsch señala algo curioso: los defensores de cada hilo solían rechazar o ignorar a los otros. Muchos físicos despreciaban la filosofía de Popper. Popper dudó durante años de que la teoría de la evolución fuera científica. Turing no vivió para ver la física cuántica de la computación. Los biólogos casi no prestan atención al multiverso. Además, cada hilo, tomado solo, fue acusado de ser frío o reduccionista. Deutsch argumenta que esas acusaciones nacen de mirar un hilo aislado.</p>
+
+<h3>Contra Kuhn</h3>
+<p>En este capítulo Deutsch también discute con Thomas Kuhn, el historiador que popularizó la idea de "cambio de paradigma". Kuhn describía la ciencia como una sucesión de visiones del mundo que cambian más por razones sociales que racionales, casi como modas. Deutsch lo rechaza: las teorías nuevas reemplazan a las viejas porque explican más y resisten mejor la crítica. La ciencia avanza de verdad hacia mejores explicaciones.</p>
+
+<h3>Mi evaluación</h3>
+<p>Como idea organizadora, los cuatro hilos funcionan muy bien. Te dan un mapa para ubicar casi cualquier pregunta de fondo sobre ciencia y conocimiento.</p>
+<p>El costo es que la visión completa hereda la debilidad de su hilo más polémico. Popper, Turing y Dawkins tienen amplio respaldo en sus campos, con matices. Everett, en cambio, sigue siendo una de varias interpretaciones en competencia. Si el multiverso cae, varias partes del libro, como el cristal del multiverso, el argumento de Shor y la solución de las paradojas temporales, quedan sin soporte. Por eso conviene leer la síntesis como tres hilos con amplio respaldo y uno todavía en discusión.</p>
+
+<h2>Capítulo 14. Los confines del universo</h2>
+
+<h3>La pregunta final</h3>
+<p>Deutsch cierra preguntando qué le espera al conocimiento a muy largo plazo. Si el universo termina, ¿termina también todo pensamiento? Para responder, toma una teoría del físico Frank Tipler llamada el Punto Omega.</p>
+
+<h3>El Punto Omega</h3>
+<p>En los años noventa, muchos cosmólogos consideraban posible que el universo dejara de expandirse y volviera a contraerse hasta un colapso final, el Big Crunch. Tipler propuso que, durante ese colapso, una civilización muy avanzada podría aprovechar las oscilaciones del universo para obtener energía sin límite. Con esa energía haría un número infinito de cálculos en el tiempo finito que queda antes del final. Desde dentro, la experiencia subjetiva no terminaría nunca.</p>
+<p>Tipler fue más lejos: identificó ese estado final con Dios y habló de una resurrección de todos los seres que existieron, simulados en esa computadora final. Deutsch rechaza toda la parte teológica, pero acepta la física como una teoría científica válida, porque hacía predicciones comprobables.</p>
+
+<figure aria-label="El Punto Omega contra los datos">
+<svg viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<defs><marker id="f14" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2b2622"/></marker></defs>
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">El final que suponía Tipler y lo que medimos</text>
+<path d="M60 290 L60 60" stroke="#2b2622" stroke-width="2" marker-end="url(#f14)"/><path d="M60 290 L610 290" stroke="#2b2622" stroke-width="2" marker-end="url(#f14)"/>
+<text x="40" y="180" font-size="13" fill="#2b2622" transform="rotate(-90 40 175)" text-anchor="middle">tamaño del universo</text>
+<text x="600" y="315" font-size="13" fill="#2b2622" text-anchor="end">tiempo</text>
+<path d="M62 288 C120 160 200 120 300 115 C400 112 470 160 520 288" stroke="#b5541c" stroke-width="3" fill="none" stroke-dasharray="9 5"/>
+<text x="470" y="250" font-size="13" fill="#b5541c" text-anchor="end">recolapso</text>
+<circle cx="520" cy="288" r="7" fill="#b5541c"/>
+<text x="520" y="275" font-size="13" fill="#b5541c">Punto Omega</text>
+<path d="M62 288 C120 170 190 140 250 128 C340 110 430 90 600 50" stroke="#1f6f78" stroke-width="3" fill="none"/>
+<text x="110" y="78" font-size="13" fill="#1f6f78">lo medido desde 1998:</text>
+<text x="110" y="95" font-size="13" fill="#1f6f78">expansión acelerada (línea continua)</text>
+<line x1="250" y1="290" x2="250" y2="122" stroke="#7a736a" stroke-dasharray="3 4"/>
+<text x="250" y="308" text-anchor="middle" font-size="13" fill="#7a736a">hoy</text>
+</svg>
+<figcaption>Figura 15. La teoría de Tipler necesitaba un universo que vuelve a contraerse (línea punteada). Las observaciones muestran una expansión que se acelera (línea continua).</figcaption>
+</figure>
+
+<h3>El optimismo de Deutsch</h3>
+<p>Lo que le atrae a Deutsch de esta teoría es su mensaje de fondo: el conocimiento podría tener un papel decisivo en el destino del universo. Si la vida inteligente llega a controlar cómo colapsa el cosmos, el final del universo dependería de lo que esa vida sepa. Este es el cierre natural del capítulo 8: la vida importa a escala cósmica porque el conocimiento puede transformar la materia.</p>
+
+<h3>Mi evaluación</h3>
+<p>Este es el capítulo que peor envejeció, y por razones concretas. En 1998, apenas un año después del libro, dos equipos de astrónomos descubrieron que la expansión del universo se acelera. Ese hallazgo, premiado con el Nobel en 2011, vuelve muy improbable el Big Crunch del que dependía todo el Punto Omega. Además, Tipler había predicho que la partícula de Higgs tendría una masa cercana a 220 GeV. En 2012, el CERN la encontró en unos 125 GeV. La teoría falló en sus propias predicciones, que es justo lo que Popper pedía para descartarla.</p>
+<p>Un matiz que conviene conocer: datos recientes del proyecto DESI, publicados entre 2024 y 2025, sugieren que la energía oscura podría estar debilitándose con el tiempo. Si eso se confirma, un recolapso lejano volvería a ser posible. Aun así, la versión de Tipler necesita condiciones muy especiales que nadie ha observado, y su predicción del Higgs ya falló.</p>
+<p>Deutsch mismo dejó atrás el Punto Omega. En su segundo libro, El comienzo del infinito (2011), mantiene el optimismo sobre el crecimiento del conocimiento, pero sin apoyarlo en una teoría cosmológica concreta. Puedes quedarte con la actitud del capítulo y descartar su soporte técnico.</p>
+<h2>Lo que el tiempo le hizo al libro</h2>
+
+<h3>Casi treinta años después</h3>
+<p>Leer en 2026 un libro de 1997 tiene una ventaja: puedes ver qué predicciones se cumplieron y cuáles no. Esta sección reúne el balance. Úsala como resumen crítico antes de discutir el libro con alguien.</p>
+
+<figure aria-label="Línea de tiempo 1997 a 2026">
+<svg viewBox="0 0 640 470" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Qué pasó desde que salió el libro</text>
+<line x1="110" y1="50" x2="110" y2="455" stroke="#2b2622" stroke-width="2.5"/>
+<g font-size="14" fill="#2b2622">
+<circle cx="110" cy="62" r="7" fill="#2b2622"/><text x="95" y="67" text-anchor="end" font-weight="bold">1997</text><text x="128" y="67">Sale La estructura de la realidad</text>
+<circle cx="110" cy="104" r="7" fill="#b5541c"/><text x="95" y="109" text-anchor="end" font-weight="bold">1998</text><text x="128" y="109">Se descubre la expansión acelerada</text><text x="128" y="126" font-size="12" fill="#b5541c">golpe al Punto Omega</text>
+<circle cx="110" cy="152" r="7" fill="#1f6f78"/><text x="95" y="157" text-anchor="end" font-weight="bold">2011</text><text x="128" y="157">Deutsch publica El comienzo del infinito</text>
+<circle cx="110" cy="192" r="7" fill="#b5541c"/><text x="95" y="197" text-anchor="end" font-weight="bold">2012</text><text x="128" y="197">El CERN halla el Higgs en ~125 GeV</text><text x="128" y="214" font-size="12" fill="#b5541c">Tipler había predicho ~220 GeV</text>
+<circle cx="110" cy="240" r="7" fill="#1f6f78"/><text x="95" y="245" text-anchor="end" font-weight="bold">2013</text><text x="128" y="245">Deutsch lanza la teoría de los constructores</text>
+<circle cx="110" cy="280" r="7" fill="#1f6f78"/><text x="95" y="285" text-anchor="end" font-weight="bold">2019</text><text x="128" y="285">Google: primera "supremacía cuántica"</text>
+<circle cx="110" cy="320" r="7" fill="#1f6f78"/><text x="95" y="325" text-anchor="end" font-weight="bold">2023</text><text x="128" y="325">Premio Breakthrough para Deutsch y otros</text>
+<circle cx="110" cy="360" r="7" fill="#1f6f78"/><text x="95" y="365" text-anchor="end" font-weight="bold">2024</text><text x="128" y="365">Chip Willow: la corrección de errores funciona</text>
+<circle cx="110" cy="400" r="7" fill="#7a5c99"/><text x="95" y="405" text-anchor="end" font-weight="bold">2025</text><text x="128" y="405">Nobel a circuitos cuánticos · encuesta de Nature:</text><text x="128" y="422" font-size="12" fill="#7a5c99">solo 15% de los físicos prefiere muchos mundos</text>
+<circle cx="110" cy="448" r="7" fill="#1f6f78"/><text x="95" y="453" text-anchor="end" font-weight="bold">2026</text><text x="128" y="453">IBM: cálculo con 70 cúbits lógicos</text>
+</g>
+</svg>
+<figcaption>Figura 16. En verde azulado, hechos que favorecen al libro; en naranja, golpes en su contra; en violeta, señales mixtas.</figcaption>
+</figure>
+
+<h3>Lo que acertó</h3>
+<p>• Las computadoras cuánticas existen y mejoran rápido. En 1997 muchos físicos creían que el ruido las haría imposibles. Deutsch apostó a que funcionarían, y ganó.</p>
+<p>• La distinción entre explicar y predecir se volvió todavía más relevante con la inteligencia artificial. Hoy existen sistemas que predicen muy bien sin que nadie entienda por qué, justo el "oráculo" del capítulo 1.</p>
+<p>• La idea de que la información y la computación son conceptos físicos ganó terreno en toda la física. Hoy se habla de termodinámica de la información y de gravedad cuántica en términos de información.</p>
+<p>• El principio de Turing no ha encontrado contraejemplos: no se conoce ningún sistema físico que, en principio, una computadora cuántica no pueda simular.</p>
+
+<h3>Lo que falló</h3>
+<p>• El Punto Omega quedó prácticamente descartado: la expansión acelerada y la masa del Higgs lo contradicen.</p>
+<p>• El argumento de que el algoritmo de Shor demuestra el multiverso no convenció a la comunidad. Todas las interpretaciones predicen que la computadora funciona.</p>
+
+<h3>Lo que sigue abierto</h3>
+<p>• El multiverso de Everett. En la encuesta que la revista Nature hizo en 2025 a más de mil cien investigadores, por los cien años de la mecánica cuántica, la interpretación de Copenhague obtuvo 36% de preferencias, los enfoques que ven el estado cuántico como información 17%, muchos mundos 15% y Bohm 7%. Everett tiene una minoría sólida y creciente, pero sigue siendo minoría.</p>
+<p>• El problema de la probabilidad. Si todos los resultados ocurren, ¿qué significa decir que uno tiene 90% de probabilidad? Deutsch propuso en 1999 una respuesta basada en teoría de decisiones, que David Wallace desarrolló después. Muchos físicos la aceptan; otros creen que hace trampa al suponer lo que quiere demostrar.</p>
+<p>• La crítica a la inducción, en disputa con el enfoque bayesiano.</p>
+
+<h3>Hacia dónde fue Deutsch después</h3>
+<p>En El comienzo del infinito (2011), Deutsch amplía el capítulo sobre conocimiento: sostiene que todo problema es resoluble si conseguimos el conocimiento adecuado y que la humanidad está en el inicio de un progreso sin límite. Junto con la física Chiara Marletto, desarrolla desde la década de 2010 la teoría de los constructores, que intenta reescribir la física en términos de qué transformaciones son posibles y cuáles imposibles. Ese proyecto es la continuación directa del principio de Turing del capítulo 6.</p>
+
+<h2>Deutsch y Loki</h2>
+
+<h3>Por qué esta sección</h3>
+<p>Llegaste a Deutsch preguntando por el manejo del tiempo en la serie Loki. Con el libro leído, puedes comparar ambos con precisión.</p>
+
+<h3>Lo que la serie toma prestado</h3>
+<p>La idea de que cambiar el pasado crea una línea temporal nueva, en vez de borrar la tuya, coincide con el modelo de Deutsch del capítulo 12. En Avengers: Endgame los personajes lo dicen casi con esas palabras, y Loki construye toda su trama sobre esa base. Las ramas de la Línea Temporal Sagrada se parecen, en la superficie, al multiverso de Everett.</p>
+
+<h3>Lo que la serie inventa</h3>
+<p>Las diferencias pesan más que el parecido. En el multiverso de Deutsch, las ramas surgen sin parar, en cada interacción cuántica, y no solo en "eventos nexo" ligados a decisiones importantes. Las ramas tampoco pueden verse, podarse ni visitarse: interactúan solo por interferencia, y solo mientras no se separan del todo. No existe una Autoridad de Variación Temporal ni un lugar "fuera del tiempo", porque en la imagen del capítulo 11 no hay un tiempo exterior desde donde mirar el multiverso. Y el Telar Temporal, que procesa ramas como si fueran hilo, trata al tiempo como materia prima, algo sin equivalente en ninguna teoría física.</p>
+
+<figure aria-label="Ramas en Loki y en Deutsch">
+<svg viewBox="0 0 640 330" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, 'Times New Roman', serif">
+<text x="320" y="26" text-anchor="middle" font-size="19" fill="#2b2622" font-weight="bold">Dos multiversos muy distintos</text>
+<text x="160" y="58" text-anchor="middle" font-size="15" fill="#2b2622">Loki</text>
+<path d="M30 180 L290 180" stroke="#b5541c" stroke-width="6"/>
+<path d="M100 180 C130 180 140 130 190 125" stroke="#b5541c" stroke-width="3" fill="none"/>
+<path d="M180 180 C210 180 220 235 260 240" stroke="#b5541c" stroke-width="3" fill="none"/>
+<g stroke="#2b2622" stroke-width="2.5"><line x1="200" y1="112" x2="216" y2="138"/><line x1="216" y1="112" x2="200" y2="138"/><line x1="266" y1="227" x2="282" y2="253"/><line x1="282" y1="227" x2="266" y2="253"/></g>
+<text x="160" y="85" text-anchor="middle" font-size="12" fill="#7a736a">pocas ramas, en eventos nexo</text>
+<text x="160" y="285" text-anchor="middle" font-size="12" fill="#7a736a">la TVA las ve y las poda (✕)</text>
+<text x="160" y="303" text-anchor="middle" font-size="12" fill="#7a736a">desde fuera del tiempo</text>
+<line x1="320" y1="50" x2="320" y2="310" stroke="#cdb68e"/>
+<text x="480" y="58" text-anchor="middle" font-size="15" fill="#2b2622">Deutsch</text>
+<g stroke="#1f6f78" stroke-width="1.6" fill="none">
+<path d="M350 180 L400 180"/><path d="M400 180 L450 140"/><path d="M400 180 L450 180"/><path d="M400 180 L450 220"/>
+<path d="M450 140 L500 115"/><path d="M450 140 L500 150"/><path d="M450 180 L500 165"/><path d="M450 180 L500 195"/><path d="M450 220 L500 210"/><path d="M450 220 L500 245"/>
+<path d="M500 115 L550 100"/><path d="M500 115 L550 120"/><path d="M500 150 L550 140"/><path d="M500 150 L550 158"/><path d="M500 165 L550 172"/><path d="M500 195 L550 188"/><path d="M500 195 L550 205"/><path d="M500 210 L550 222"/><path d="M500 245 L550 238"/><path d="M500 245 L550 258"/>
+<path d="M550 100 L600 95"/><path d="M550 100 L600 106"/><path d="M550 120 L600 116"/><path d="M550 140 L600 134"/><path d="M550 140 L600 146"/><path d="M550 158 L600 158"/><path d="M550 172 L600 170"/><path d="M550 188 L600 184"/><path d="M550 205 L600 200"/><path d="M550 205 L600 212"/><path d="M550 222 L600 224"/><path d="M550 238 L600 236"/><path d="M550 258 L600 252"/><path d="M550 258 L600 264"/>
+</g>
+<text x="480" y="85" text-anchor="middle" font-size="12" fill="#7a736a">ramas sin parar, en todo proceso</text>
+<text x="480" y="285" text-anchor="middle" font-size="12" fill="#7a736a">nadie las ve ni las poda;</text>
+<text x="480" y="303" text-anchor="middle" font-size="12" fill="#7a736a">no hay un afuera del multiverso</text>
+</svg>
+<figcaption>Figura 17. En Loki, unas pocas ramas visibles que alguien administra. En Deutsch, un arbusto de ramas incontables que nadie observa desde fuera.</figcaption>
+</figure>
+
+<h3>El veredicto</h3>
+<p>Si quieres una frase para tu próxima conversación sobre la serie: Loki usa la solución de Deutsch a la paradoja del abuelo y la viste con mitología nórdica. Todo lo demás, la TVA, el Telar y la "espaguetización" de las ramas, es invención de guionistas. La espaguetización real ocurre cerca de los agujeros negros y no tiene relación con las líneas temporales.</p>
+
+<h2>Glosario</h2>
+<p>Argumento diagonal. Técnica de Georg Cantor para construir un elemento que difiere de todos los de una lista, cambiando el elemento que ocupa la diagonal. Deutsch la usa para probar que existen entornos que ninguna realidad virtual puede generar.</p>
+<p>Cantgotu. Palabra inventada por Deutsch para los entornos lógicamente posibles que ningún generador de realidad virtual puede renderizar.</p>
+<p>Conjetura. Explicación tentativa que propones para resolver un problema. Para Popper, todo conocimiento empieza como conjetura.</p>
+<p>Cúbit. Unidad de información de una computadora cuántica. Puede estar en superposición de 0 y 1.</p>
+<p>Curva temporal cerrada. Trayectoria en el espaciotiempo que regresa a su propio pasado. La relatividad general la permite en algunas soluciones.</p>
+<p>Espaciotiempo. Las tres dimensiones del espacio y la del tiempo tratadas como una sola estructura de cuatro dimensiones.</p>
+<p>Everett, interpretación de. Lectura de la mecánica cuántica según la cual todas las posibilidades ocurren, cada una en su rama. También se la llama de muchos mundos.</p>
+<p>Fotón sombra. Nombre que Deutsch da a los fotones de otros universos que interfieren con los fotones que detectamos.</p>
+<p>Fotón tangible. Fotón de nuestro universo, el que los detectores registran.</p>
+<p>Inducción. Idea de que las leyes generales se obtienen acumulando observaciones repetidas. Popper y Deutsch la rechazan.</p>
+<p>Instrumentalismo. Postura según la cual las teorías son solo herramientas para predecir, sin pretensión de describir lo real.</p>
+<p>Interferencia. Efecto por el cual dos ondas, o dos versiones de una partícula, se refuerzan o se cancelan. Produce las franjas del experimento de las rendijas.</p>
+<p>Multiverso. Conjunto de todos los universos paralelos que, según Everett y Deutsch, describe la mecánica cuántica.</p>
+<p>Principio de Turing. Conjetura de Deutsch: es posible construir un generador de realidad virtual capaz de renderizar cualquier entorno físicamente posible.</p>
+<p>Punto Omega. Teoría de Frank Tipler sobre un final del universo en el que la vida haría infinitos cálculos. Hoy se considera descartada.</p>
+<p>Renderizar. Generar una experiencia sensorial a partir de un programa. Para Deutsch, tu cerebro renderiza el mundo que percibes.</p>
+<p>Replicador. Entidad que hace que su entorno fabrique copias de ella, como un gen o una idea que se difunde.</p>
+<p>Repertorio. Conjunto de entornos que un generador de realidad virtual puede renderizar.</p>
+<p>Superposición. Estado cuántico en el que un sistema combina varias posibilidades a la vez.</p>
+<p>Universalidad. Propiedad de una máquina capaz de realizar cualquier cálculo que otra máquina pueda realizar.</p>
+
+<h2>Preguntas para pensar</h2>
+<p>Estas preguntas no tienen una respuesta única. Sirven para que pongas a prueba lo que entendiste y para que detectes dónde no estás de acuerdo con Deutsch.</p>
+<p>1. Piensa en un procedimiento de tu trabajo que "siempre ha funcionado". ¿Tienes una explicación de por qué funciona, o solo un historial? ¿Qué cambiaría si lo analizaras con el ciclo de Popper del capítulo 3?</p>
+<p>2. Deutsch dice que algo es real si responde de forma compleja y autónoma. ¿Pasa la prueba un personaje de un videojuego controlado por inteligencia artificial? ¿Y un modelo de lenguaje con el que conversas?</p>
+<p>3. Si mañana se demostrara que la mecánica de Bohm es correcta y Everett no, ¿qué capítulos del libro perderían su base y cuáles seguirían en pie?</p>
+<p>4. Una computadora cuántica factoriza un número enorme. ¿Te convence la pregunta "¿dónde se hizo el cálculo?" ¿Qué le responderías a Deutsch si defendieras que solo existe un universo?</p>
+<p>5. En el modelo de Deutsch, quien viaja al pasado llega a otro universo. ¿Sigue siendo "viajar al pasado" si no puedes volver a tu propia historia?</p>
+<p>6. El Punto Omega falló, pero Deutsch mantuvo su optimismo. ¿Es razonable sostener una actitud cuando su soporte técnico cae, o es una señal de que la actitud era independiente de la ciencia desde el principio?</p>
+
+<h2>Para seguir leyendo</h2>
+<p>David Deutsch, El comienzo del infinito (2011). La continuación natural: conocimiento, progreso y explicaciones, con menos física y más filosofía.</p>
+<p>Sean Carroll, Something Deeply Hidden (2019). La defensa más clara y actual del multiverso de Everett, escrita para el público general.</p>
+<p>Adam Becker, What Is Real? (2018). Historia de la disputa sobre la interpretación de la mecánica cuántica, con mucha atención a Bohm y a Everett.</p>
+<p>Scott Aaronson, Quantum Computing Since Democritus (2013). Para entender qué hacen y qué no hacen las computadoras cuánticas, con humor y rigor.</p>
+<p>Karl Popper, Conjeturas y refutaciones (1963). La fuente original del ciclo de problemas, conjeturas y crítica.</p>
+
+</body>
+</html>

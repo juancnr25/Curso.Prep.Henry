@@ -1,4 +1,4 @@
-/* Importadores del Lector: convierten PDF, EPUB, DOCX, TXT, MD, HTML y JSON
+/* Importadores del Lector: convierten PDF, EPUB, DOCX, TXT, MD, HTML (con figuras) y JSON
    al formato interno { title, author, cover, units:[{title, num, sub, part, paras[]}] } */
 (function () {
 'use strict';
@@ -52,7 +52,7 @@ function unitsFromBlocks(blocks, splitLevel) {
       push(); cur = makeUnit(b.text, part); part = null;
     } else {
       if (!cur) cur = { title: '', paras: [] };
-      if (b.t === 'h') cur.paras.push(b.text); else cur.paras.push(b.text);
+      if (b.t === 'h') cur.paras.push('\uE001' + b.text); else cur.paras.push(b.text);   // subtítulo dentro del capítulo
     }
   }
   push();
@@ -356,7 +356,25 @@ async function fromEPUB(buf, name, progress) {
   }
   return { title: md('title') || baseName(name), author: md('creator'), cover, units, source: 'epub' };
 }
-function htmlBlocks(root) {
+// figs: si se pasa un arreglo, las <figure> con <svg> o <img data:> se guardan como figuras
+// y en el texto queda una marca \uE000<n> que el lector dibuja como imagen.
+function figBlock(n, figs) {
+  const cap = norm(n.querySelector('figcaption')?.textContent || '');
+  let src = '';
+  const svg = n.querySelector('svg');
+  const img = n.querySelector('img');
+  if (svg) {
+    const c = svg.cloneNode(true);
+    c.querySelectorAll('script,foreignObject').forEach(x => x.remove());
+    for (const el of [c, ...c.querySelectorAll('*')]) for (const a of [...el.attributes]) if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !/^#/.test(a.value))) el.removeAttribute(a.name);
+    if (!c.getAttribute('xmlns')) c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
+  } else if (img && /^data:image\//.test(img.getAttribute('src') || '')) src = img.getAttribute('src');
+  if (!src) return null;
+  figs.push({ src, cap, alt: norm(n.getAttribute('aria-label') || img?.getAttribute('alt') || cap) });
+  return { t: 'p', text: '\uE000' + (figs.length - 1) };
+}
+function htmlBlocks(root, figs) {
   const out = [];
   if (!root) return out;
   const BLOCK = /^(p|h[1-6]|li|blockquote|pre|div|section|article|figcaption|dd|dt|td|th|tr|ul|ol|table|header|footer|aside|nav|figure|hr|br)$/i;
@@ -366,6 +384,7 @@ function htmlBlocks(root) {
       const tag = n.localName.toLowerCase();
       if (/^(script|style|nav|svg|math|head)$/.test(tag)) continue;
       const hasBlockKid = [...n.children].some(c => BLOCK.test(c.localName) && c.localName.toLowerCase() !== 'br');
+      if (figs && tag === 'figure') { const fb = figBlock(n, figs); if (fb) { out.push(fb); continue; } }
       if (/^h[1-6]$/.test(tag)) { const t = norm(n.textContent); if (t) out.push({ t: 'h', level: +tag[1], text: t }); continue; }
       if (hasBlockKid) { walk(n); continue; }
       if (BLOCK.test(tag)) {
@@ -462,13 +481,14 @@ function mdStrip(s) { return norm(s.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace
 /* ---------------- HTML ---------------- */
 function fromHTML(text, name) {
   const d = new DOMParser().parseFromString(text, 'text/html');
-  const blocks = htmlBlocks(d.body);
+  const figs = [];
+  const blocks = htmlBlocks(d.body, figs);
   const lv = blocks.filter(b => b.t === 'h').map(b => b.level);
   const minL = lv.length ? Math.min(...lv) : 1;
   let title = norm(d.title || '') || baseName(name);
   if (blocks[0] && blocks[0].t === 'h' && lv.filter(l => l === minL).length === 1) { title = blocks.shift().text; }
   const lv2 = blocks.filter(b => b.t === 'h').map(b => b.level);
-  return { title, author: norm(d.querySelector('meta[name=author]')?.content || ''), units: unitsFromBlocks(blocks, lv2.length ? Math.min(...lv2) : 2), source: 'html' };
+  return { title, author: norm(d.querySelector('meta[name=author]')?.content || ''), units: unitsFromBlocks(blocks, lv2.length ? Math.min(...lv2) : 2), figs: figs.length ? figs : undefined, source: 'html' };
 }
 
 /* ---------------- JSON (formato del lector) ---------------- */
