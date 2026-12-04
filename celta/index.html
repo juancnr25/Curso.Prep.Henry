@@ -48,11 +48,15 @@ body{font-family:var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavio
 
 /* ===== Escenario y hoja ===== */
 #stage{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden;perspective:2200px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.sheet{grid-area:1/1;position:relative;width:min(100vw,740px);height:100dvh;background-color:var(--paper);background-image:var(--tex);
+.sheet{grid-area:1/1;position:relative;width:100vw;height:100dvh;background-color:var(--paper);background-image:var(--tex);
   color:var(--ink);display:flex;flex-direction:column;padding:calc(var(--pad-y) + env(safe-area-inset-top)) var(--pad-x) calc(var(--pad-y) + env(safe-area-inset-bottom));
   transition:background-color .35s,color .35s;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform-origin:left center}
 @media (min-width:760px){
-  .sheet{height:calc(100dvh - 48px);border-radius:3px 8px 8px 3px;box-shadow:var(--shadow)}
+  .sheet{width:min(calc(100vw - 28px),1600px);height:calc(100dvh - 28px);border-radius:3px 8px 8px 3px;box-shadow:var(--shadow)}
+  .sheet.spread{border-radius:6px}
+  .sheet.spread::before{display:none}
+  .sheet.spread::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:70px;transform:translateX(-50%);pointer-events:none;
+    background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,.07) 42%,rgba(0,0,0,.16) 50%,rgba(0,0,0,.07) 58%,rgba(0,0,0,0))}
   .sheet::before{content:"";position:absolute;inset:0 auto 0 0;width:26px;border-radius:3px 0 0 3px;pointer-events:none;
     background:linear-gradient(90deg,rgba(0,0,0,.16),rgba(0,0,0,0))}
 }
@@ -89,6 +93,11 @@ body{font-family:var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavio
 /* hojas animadas */
 .leafwrap{grid-area:1/1;position:relative;z-index:5;pointer-events:none;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transform-origin:left center}
 .leafwrap>.sheet{position:absolute;inset:0;width:100%!important;height:100%!important;margin:0}
+.halfL{clip-path:inset(0 50% 0 0)}.halfR{clip-path:inset(0 0 0 50%)}
+.spreadleaf{grid-area:1/1;position:relative;z-index:5;pointer-events:none;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transform-origin:50% 50%}
+.spreadleaf>.sheet{position:absolute;inset:0;width:100%!important;height:100%!important;margin:0;box-shadow:none;transform-origin:50% 50%}
+.spreadleaf>.sheet.back{transform:rotateY(180deg)}
+.static{grid-area:1/1;position:relative;z-index:4;pointer-events:none;box-shadow:none!important}
 .leafback{position:absolute;inset:0;background-color:var(--paper);background-image:var(--tex);transform:rotateY(180deg);backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:8px 3px 3px 8px}
 .leafback .shade{background:linear-gradient(270deg,rgba(0,0,0,.04) 0%,rgba(0,0,0,.22) 100%)}
 .leaf{pointer-events:none}
@@ -300,6 +309,9 @@ html[data-theme="paper"] .bprog span:first-child i{background:#d6b678}
   <div class="row"><label>Alineación</label>
     <div class="seg" id="alSeg"><button data-al="justify">Justificado</button><button data-al="left">Izquierda</button></div>
   </div>
+  <div class="row"><label>Páginas en pantalla</label>
+    <div class="seg" id="laySeg"><button data-layout="auto">Automático</button><button data-layout="one">1 página</button><button data-layout="two">2 páginas</button></div>
+  </div>
   <div class="row"><label>Efecto al cambiar página</label>
     <div class="seg" id="fxSeg"><button data-fx="curl">Hoja 3D</button><button data-fx="slide">Deslizar</button><button data-fx="fade">Fundido</button><button data-fx="none">Ninguno</button></div>
   </div>
@@ -316,7 +328,8 @@ html[data-theme="paper"] .bprog span:first-child i{background:#d6b678}
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const FONTS = {literata:"'Literata', Georgia, 'Iowan Old Style', serif", garamond:"'EB Garamond', Garamond, 'Palatino Linotype', Palatino, serif", sans:"system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"};
-const GAP = 48;
+let GAP = 48, SPREAD = false;
+const wantSpread = () => S.layout === 'two' ? innerWidth >= 600 : S.layout === 'one' ? false : (innerWidth >= 900 && innerWidth > innerHeight);
 const KS = 'lector-ajustes', KP = 'lector-pos-';
 const ls = { get(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e) { return null; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }, del(k){ try { localStorage.removeItem(k); } catch(e) {} } };
 
@@ -339,7 +352,7 @@ const Repo = (() => {
 })();
 
 /* ================= Ajustes ================= */
-const S = Object.assign({theme:'paper', fs: innerWidth < 500 ? 19 : 21, font:'literata', lh:1.6, al:'justify', fx:'curl', haptic:true}, ls.get(KS) || {});
+const S = Object.assign({theme:'paper', fs: innerWidth < 500 ? 19 : 21, font:'literata', lh:1.6, al:'justify', fx:'curl', haptic:true, layout:'one'}, ls.get(KS) || {});
 const legacy = ls.get('celta-lector-v1');
 if (!ls.get(KS) && legacy && legacy.s) Object.assign(S, legacy.s);
 const saveS = () => ls.set(KS, S);
@@ -416,13 +429,21 @@ function unitHTML(i){
   return h + '<span class="end"></span>';
 }
 function measure(){
+  SPREAD = wantSpread();
+  sheet.classList.toggle('spread', SPREAD);
   clip.style.width = ''; clip.style.height = '';
   const r = clip.getBoundingClientRect();
   W = Math.floor(r.width); H = Math.floor(r.height);
+  let colW = W;
+  if (SPREAD) {
+    const padX = parseFloat(getComputedStyle(sheet).paddingLeft) || 40;
+    GAP = Math.round(Math.max(40, padX * 1.4));
+    colW = Math.floor((W - GAP) / 2); W = colW * 2 + GAP;
+  } else GAP = 48;
   clip.style.width = W + 'px'; clip.style.height = H + 'px';
   document.documentElement.style.setProperty('--page-h', H + 'px');
   flow.style.width = W + 'px'; flow.style.height = H + 'px';
-  flow.style.columnWidth = W + 'px'; flow.style.columnGap = GAP + 'px';
+  flow.style.columnWidth = colW + 'px'; flow.style.columnCount = SPREAD ? 2 : 1; flow.style.columnGap = GAP + 'px';
 }
 function countPages(){ const f = flow.getBoundingClientRect(), r = flow.querySelector('.end').getBoundingClientRect(); return Math.max(1, Math.floor((r.left - f.left + 2) / (W + GAP)) + 1); }
 function pageOf(el){ const r = el.getClientRects()[0] || el.getBoundingClientRect(); const f = flow.getBoundingClientRect(); return Math.max(0, Math.floor((r.left - f.left + 2) / (W + GAP))); }
@@ -433,6 +454,7 @@ function show(page){
   const u = units[cur.u], inf = info[cur.u];
   runR.textContent = u.front ? '' : (inf.part ? inf.part + ' · ' : '') + inf.label;
   foot.textContent = u.front ? '' : `${cur.page + 1} / ${cur.pages}`;
+  sheet.classList.toggle('spread', SPREAD);
   updateUI();
 }
 function anchor(){
@@ -455,7 +477,7 @@ function goTo(u, a, opts){
   show(page);
   if (a !== 'last' && opts.page == null) { cur.a = a; cur.dirty = false; }
 }
-const sig = () => [W, H, S.fs, S.font, S.lh, S.al].join('|');
+const sig = () => [W, H, S.fs, S.font, S.lh, S.al, SPREAD ? 2 : 1].join('|');
 function progress(){ return (before[cur.u] + uChars[cur.u] * ((cur.page + 1) / cur.pages)) / tot; }
 function savePos(){ if (!BOOK || cur.u < 0) return; ls.set(KP + BOOK.id, {u:cur.u, a:getAnchor(), pg:cur.page, sig:sig(), f:progress(), t:Date.now()}); }
 function relayout(){
@@ -495,6 +517,7 @@ function turn(dir){
   const fx = S.fx;
   if (fx === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
   const stage = $('#stage');
+  if (fx === 'curl' && SPREAD) return spreadTurn(dir, apply, stage);
   const old = makeLeaf(); stage.appendChild(old.w);
   apply();
   let leaf = old, under = null;
@@ -525,6 +548,34 @@ function turn(dir){
     anims.push(leaf.w.animate(dir > 0 ? [{opacity:1},{opacity:0}] : [{opacity:0},{opacity:1}], o));
   }
   const done = () => { leaf.w.remove(); if (under) under.w.remove(); ushade.remove(); };
+  cleanup = done;
+  anims[0].onfinish = () => { if (cleanup === done) { done(); cleanup = null; anims = []; } };
+}
+function cloneOf(cls){
+  const c = sheet.cloneNode(true); c.removeAttribute('id'); c.classList.add('leaf');
+  cls.split(' ').filter(Boolean).forEach(k => c.classList.add(k));
+  const s = document.createElement('div'); s.className = 'shade'; c.appendChild(s);
+  return c;
+}
+function spreadTurn(dir, apply, stage){
+  const fwd = dir > 0, w = sheet.offsetWidth + 'px', h = sheet.offsetHeight + 'px';
+  // página que queda quieta mientras gira la hoja (izquierda al avanzar, derecha al retroceder)
+  const keep = cloneOf(fwd ? 'static halfL' : 'static halfR'); keep.style.width = w; keep.style.height = h;
+  const front = cloneOf(fwd ? 'halfR' : 'halfL');
+  stage.appendChild(keep);
+  apply();
+  const back = cloneOf((fwd ? 'halfL' : 'halfR') + ' back');
+  const leaf = document.createElement('div'); leaf.className = 'spreadleaf'; leaf.style.width = w; leaf.style.height = h;
+  leaf.append(front, back); stage.appendChild(leaf);
+  const fs = front.querySelector('.shade'), bs = back.querySelector('.shade');
+  fs.style.background = `linear-gradient(${fwd ? 90 : 270}deg,rgba(0,0,0,.35) 50%,rgba(0,0,0,0) 85%)`;
+  bs.style.background = `linear-gradient(${fwd ? 270 : 90}deg,rgba(0,0,0,.35) 50%,rgba(0,0,0,0) 85%)`;
+  const o = {duration:760, easing:'cubic-bezier(.45,.05,.35,1)', fill:'forwards'};
+  const end = fwd ? -180 : 180;
+  anims.push(leaf.animate([{transform:'rotateY(0deg)'},{transform:`rotateY(${end * .5}deg) translateZ(30px)`, offset:.5},{transform:`rotateY(${end}deg)`}], o));
+  anims.push(fs.animate([{opacity:0},{opacity:.7, offset:.5},{opacity:.7}], o));
+  anims.push(bs.animate([{opacity:.7},{opacity:.7, offset:.5},{opacity:0}], o));
+  const done = () => { leaf.remove(); keep.remove(); };
   cleanup = done;
   anims[0].onfinish = () => { if (cleanup === done) { done(); cleanup = null; anims = []; } };
 }
@@ -581,6 +632,7 @@ function syncControls(){
   document.querySelectorAll('[data-lh]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.lh === +S.lh));
   document.querySelectorAll('[data-al]').forEach(b => b.setAttribute('aria-pressed', b.dataset.al === S.al));
   document.querySelectorAll('[data-fx]').forEach(b => b.setAttribute('aria-pressed', b.dataset.fx === S.fx));
+  document.querySelectorAll('[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === S.layout));
   $('#hapt').setAttribute('aria-pressed', !!S.haptic);
   const fs = $('#fs'); fs.value = S.fs; fs.style.setProperty('--v', ((S.fs - 14) / 18 * 100) + '%'); $('#fsVal').textContent = S.fs + ' px';
 }
@@ -591,6 +643,7 @@ $('#settings').addEventListener('click', e => {
   else if (b.dataset.lh) { S.lh = +b.dataset.lh; relayout(); }
   else if (b.dataset.al) { S.al = b.dataset.al; relayout(); }
   else if (b.dataset.fx) { S.fx = b.dataset.fx; }
+  else if (b.dataset.layout) { S.layout = b.dataset.layout; saveS(); relayout(); }
   else if (b.id === 'hapt') { S.haptic = !S.haptic; }
   saveS(); syncControls();
 });
