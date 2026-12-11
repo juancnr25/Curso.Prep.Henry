@@ -116,10 +116,14 @@ export function ellipsePoints(e, n = 72) {
 
 // Reconoce línea / polilínea / triángulo / cuadrilátero / elipse a partir de un trazo a mano.
 // Devuelve { type, pts:[[x,y]...], closed } o null.
-export function recognizeShape(pairs) {
+// opts.strict: modo automático al soltar (más exigente y solo para trazos grandes,
+// para no convertir letras como "o" o "l" en figuras).
+export function recognizeShape(pairs, opts = {}) {
   if (pairs.length < 4) return null;
+  const strict = !!opts.strict;
   const bb = bbox(pairs), D = Math.hypot(bb.w, bb.h);
-  if (D < 6) return null;
+  if (D < (strict ? (opts.minSize || 45) : 6)) return null;
+  const tolL = strict ? 0.022 : 0.06, tolP = strict ? 0.035 : 0.06, tolE = strict ? 0.045 : 0.07;
   const L = pathLength(pairs);
   const first = pairs[0], last = pairs[pairs.length - 1];
   const gap = dist(first[0], first[1], last[0], last[1]);
@@ -127,7 +131,8 @@ export function recognizeShape(pairs) {
   if (!closed) {
     let md = 0;
     for (const [x, y] of pairs) md = Math.max(md, distToSeg(x, y, first[0], first[1], last[0], last[1]));
-    if (md < Math.max(0.06 * gap, 2.2)) return { type: 'line', pts: [first.slice(), last.slice()], closed: false };
+    if (md < (strict ? Math.min(tolL * gap, 3) : Math.max(tolL * gap, 2.2))) return { type: 'line', pts: [first.slice(), last.slice()], closed: false };
+    if (strict) return null;
     const v = rdp(pairs, 0.07 * D);
     if (v.length <= 4 && polyErr(pairs, v, false) < 0.04 * D) return { type: 'poly', pts: v.map(p => p.slice()), closed: false };
     return null;
@@ -144,12 +149,12 @@ export function recognizeShape(pairs) {
   const e = ellipseFit(pairs);
   const eErr = ellipseErr(pairs, e);
   const pErr = v.length >= 3 ? polyErr(pairs, v, true) : Infinity;
-  if (v.length >= 3 && v.length <= 4 && pErr <= eErr * 1.05 && pErr < 0.06 * D) {
+  if (v.length >= 3 && v.length <= 4 && pErr <= eErr * 1.05 && pErr < tolP * D) {
     let pts = v.map(p => p.slice());
     if (pts.length === 4) pts = squareUp(pts);
     return { type: pts.length === 3 ? 'triangle' : 'quad', pts, closed: true };
   }
-  if (eErr < 0.07 * D) {
+  if (eErr < tolE * D) {
     if (e.a / e.b < 1.18) { const r = (e.a + e.b) / 2; e.a = e.b = r; e.ang = 0; }
     return { type: 'ellipse', pts: ellipsePoints(e), closed: true, ellipse: e };
   }
@@ -233,4 +238,50 @@ export function hexToRgb(hex) {
   const h = hex.replace('#', '');
   const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function centroid(pts) {
+  let x = 0, y = 0;
+  for (const p of pts) { x += p[0]; y += p[1]; }
+  return [x / pts.length, y / pts.length];
+}
+// Forma "perfecta" (como al apoyar un dedo en Procreate QuickShape)
+export function regularize(shape, pts) {
+  if (shape.type === 'ellipse' && shape.ellipse) {
+    const e = shape.ellipse, r = (e.a + e.b) / 2;
+    return ellipsePoints({ cx: e.cx, cy: e.cy, a: r, b: r, ang: 0 });
+  }
+  if (shape.type === 'quad') {
+    const bb = bbox(pts);
+    const isRect = pts.every(p => (Math.abs(p[0] - bb.x0) < 0.01 || Math.abs(p[0] - bb.x1) < 0.01) && (Math.abs(p[1] - bb.y0) < 0.01 || Math.abs(p[1] - bb.y1) < 0.01));
+    if (isRect) {
+      const s = Math.max(bb.w, bb.h) / 2, cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+      return [[cx - s, cy - s], [cx + s, cy - s], [cx + s, cy + s], [cx - s, cy + s]];
+    }
+    return pts;
+  }
+  if (shape.type === 'triangle') {
+    const c = centroid(pts);
+    const R = pts.reduce((a, p) => a + Math.hypot(p[0] - c[0], p[1] - c[1]), 0) / 3;
+    const a0 = Math.atan2(pts[0][1] - c[1], pts[0][0] - c[0]);
+    return [0, 1, 2].map(i => [c[0] + R * Math.cos(a0 + i * 2 * Math.PI / 3), c[1] + R * Math.sin(a0 + i * 2 * Math.PI / 3)]);
+  }
+  return pts;
+}
+// Escala y gira una forma alrededor de su centroide según el arrastre del lápiz
+export function transformShape(pts, from, to, deadDeg = 4) {
+  const c = centroid(pts);
+  const d0 = Math.hypot(from[0] - c[0], from[1] - c[1]), d1 = Math.hypot(to[0] - c[0], to[1] - c[1]);
+  if (d0 < 4) return pts.map(p => p.slice());
+  const f = Math.max(0.1, Math.min(10, d1 / d0));
+  let rot = Math.atan2(to[1] - c[1], to[0] - c[0]) - Math.atan2(from[1] - c[1], from[0] - c[0]);
+  rot = Math.atan2(Math.sin(rot), Math.cos(rot));
+  if (Math.abs(rot) < deadDeg * Math.PI / 180) rot = 0;
+  const cs = Math.cos(rot), sn = Math.sin(rot);
+  return pts.map(([x, y]) => { const dx = (x - c[0]) * f, dy = (y - c[1]) * f; return [c[0] + dx * cs - dy * sn, c[1] + dx * sn + dy * cs]; });
+}
+export function snapAngle(a, b, stepDeg = 15) {
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), st = stepDeg * Math.PI / 180, sn = Math.round(ang / st) * st;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return [a[0] + L * Math.cos(sn), a[1] + L * Math.sin(sn)];
 }

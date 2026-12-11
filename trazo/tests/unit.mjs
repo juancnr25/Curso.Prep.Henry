@@ -42,5 +42,32 @@ ok(lines.every(l => l.length * 5 <= 50) && lines.join(' ') === 'hola mundo que t
 ok(G.wrapText('a\nb', 100, s => s.length).length === 2, 'wrapText respeta saltos');
 ok(G.polyToSvg([[0, 0], [10, 0], [10, 10]]).startsWith('M0 0Q') && G.polyToSvg([[0, 0], [10, 0], [10, 10]]).endsWith('Z'), 'polyToSvg');
 ok(JSON.stringify(G.hexToRgb('#f59e0b')) === '[245,158,11]', 'hexToRgb');
+
+// --- v2: modo estricto (automático al soltar), forma perfecta, escala/giro
+const smallO = Array.from({ length: 40 }, (_, i) => { const t = i / 38 * Math.PI * 2; return [50 + 8 * Math.cos(t), 50 + 8 * Math.sin(t)]; });
+ok(G.recognizeShape(smallO, { strict: true }) === null, 'una "o" escrita no se vuelve círculo en modo automático');
+ok(G.recognizeShape(noisy(circ, 2), { strict: true })?.type === 'ellipse', 'círculo grande sí se ajusta en modo automático');
+const word = Array.from({ length: 150 }, (_, i) => [i * 1.2, 50 + 5 * Math.sin(i * 0.9)]);
+ok(G.recognizeShape(word, { strict: true }) === null, 'una palabra en cursiva no se vuelve línea');
+ok(G.recognizeShape(noisy(lineTo([10, 100], [300, 104], 60), 0.6), { strict: true })?.type === 'line', 'subrayado largo se endereza');
+ok(G.recognizeShape(noisy(lineTo([10, 10], [60, 60], 20).concat(lineTo([60, 60], [110, 10], 20)), 0.5), { strict: true }) === null, 'una "V" no se convierte');
+const eFit = G.recognizeShape(noisy(ell, 2));
+const circPts = G.regularize(eFit, eFit.pts), cc = G.centroid(circPts);
+const radii = circPts.map(p => Math.hypot(p[0] - cc[0], p[1] - cc[1]));
+ok(Math.max(...radii) - Math.min(...radii) < 0.01, 'dedo apoyado: elipse → círculo perfecto');
+const rq = G.recognizeShape(noisy(rect, 2)), sq = G.regularize(rq, rq.pts), sb = G.bbox(sq);
+ok(Math.abs(sb.w - sb.h) < 0.01, 'dedo apoyado: rectángulo → cuadrado');
+const tq = G.recognizeShape(noisy(tri, 1.5)), eq = G.regularize(tq, tq.pts);
+const sides = [0, 1, 2].map(i => Math.hypot(eq[i][0] - eq[(i + 1) % 3][0], eq[i][1] - eq[(i + 1) % 3][1]));
+ok(Math.max(...sides) - Math.min(...sides) < 0.01, 'dedo apoyado: triángulo → equilátero');
+const sqPts = [[0, 0], [10, 0], [10, 10], [0, 10]];
+const big = G.transformShape(sqPts, [10, 10], [15, 15]), bb2 = G.bbox(big);
+ok(Math.abs(bb2.w - 20) < 0.01, 'arrastrar tras ajustar escala la forma ' + bb2.w);
+const rotd = G.transformShape(sqPts, [10, 5], [5, 10]);
+ok(Math.abs(rotd[0][0] - 10) < 0.01 && Math.abs(rotd[0][1]) < 0.01, 'arrastrar tras ajustar gira la forma');
+const jitter = G.transformShape(sqPts, [10, 5], [10, 5.2]);
+ok(Math.abs(jitter[1][1]) < 0.01, 'un temblor pequeño no gira la forma');
+const sn = G.snapAngle([0, 0], [100, 9]);
+ok(Math.abs(sn[1]) < 1e-9, 'línea con dedo apoyado se alinea a 15°');
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);

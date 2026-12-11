@@ -5,6 +5,13 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v2
+- Trazo con menos retraso: la tinta se dibuja por tramos (solo se redibuja la cola reciente) y un estabilizador ajustable, bajo por defecto, mantiene la tinta pegada a la punta.
+- 8 grosores por lapicero en una barra lateral tipo Procreate, con control de opacidad. Puedes ponerla a la derecha u ocultarla.
+- Temas de papel: blanco, negro, pizarra y texturizado, rayado o cuadriculado. En papel oscuro la tinta negra se ve blanca, también en el PDF.
+- Formas automáticas tipo Sketchbook: una figura grande se ajusta al soltar ("Dejar a mano" la revierte). Al mantener el lápiz quieto, arrástralo para escalar y girar; apoya un dedo para un círculo, cuadrado o triángulo perfecto, o una línea a 15°.
+- Cuentagotas (mantén un dedo sobre la tinta), pantalla limpia (4 dedos o tecla F), sombreado con el lápiz inclinado, colores recientes.
+
 ## Funciones
 - Lapiceros: pluma estilográfica (presión real del Apple Pencil), bolígrafo, lápiz con grano y resaltador que queda debajo de la tinta. Paleta editable de 6 colores y 3 grosores ajustables por lapicero, más favoritos ★.
 - Ajuste de formas: mantén quieto el lápiz al terminar y el trazo se vuelve línea, rectángulo, triángulo o círculo.
@@ -20,6 +27,6 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 ## Pruebas
 ```bash
 node trazo/tests/unit.mjs           # geometría y reconocimiento de formas
-python3 trazo/tests/e2e.py          # 57 pruebas de navegador en viewport iPad mini 5
+python3 trazo/tests/e2e.py          # 78 pruebas de navegador en viewport iPad mini 5
 ```
 Cada despliegue: sube `VERSION` en `sw.js`.

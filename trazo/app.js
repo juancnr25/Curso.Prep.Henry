@@ -1,7 +1,7 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
-import * as G from './geom.js';
+import * as G from './geom.js?v=2';
 
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -17,8 +17,10 @@ const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0
 const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
-  sort: 'updated', exportPaper: true,
+  sort: 'updated', exportPaper: true, paperTex: false, stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
+if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
+localStorage.setItem('trazo.s2', '1');
 const saveS = () => localStorage.setItem('trazo.s', JSON.stringify(S));
 
 function buzz(ms = 8) { if (S.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {} }
@@ -54,14 +56,15 @@ const DB = {
 };
 
 // ---------- Herramientas ----------
+// 8 niveles de grosor por herramienta, del más fino al más grueso (unidades = puntos PDF)
 const TOOL_DEF = {
-  pen: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c'], sizes: [1.1, 1.9, 3.2] },
-  ball: { palette: ['#0f172a', '#1e40af', '#b91c1c', '#15803d', '#6d28d9', '#0e7490'], sizes: [0.8, 1.4, 2.2] },
-  pencil: { palette: ['#374151', '#6b7280', '#1e3a8a', '#7f1d1d', '#14532d', '#78350f'], sizes: [1, 1.7, 2.7] },
-  hl: { palette: ['#fde047', '#86efac', '#f9a8d4', '#93c5fd', '#fdba74', '#c4b5fd'], sizes: [8, 14, 22], opacity: 0.4 },
-  eraser: { sizes: [5, 12, 26], mode: 'stroke', hlOnly: false },
+  pen: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.4, 4.8, 7], def: 3, opacity: 1 },
+  ball: { palette: ['#0f172a', '#1e40af', '#b91c1c', '#15803d', '#6d28d9', '#0e7490'], sizes: [0.4, 0.6, 0.9, 1.2, 1.6, 2.2, 3, 4.2], def: 3, opacity: 1 },
+  pencil: { palette: ['#374151', '#6b7280', '#1e3a8a', '#7f1d1d', '#14532d', '#78350f'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.3, 4.6, 6.5], def: 3, opacity: 0.92 },
+  hl: { palette: ['#fde047', '#86efac', '#f9a8d4', '#93c5fd', '#fdba74', '#c4b5fd'], sizes: [4, 6, 9, 12, 16, 21, 28, 36], def: 4, opacity: 0.4 },
+  eraser: { sizes: [3, 5, 8, 12, 18, 26, 38, 56], def: 3, mode: 'stroke', hlOnly: false },
   lasso: {},
-  text: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c'], sizes: [12, 16, 24] },
+  text: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c'], sizes: [9, 11, 13, 16, 20, 24, 32, 44], def: 3 },
   laser: { palette: ['#ef4444', '#22c55e', '#06b6d4', '#f59e0b'] },
 };
 const TOOL_NAME = { pen: 'Pluma', ball: 'Bolígrafo', pencil: 'Lápiz', hl: 'Resaltador', eraser: 'Borrador', lasso: 'Lazo', text: 'Texto', laser: 'Puntero láser' };
@@ -71,15 +74,22 @@ const T = (() => {
   const o = {};
   for (const k in TOOL_DEF) {
     const d = TOOL_DEF[k];
+    const sv = Object.assign({}, saved[k] || {});
+    if (d.sizes && sv.sizes && sv.sizes.length !== d.sizes.length) {
+      // migración de 3 a 8 niveles: conserva el grosor más parecido
+      const old = sv.size; delete sv.sizes;
+      sv.size = d.sizes.reduce((a, b) => (Math.abs(b - old) < Math.abs(a - old) ? b : a));
+    }
+    if (sv.opacity == null) delete sv.opacity;
     o[k] = Object.assign({ palette: d.palette ? d.palette.slice() : null, sizes: d.sizes ? d.sizes.slice() : null,
-      color: d.palette ? d.palette[0] : null, size: d.sizes ? d.sizes[1] : null, opacity: d.opacity, mode: d.mode, hlOnly: d.hlOnly }, saved[k] || {});
+      color: d.palette ? d.palette[0] : null, size: d.sizes ? d.sizes[d.def] : null, opacity: d.opacity, mode: d.mode, hlOnly: d.hlOnly }, sv);
   }
   return o;
 })();
 let curTool = localStorage.getItem('trazo.cur') || 'pen';
 let FAVS = JSON.parse(localStorage.getItem('trazo.fav') || 'null') || [
-  { tool: 'pen', color: '#111827', size: 1.9 }, { tool: 'pen', color: '#1d4ed8', size: 1.9 },
-  { tool: 'ball', color: '#dc2626', size: 1.4 }, { tool: 'hl', color: '#fde047', size: 14 },
+  { tool: 'pen', color: '#111827', size: 1.7 }, { tool: 'pen', color: '#1d4ed8', size: 1.7 },
+  { tool: 'ball', color: '#dc2626', size: 1.2 }, { tool: 'hl', color: '#fde047', size: 16 },
 ];
 const saveT = () => { localStorage.setItem('trazo.t', JSON.stringify(T)); localStorage.setItem('trazo.cur', curTool); };
 const saveFav = () => localStorage.setItem('trazo.fav', JSON.stringify(FAVS));
@@ -115,8 +125,15 @@ function getPdfDoc(id) {
 }
 
 // ---------- UI genérica ----------
-function toast(msg, ms = 2200) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+function toast(msg, ms = 2200, action) {
+  const t = $('#toast'); t.textContent = msg;
+  t.style.pointerEvents = action ? 'auto' : 'none';
+  if (action) {
+    const b = document.createElement('button'); b.className = 'tbtn'; b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('show'); action.fn(); };
+    t.append(b);
+  }
+  t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 function busy(msg) {
@@ -193,7 +210,67 @@ const fmtTime = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s 
 //  Papel
 // ================================================================
 const PAPERS = [['blank', 'Liso'], ['ruled', 'Rayado'], ['narrow', 'Rayado fino'], ['grid', 'Cuadrícula'], ['dots', 'Puntos'], ['cornell', 'Cornell']];
-const PAPER_COLORS = [['#ffffff', 'Blanco'], ['#fbf6e9', 'Crema'], ['#fff8c5', 'Amarillo'], ['#eef6ff', 'Celeste'], ['#1f2328', 'Pizarra']];
+const PAPER_COLORS = [['#ffffff', 'Blanco'], ['#fbf6e9', 'Crema'], ['#fff8c5', 'Amarillo'], ['#eef6ff', 'Celeste'], ['#1f2328', 'Pizarra'], ['#0b0b0c', 'Negro']];
+// Temas rápidos: color + plantilla + textura
+const PAPER_THEMES = [
+  ['Blanco rayado', { t: 'ruled', c: '#ffffff', x: 0 }], ['Blanco cuadriculado', { t: 'grid', c: '#ffffff', x: 0 }],
+  ['Negro rayado', { t: 'ruled', c: '#0b0b0c', x: 0 }], ['Negro cuadriculado', { t: 'grid', c: '#0b0b0c', x: 0 }],
+  ['Texturizado rayado', { t: 'ruled', c: '#f3ecdc', x: 1 }], ['Texturizado cuadriculado', { t: 'grid', c: '#f3ecdc', x: 1 }],
+  ['Pizarra texturizada', { t: 'ruled', c: '#1f2328', x: 1 }], ['Kraft punteado', { t: 'dots', c: '#d9c4a0', x: 1 }],
+];
+// Textura de papel: mosaico de 512 px con grano, fibras y manchas suaves (semilla fija)
+const TEX_UNITS = 220;
+const TEX = {};
+function texTile(dark) {
+  const key = dark ? 'd' : 'l';
+  if (TEX[key]) return TEX[key];
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d');
+  let seed = 1234567;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, N, N);
+  // manchas grandes (se repiten en las 4 esquinas para que el mosaico no tenga cortes)
+  for (let i = 0; i < 70; i++) {
+    const cx = rnd() * N, cy = rnd() * N, r = 30 + rnd() * 110, a = 0.025 + rnd() * 0.035;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      const g = x.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, r);
+      g.addColorStop(0, `rgba(120,100,70,${a})`); g.addColorStop(1, 'rgba(120,100,70,0)');
+      x.fillStyle = g; x.fillRect(cx + ox - r, cy + oy - r, 2 * r, 2 * r);
+    }
+  }
+  // fibras
+  x.lineCap = 'round';
+  for (let i = 0; i < 420; i++) {
+    const cx = rnd() * N, cy = rnd() * N, L = 4 + rnd() * 22, a = rnd() * Math.PI;
+    x.strokeStyle = `rgba(90,80,60,${0.05 + rnd() * 0.09})`; x.lineWidth = 0.6 + rnd() * 0.9;
+    x.beginPath(); x.moveTo(cx, cy);
+    x.quadraticCurveTo(cx + Math.cos(a) * L / 2 + (rnd() - 0.5) * 6, cy + Math.sin(a) * L / 2 + (rnd() - 0.5) * 6, cx + Math.cos(a) * L, cy + Math.sin(a) * L);
+    x.stroke();
+  }
+  // grano fino
+  const id = x.getImageData(0, 0, N, N), d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - 0.5) * 26;
+    d[i] = clamp(d[i] + n, 0, 255); d[i + 1] = clamp(d[i + 1] + n, 0, 255); d[i + 2] = clamp(d[i + 2] + n * 0.9, 0, 255);
+    if (dark) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+  }
+  x.putImageData(id, 0, 0);
+  return (TEX[key] = c);
+}
+function drawTexture(ctx, w, h, dark) {
+  const pat = ctx.createPattern(texTile(dark), 'repeat');
+  try { pat.setTransform(new DOMMatrix().scale(TEX_UNITS / 512)); } catch (_) {}
+  ctx.save(); ctx.globalCompositeOperation = dark ? 'screen' : 'multiply'; ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); ctx.restore();
+}
+// En papel oscuro la tinta muy oscura se muestra clara (como el modo oscuro de Notability)
+const INV = new Map();
+function inkFor(c, dark) {
+  if (!dark) return c;
+  let v = INV.get(c);
+  if (v === undefined) { const [r, g, b] = G.hexToRgb(c); v = (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.22 ? '#f1f1ee' : c; INV.set(c, v); }
+  return v;
+}
+const pageDark = page => !page.pdf && !!page.paper && isDark(page.paper.c);
 function paperGeometry(w, h, paper) {
   const dark = isDark(paper.c);
   const line = dark ? [255, 255, 255, 0.16] : [70, 130, 190, 0.34];
@@ -212,6 +289,7 @@ function paperGeometry(w, h, paper) {
 }
 function drawPaper(ctx, w, h, paper) {
   ctx.fillStyle = paper.c; ctx.fillRect(0, 0, w, h);
+  if (paper.x) drawTexture(ctx, w, h, isDark(paper.c));
   const g = paperGeometry(w, h, paper);
   for (const [x1, y1, x2, y2, c, lw] of g.lines) {
     ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; ctx.lineWidth = lw;
@@ -229,11 +307,12 @@ function drawPaper(ctx, w, h, paper) {
 const strideOf = st => (st.g ? 2 : 3);
 function pfOpts(st, last = true) {
   const o = { size: st.s, simulatePressure: !!st.sp, last, smoothing: 0.55, streamline: 0.45, thinning: 0.5 };
+  // st.sl = estabilizador guardado con el trazo (StreamLine). Trazos antiguos usan los valores originales.
   switch (st.k) {
-    case 'pen': Object.assign(o, { thinning: 0.72, smoothing: 0.62, streamline: 0.4, start: { taper: 0, cap: true }, end: { taper: 0, cap: true } }); break;
-    case 'ball': Object.assign(o, { thinning: 0.12, smoothing: 0.55, streamline: 0.5 }); break;
-    case 'pencil': Object.assign(o, { thinning: 0.4, smoothing: 0.5, streamline: 0.42 }); break;
-    case 'hl': Object.assign(o, { thinning: 0, smoothing: 0.6, streamline: 0.55, simulatePressure: false, start: { cap: false }, end: { cap: false } }); break;
+    case 'pen': Object.assign(o, { thinning: 0.72, smoothing: 0.62, streamline: st.sl ?? 0.4, start: { taper: 0, cap: true }, end: { taper: 0, cap: true } }); break;
+    case 'ball': Object.assign(o, { thinning: 0.12, smoothing: 0.55, streamline: st.sl ?? 0.5 }); break;
+    case 'pencil': Object.assign(o, { thinning: 0.4, smoothing: 0.5, streamline: st.sl ?? 0.42 }); break;
+    case 'hl': Object.assign(o, { thinning: 0, smoothing: 0.6, streamline: st.sl ?? 0.55, simulatePressure: false, start: { cap: false }, end: { cap: false } }); break;
   }
   return o;
 }
@@ -293,9 +372,10 @@ function pencilFill(ctx, color, k) {
   }
   return pat;
 }
-function drawStroke(ctx, st, k, alpha = 1) {
+function drawStroke(ctx, st, k, alpha = 1, dark = false) {
   ctx.globalAlpha = (st.o ?? 1) * alpha;
-  const fill = st.k === 'pencil' ? pencilFill(ctx, st.c, k) : st.c;
+  const c = inkFor(st.c, dark);
+  const fill = st.k === 'pencil' ? pencilFill(ctx, c, k) : c;
   if (st.g) {
     ctx.strokeStyle = fill; ctx.lineWidth = st.s; ctx.lineJoin = 'round'; ctx.lineCap = st.k === 'hl' ? 'butt' : 'round';
     ctx.stroke(pathOf(st));
@@ -333,10 +413,10 @@ function drawContent(ctx, page, k, { exclude = null, onImg = null } = {}) {
     if (im) ctx.drawImage(im, it.x, it.y, it.w, it.h);
     else { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(it.x, it.y, it.w, it.h); }
   }
-  const play = ED.play;
+  const play = ED.play, dark = pageDark(page);
   const fade = st => (play && st.r && st.r.id === play.id && st.r.t > play.ms ? 0.16 : 1);
-  for (const st of page.strokes) if (st.k === 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st));
-  for (const st of page.strokes) if (st.k !== 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st));
+  for (const st of page.strokes) if (st.k === 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st), dark);
+  for (const st of page.strokes) if (st.k !== 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st), dark);
 }
 
 // ================================================================
@@ -463,7 +543,7 @@ async function deleteNote(doc) {
 
 function blankPage(paper, size) {
   const [w, h] = PAGE_SIZES[size || S.pageSize] || PAGE_SIZES.letter;
-  return { id: uid(), w, h, paper: { t: paper?.t || S.paperType, c: paper?.c || S.paperColor }, pdf: null, strokes: [], items: [] };
+  return { id: uid(), w, h, paper: { t: paper?.t || S.paperType, c: paper?.c || S.paperColor, x: paper ? (paper.x ? 1 : 0) : (S.paperTex ? 1 : 0) }, pdf: null, strokes: [], items: [] };
 }
 function metaOf(n) {
   const txt = n.pages.flatMap(p => p.items.filter(i => i.type === 'text').map(i => i.text)).join(' ').slice(0, 3000);
@@ -513,7 +593,8 @@ async function importPdfAsNote() {
 // ================================================================
 const ED = {
   note: null, els: new Map(), fit: 1, zoom: 1, undo: [], redo: [], dirty: false, saveT: 0,
-  sel: null, clip: null, text: null, rec: null, play: null, penDown: false, live: null, laser: null,
+  sel: null, clip: null, text: null, rec: null, play: null, penDown: false, L: null, laser: null,
+  perf: { frames: 0, ms: 0, max: 0, maxSeg: 0 }, lastAuto: null,
 };
 const scroller = $('#scroller'), pagesEl = $('#pages');
 
@@ -569,9 +650,13 @@ function buildPages() {
   for (const el of ED.els.values()) if (el._dirtyAll && el._mounted) { el._dirtyAll = false; unmountPage(el); }
   updateVisible(); updPageInd();
 }
+function railShown() { return S.railSide !== 'off' && !!T[curTool].sizes && !$('#editor').classList.contains('focus'); }
 function layout() {
   if (!ED.note) return;
-  const avail = Math.max(200, scroller.clientWidth - 24);
+  const rw = railShown() ? 54 : 0;
+  pagesEl.style.paddingLeft = (12 + (S.railSide === 'left' ? rw : 0)) + 'px';
+  pagesEl.style.paddingRight = (12 + (S.railSide === 'right' ? rw : 0)) + 'px';
+  const avail = Math.max(200, scroller.clientWidth - 24 - rw);
   const maxW = Math.max(...ED.note.pages.map(p => p.w));
   ED.fit = avail / maxW;
   const ppu = ED.fit * ED.zoom;
@@ -606,7 +691,7 @@ function unmountPage(el) {
   try { el._task && el._task.cancel(); } catch (_) {}
   for (const c of [el._bg, el._ink]) if (c) { c.width = c.height = 0; c.remove(); }
   el._bg = el._ink = null; el.classList.remove('loading');
-  if (ED.live && ED.live.parentNode === el) ED.live.remove();
+  if (ED.L && ED.L.wrap.parentNode === el) ED.L.wrap.remove();
 }
 function rescaleMounted() {
   for (const el of ED.els.values()) {
@@ -651,9 +736,9 @@ function rafInk(el) {
 }
 function renderItems(el) {
   const box = $('.items', el), page = el._page;
-  const editing = ED.text && ED.text.el === el ? ED.text.id : null;
+  const editing = ED.text && ED.text.el === el ? ED.text.id : null, dark = pageDark(page);
   box.innerHTML = page.items.filter(i => i.type === 'text' && i.id !== editing).map(i =>
-    `<div class="tx${ED.sel && ED.sel.items.has(i.id) ? ' sel' : ''}" data-id="${i.id}" style="--x:${i.x};--y:${i.y};--w:${i.w};--fs:${i.fs};color:${i.c}">${esc(i.text)}</div>`).join('');
+    `<div class="tx${ED.sel && ED.sel.items.has(i.id) ? ' sel' : ''}" data-id="${i.id}" style="--x:${i.x};--y:${i.y};--w:${i.w};--fs:${i.fs};color:${inkFor(i.c, dark)}">${esc(i.text)}</div>`).join('');
 }
 function refreshPage(page) {
   const el = ED.els.get(page.id); if (!el) return;
@@ -691,6 +776,13 @@ scroller.addEventListener('scroll', () => {
 function scrollToPage(i) {
   const p = ED.note.pages[i]; if (!p) return;
   scroller.scrollTop = ED.els.get(p.id).offsetTop - 12;
+}
+function relayoutKeep() {
+  if (!ED.note || $('#editor').classList.contains('hidden') || !ED.els.size) return;
+  const i = currentPageIndex(), el = ED.els.get(ED.note.pages[i].id);
+  if (!el || !el._ppu) return;
+  const off = (scroller.scrollTop - el.offsetTop) / el._ppu;
+  layout(); rescaleMounted(); scroller.scrollTop = el.offsetTop + off * el._ppu; updateVisible(); repositionSel();
 }
 let resizeT = 0;
 addEventListener('resize', () => {
@@ -772,17 +864,55 @@ function renderToolOpts() {
   } else if (curTool === 'laser') {
     h += t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-ci="${i}" style="background:${c}"></button>`).join('');
   }
-  if (t.sizes) {
-    if (h) h += '<span class="sep"></span>';
-    const max = t.sizes[2];
-    h += t.sizes.map((s, i) => { const d = Math.round(5 + (s / max) * 13); return `<button class="sz ${Math.abs(s - t.size) < 1e-6 ? 'on' : ''}" data-si="${i}" aria-label="Grosor ${i + 1}"><i style="width:${d}px;height:${d}px"></i></button>`; }).join('');
-  }
   if (curTool === 'eraser') {
-    h = `<button class="chip ${t.mode === 'stroke' ? 'on' : ''}" data-em="stroke">Trazo</button><button class="chip ${t.mode === 'precise' ? 'on' : ''}" data-em="precise">Preciso</button><button class="chip ${t.hlOnly ? 'on' : ''}" data-hlonly>Solo resaltador</button><span class="sep"></span>` + h;
+    h = `<button class="chip ${t.mode === 'stroke' ? 'on' : ''}" data-em="stroke">Trazo</button><button class="chip ${t.mode === 'precise' ? 'on' : ''}" data-em="precise">Preciso</button><button class="chip ${t.hlOnly ? 'on' : ''}" data-hlonly>Solo resaltador</button>`;
   }
   if (curTool === 'lasso') h = `<span class="chip" style="border:0;color:var(--mut)">Encierra para seleccionar</span>${ED.clip ? '<button class="chip on" data-paste>Pegar</button>' : ''}`;
   box.innerHTML = h;
+  renderRail();
 }
+// ---------- Barra lateral (Procreate): 8 grosores + opacidad ----------
+function renderRail() {
+  const rail = $('#rail'), t = T[curTool];
+  rail.classList.toggle('right', S.railSide === 'right');
+  const wasShown = !rail.classList.contains('hidden');
+  if (!t.sizes || S.railSide === 'off') { rail.classList.add('hidden'); if (wasShown) relayoutKeep(); return; }
+  if (!wasShown) setTimeout(relayoutKeep, 0);
+  rail.classList.remove('hidden');
+  const max = t.sizes[t.sizes.length - 1], min = t.sizes[0];
+  const cur = t.sizes.reduce((a, b, i) => (Math.abs(b - t.size) < Math.abs(t.sizes[a] - t.size) ? i : a), 0);
+  let h = `<div class="rl">${curTool === 'text' ? 'Letra' : 'Grosor'}</div>`;
+  h += t.sizes.map((sz, i) => {
+    const d = Math.round(3 + Math.sqrt((sz - min) / (max - min)) * 19);
+    return `<button class="rs ${i === cur ? 'on' : ''}" data-si="${i}" aria-label="Grosor ${i + 1} de 8"><i style="width:${d}px;height:${d}px"></i></button>`;
+  }).reverse().join('');
+  h += `<div class="rv">${curTool === 'text' ? t.size + 'pt' : (cur + 1) + '/8'}</div>`;
+  if (INK.includes(curTool)) {
+    const op = t.opacity ?? 1;
+    h += `<div class="rl" style="margin-top:8px">Opac.</div><div class="op" id="opTrack" aria-label="Opacidad"><div class="opf" style="height:${op * 100}%;background:${t.color}"></div><div class="opk" style="bottom:calc(${op * 100}% - 9px)"></div></div><div class="rv" id="opVal">${Math.round(op * 100)}%</div>`;
+  }
+  rail.innerHTML = h;
+}
+$('#rail').addEventListener('click', e => {
+  const b = e.target.closest('[data-si]'); if (!b) return;
+  const t = T[curTool], s = t.sizes[+b.dataset.si];
+  if (Math.abs(s - t.size) < 1e-6) sizeEditPopover(b, +b.dataset.si);
+  else { t.size = s; saveT(); renderRail(); }
+});
+$('#rail').addEventListener('pointerdown', e => {
+  const tr = e.target.closest('#opTrack'); if (!tr) return;
+  e.preventDefault();
+  try { tr.setPointerCapture(e.pointerId); } catch (_) {}
+  const set = ev => {
+    const r = tr.getBoundingClientRect();
+    const v = clamp(Math.round((1 - (ev.clientY - r.top) / r.height) * 20) / 20, 0.05, 1);
+    T[curTool].opacity = v;
+    $('.opf', tr).style.height = v * 100 + '%'; $('.opk', tr).style.bottom = `calc(${v * 100}% - 9px)`; $('#opVal').textContent = Math.round(v * 100) + '%';
+  };
+  set(e);
+  const mv = ev => set(ev), up = () => { tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', up); saveT(); };
+  tr.addEventListener('pointermove', mv); tr.addEventListener('pointerup', up);
+});
 $('#toolbar').addEventListener('click', e => {
   const tb = e.target.closest('.tool[data-tool]');
   if (tb) {
@@ -799,13 +929,6 @@ $('#toolbar').addEventListener('click', e => {
     else { t.color = c; saveT(); setTool(curTool); }
     return;
   }
-  const si = e.target.closest('[data-si]');
-  if (si) {
-    const s = t.sizes[+si.dataset.si];
-    if (Math.abs(s - t.size) < 1e-6) sizeEditPopover(si, +si.dataset.si);
-    else { t.size = s; saveT(); renderToolOpts(); }
-    return;
-  }
   const em = e.target.closest('[data-em]'); if (em) { t.mode = em.dataset.em; saveT(); renderToolOpts(); return; }
   if (e.target.closest('[data-hlonly]')) { t.hlOnly = !t.hlOnly; saveT(); renderToolOpts(); return; }
   if (e.target.closest('[data-paste]')) { pasteClip(); return; }
@@ -814,7 +937,8 @@ $('#toolbar').addEventListener('click', e => {
 const BIG_PALETTE = ['#000000', '#374151', '#6b7280', '#9ca3af', '#ffffff', '#7f1d1d', '#dc2626', '#f97316', '#f59e0b', '#facc15', '#fde047', '#84cc16', '#22c55e', '#047857', '#14b8a6', '#06b6d4', '#0ea5e9', '#1d4ed8', '#1e3a8a', '#6366f1', '#7c3aed', '#a855f7', '#ec4899', '#f9a8d4', '#86efac', '#93c5fd', '#fdba74', '#c4b5fd', '#78350f', '#a16207'];
 function colorEditPopover(anchor, idx) {
   const t = T[curTool];
-  popover(anchor, `<div class="ph">Cambiar este color</div><div class="pal">${BIG_PALETTE.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
+  const rec = (S.recent || []).filter(c => !BIG_PALETTE.includes(c)).slice(0, 6);
+  popover(anchor, `${rec.length ? `<div class="ph">Recientes</div><div class="pal">${rec.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>` : ''}<div class="ph">Cambiar este color</div><div class="pal">${BIG_PALETTE.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
     <div class="row"><label>Personalizado</label><input type="color" id="cc" value="${t.palette[idx]}"></div>`, pop => {
     const set = c => { t.palette[idx] = c; t.color = c; saveT(); setTool(curTool); };
     pop.addEventListener('click', e => { const s = e.target.closest('[data-c]'); if (s) { set(s.dataset.c); closePop(); } });
@@ -822,11 +946,11 @@ function colorEditPopover(anchor, idx) {
   });
 }
 function sizeEditPopover(anchor, idx) {
-  const t = T[curTool], max = curTool === 'hl' ? 40 : curTool === 'eraser' ? 60 : curTool === 'text' ? 72 : 8;
+  const t = T[curTool], max = curTool === 'hl' ? 48 : curTool === 'eraser' ? 80 : curTool === 'text' ? 72 : 12;
   const min = curTool === 'text' ? 8 : curTool === 'hl' ? 4 : curTool === 'eraser' ? 2 : 0.3;
   popover(anchor, `<div class="ph">Grosor</div><div class="row"><input type="range" id="sr" min="${min}" max="${max}" step="${curTool === 'text' ? 1 : 0.1}" value="${t.sizes[idx]}"><span class="val" id="sv">${t.sizes[idx]}</span></div>`, pop => {
     $('#sr', pop).addEventListener('input', e => {
-      const v = +e.target.value; t.sizes[idx] = v; t.size = v; $('#sv', pop).textContent = v; saveT(); renderToolOpts();
+      const v = +e.target.value; t.sizes[idx] = v; t.size = v; $('#sv', pop).textContent = v; saveT(); renderRail();
     });
   });
 }
@@ -834,14 +958,15 @@ function toolPopover(anchor, tool) {
   const t = T[tool];
   let h = `<div class="ph">${TOOL_NAME[tool]}</div>`;
   if (tool === 'hl') h += `<div class="row"><label>Opacidad</label><input type="range" id="op" min="0.15" max="0.8" step="0.05" value="${t.opacity}"><span class="val" id="opv">${Math.round(t.opacity * 100)}%</span></div>`;
-  if (INK.includes(tool)) h += `<div class="tog"><div class="tl">Ajustar formas<small>Mantén el lápiz quieto al final del trazo para convertirlo en línea, rectángulo, triángulo o círculo</small></div><input type="checkbox" class="sw-t" id="as" ${S.autoShape ? 'checked' : ''}></div>`;
+  if (INK.includes(tool)) h += `<div class="ph">Formas geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div><div style="font-size:12px;color:var(--mut);padding:6px 4px">Automático: las figuras grandes se ajustan al soltar. Al mantener: deja quieto el lápiz al final; luego arrástralo para escalar y girar, y apoya un dedo para una forma perfecta.</div>
+  <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}" style="width:130px"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">Bajo = la tinta sigue al lápiz sin retraso. Alto = líneas más suaves.</div>`;
   if (tool === 'pen' || tool === 'pencil' || tool === 'ball') h += `<div class="row"><label>Sensibilidad a la presión</label><input type="range" id="pg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"></div><div style="font-size:12px;color:var(--mut);padding:0 4px">Más a la izquierda: trazo más grueso con poca presión.</div>`;
   if (t.palette && tool !== 'laser') h += `<div class="ph">Paleta</div><div class="pal">${t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-pi="${i}" style="background:${c}"></button>`).join('')}</div>`;
   h += `<button class="menu-i" id="toFav">★ Guardar como favorito</button>`;
   if (tool === 'eraser') h = `<div class="ph">Borrador</div><div class="tog"><div class="tl">Borrado preciso<small>Borra solo la parte que tocas, no el trazo entero</small></div><input type="checkbox" class="sw-t" id="ep" ${t.mode === 'precise' ? 'checked' : ''}></div><div class="tog"><div class="tl">Solo resaltador<small>Deja intacta la tinta</small></div><input type="checkbox" class="sw-t" id="eh" ${t.hlOnly ? 'checked' : ''}></div>`;
   popover(anchor, h, pop => {
     $('#op', pop)?.addEventListener('input', e => { t.opacity = +e.target.value; $('#opv', pop).textContent = Math.round(t.opacity * 100) + '%'; saveT(); });
-    $('#as', pop)?.addEventListener('change', e => { S.autoShape = e.target.checked; saveS(); });
+    bindShapeCtl(pop);
     $('#pg', pop)?.addEventListener('input', e => { S.pressureGamma = +e.target.value; saveS(); });
     $('#ep', pop)?.addEventListener('change', e => { t.mode = e.target.checked ? 'precise' : 'stroke'; saveT(); renderToolOpts(); });
     $('#eh', pop)?.addEventListener('change', e => { t.hlOnly = e.target.checked; saveT(); renderToolOpts(); });
@@ -850,6 +975,14 @@ function toolPopover(anchor, tool) {
       if (e.target.closest('#toFav')) { addFav(); closePop(); }
     });
   });
+}
+function bindShapeCtl(root) {
+  root.querySelectorAll('[data-shm]').forEach(b => b.addEventListener('click', () => {
+    S.shapeMode = b.dataset.shm; saveS();
+    root.querySelectorAll('[data-shm]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  const st = root.querySelector('#stb');
+  st && st.addEventListener('input', e => { S.stab = +e.target.value; root.querySelector('#stbv').textContent = Math.round(S.stab * 100); saveS(); });
 }
 function addFav() {
   if (!INK.includes(curTool)) { toast('Elige un lapicero para guardarlo'); return; }
@@ -877,18 +1010,42 @@ let P = { id: null };
 function toPage(e) { return [(e.clientX - P.rect.left) / P.ppu, (e.clientY - P.rect.top) / P.ppu]; }
 function pressureOf(e) {
   if (e.pointerType !== 'pen') return 0.5;
-  const p = e.pressure > 0 ? e.pressure : 0.35;
-  return clamp(Math.pow(p, S.pressureGamma) * 1.1, 0.05, 1);
+  let p = e.pressure > 0 ? e.pressure : 0.35;
+  p = Math.pow(p, S.pressureGamma) * 1.1;
+  // Lápiz inclinado = trazo más ancho, como sombrear con grafito (Procreate)
+  if (P.tool === 'pencil' && typeof e.altitudeAngle === 'number') p += (1 - e.altitudeAngle / (Math.PI / 2)) * 0.7;
+  return clamp(p, 0.05, 1);
 }
-function attachLive(el) {
-  let c = ED.live;
-  if (!c) { c = ED.live = document.createElement('canvas'); c.className = 'live'; c.style.zIndex = 3; }
+// Capa en vivo: dos lienzos dentro de un contenedor con la opacidad del lapicero.
+//  · "bake": tramos ya terminados del trazo (se dibujan una sola vez)
+//  · "tail": solo la cola reciente; cada cuadro borra únicamente su rectángulo sucio
+// Así el costo por cuadro no crece con la longitud del trazo.
+function attachLive(el, opacity = 1) {
+  let L = ED.L;
+  if (!L) {
+    const wrap = document.createElement('div'); wrap.className = 'livewrap';
+    const bake = document.createElement('canvas'), tail = document.createElement('canvas');
+    wrap.append(bake, tail);
+    L = ED.L = { wrap, bake, tail };
+  }
   const w = el._ink.width, h = el._ink.height;
-  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  if (c.parentNode !== el) el.append(c);
-  return c;
+  for (const c of [L.bake, L.tail]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  L.bctx = L.bake.getContext('2d', { desynchronized: true });
+  L.tctx = L.tail.getContext('2d', { desynchronized: true });
+  if (L.wrap.parentNode !== el) el.append(L.wrap);
+  L.wrap.style.opacity = opacity;
+  L.dirty = null; L.bakedAny = false;
+  return L;
 }
-function clearLive() { const c = ED.live; if (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); } }
+function clearLive() {
+  const L = ED.L; if (!L) return;
+  if (L.bakedAny) { L.bctx.setTransform(1, 0, 0, 1, 0, 0); L.bctx.clearRect(0, 0, L.bake.width, L.bake.height); }
+  L.tctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (L.dirty) L.tctx.clearRect(L.dirty[0], L.dirty[1], L.dirty[2], L.dirty[3]);
+  else L.tctx.clearRect(0, 0, L.tail.width, L.tail.height);
+  L.dirty = null; L.bakedAny = false;
+}
+function clearTailFull() { const L = ED.L; L.tctx.setTransform(1, 0, 0, 1, 0, 0); L.tctx.clearRect(0, 0, L.tail.width, L.tail.height); L.dirty = null; }
 
 pagesEl.addEventListener('pointerdown', onDown);
 pagesEl.addEventListener('pointermove', onMove);
@@ -935,6 +1092,11 @@ function onMove(e) {
       case 'laser': ED.laser.pts.push([x, y, now()]); break;
     }
   }
+  // Puntos predichos: dibujan la punta un poco por delante del lápiz (no se guardan)
+  if (P.type === 'stroke' && !P.shape) {
+    const pr = e.getPredictedEvents ? e.getPredictedEvents() : [];
+    P.pred = pr.length ? pr.slice(0, 2).map(ev => { const [x, y] = toPage(ev); return [x, y, P.pts[P.pts.length - 1]]; }) : null;
+  }
 }
 function onUp(e) {
   if (e.pointerId !== P.id) return;
@@ -962,24 +1124,25 @@ function cancelPointerOp() {
 }
 
 // ---------- Trazo con lápiz ----------
+function strokeOpacity(tool) { return INK.includes(tool) ? (T[tool].opacity ?? 1) : 1; }
 function startStroke(x, y, e) {
   P.type = 'stroke'; P.tool = curTool; P.sim = e.pointerType !== 'pen';
   P.pts = [r2(x), r2(y), r2(pressureOf(e))];
-  P.hx = x; P.hy = y;
-  attachLive(P.el);
+  P.hx = x; P.hy = y; P.bk = 0; P.pred = null; P.cur = [x, y];
+  P.dark = pageDark(P.page);
+  P.sl = P.tool === 'hl' ? Math.max(S.stab, 0.35) : S.stab;
+  attachLive(P.el, strokeOpacity(P.tool));
   armHold();
   liveFrame();
 }
 function armHold() {
   clearTimeout(P.holdT);
-  if (!S.autoShape || P.shape) return;
+  if (S.shapeMode === 'off' || P.shape) return;
   P.holdT = setTimeout(trySnap, S.holdMs);
 }
 function moveStroke(x, y, ev) {
-  if (P.shape) {
-    if (P.shape.type === 'line') { P.shape.pts[1] = [x, y]; liveFrame(); }
-    return;
-  }
+  P.cur = [x, y];
+  if (P.shape) { liveFrame(); return; }
   const n = P.pts.length;
   if (Math.hypot(x - P.pts[n - 3], y - P.pts[n - 2]) < 0.3) return;
   P.pts.push(r2(x), r2(y), r2(pressureOf(ev)));
@@ -991,58 +1154,142 @@ function trySnap() {
   const pairs = G.toPairs(P.pts, 3);
   if (G.pathLength(pairs) * P.ppu < 25) return;
   const r = G.recognizeShape(pairs);
-  if (r) { P.shape = r; buzz(18); liveFrame(); }
+  if (r) setShape(r, false);
+}
+function setShape(r, auto) {
+  P.shape = r; P.shapeAuto = auto;
+  P.shapeBase = r.pts.map(p => p.slice());
+  P.snapAt = P.cur.slice(); P.constrain = false;
+  if (!auto) { buzz(18); clearLive(); liveFrame(); }
+}
+// Forma actual: base reconocida → (forma perfecta si hay un dedo apoyado) → escala/giro según el arrastre
+function shapeNow() {
+  const s = P.shape;
+  if (!s) return null;
+  if (P.shapeAuto) return s.pts;
+  if (s.type === 'line') {
+    const a = P.shapeBase[0];
+    let b = P.cur;
+    if (P.constrain) b = G.snapAngle(a, b, 15);
+    return [a.slice(), b.slice()];
+  }
+  let pts = P.shapeBase;
+  if (P.constrain) pts = G.regularize(s, pts);
+  return G.transformShape(pts, P.snapAt, P.cur);
 }
 function tempStroke() {
   const t = T[P.tool];
-  const st = { k: P.tool, c: t.color, s: t.size, p: P.pts };
-  if (P.tool === 'hl') st.o = t.opacity;
-  if (P.tool === 'pencil') st.o = 0.92;
+  const st = { k: P.tool, c: t.color, s: t.size, p: P.pts, sl: r2(P.sl) };
+  const op = strokeOpacity(P.tool);
+  if (op < 1) st.o = op;
   if (P.sim) st.sp = 1;
-  if (P.shape) { st.g = 1; st.p = P.shape.pts.flat().map(r2); if (P.shape.closed) st.cl = 1; delete st.sp; }
+  if (P.shape) { st.g = 1; st.p = shapeNow().flat().map(r2); if (P.shape.closed) st.cl = 1; delete st.sp; delete st.sl; }
   return st;
 }
+function ptsRange(flat, from, to, hl) { // índices de punto, inclusive
+  const a = [];
+  for (let i = from; i <= to; i++) a.push([flat[i * 3], flat[i * 3 + 1], hl ? 0.5 : flat[i * 3 + 2]]);
+  return a;
+}
+function fillOutline(ctx, st, pts, last, k) {
+  const poly = window.PF.getStroke(pts, pfOpts(st, last));
+  if (!poly.length) return null;
+  const c = inkFor(st.c, P.dark);
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1;
+  ctx.fillStyle = st.k === 'pencil' ? pencilFill(ctx, c, k) : c;
+  ctx.fill(polyPath(poly));
+  return poly;
+}
+const CHUNK = 64;
 let liveRaf = 0;
 function liveFrame() {
   if (liveRaf) return;
   liveRaf = requestAnimationFrame(() => {
     liveRaf = 0;
-    if (P.id === null || !ED.live) return;
-    const c = ED.live, ctx = c.getContext('2d'), k = P.el._k;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.setTransform(k, 0, 0, k, 0, 0);
+    if (P.id === null || !ED.L) return;
+    const t0 = now();
+    const L = ED.L, k = P.el._k;
     if (P.type === 'stroke') {
       const st = tempStroke();
-      if (st.g) drawStroke(ctx, st, k);
-      else {
-        ctx.globalAlpha = st.o ?? 1;
-        ctx.fillStyle = st.k === 'pencil' ? pencilFill(ctx, st.c, k) : st.c;
-        ctx.fill(polyPath(outlineOf(st, false)));
-        ctx.globalAlpha = 1;
+      if (st.g) {
+        clearTailFull();
+        drawStroke(L.tctx, Object.assign({}, st, { o: 1 }), k, 1, P.dark);
+        L.tctx.setTransform(k, 0, 0, k, 0, 0);
+      } else {
+        const n = P.pts.length / 3, hl = st.k === 'hl';
+        // hornear tramos terminados
+        while (n - 1 - P.bk > CHUNK * 2) {
+          const end = P.bk + CHUNK;
+          fillOutline(L.bctx, st, ptsRange(P.pts, P.bk, end, hl), true, k);
+          L.bakedAny = true; P.bk = end;
+        }
+        const tc = L.tctx;
+        tc.setTransform(1, 0, 0, 1, 0, 0);
+        if (L.dirty) tc.clearRect(L.dirty[0], L.dirty[1], L.dirty[2], L.dirty[3]);
+        let seg = ptsRange(P.pts, P.bk, n - 1, hl);
+        if (P.pred && !hl) seg = seg.concat(P.pred);
+        const poly = fillOutline(tc, st, seg, false, k);
+        if (poly) {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const [x, y] of poly) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+          const px = Math.floor(x0 * k) - 3, py = Math.floor(y0 * k) - 3;
+          L.dirty = [px, py, Math.ceil(x1 * k) + 3 - px, Math.ceil(y1 * k) + 3 - py];
+        }
+        ED.perf.maxSeg = Math.max(ED.perf.maxSeg, seg.length);
       }
-    } else if (P.type === 'lasso') {
-      ctx.setLineDash([4 / P.ppu * 1.5, 4 / P.ppu * 1.5]);
-      ctx.lineWidth = 1.5 / P.ppu; ctx.strokeStyle = '#06b6d4'; ctx.fillStyle = 'rgba(6,182,212,.07)';
-      ctx.beginPath(); P.poly.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-    } else if (P.type === 'erase') {
-      ctx.strokeStyle = 'rgba(100,100,100,.8)'; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 / P.ppu;
-      ctx.beginPath(); ctx.arc(P.ex, P.ey, T.eraser.size / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      const ctx = L.tctx;
+      clearTailFull(); ctx.setTransform(k, 0, 0, k, 0, 0);
+      if (P.type === 'lasso') {
+        ctx.setLineDash([4 / P.ppu * 1.5, 4 / P.ppu * 1.5]);
+        ctx.lineWidth = 1.5 / P.ppu; ctx.strokeStyle = '#06b6d4'; ctx.fillStyle = 'rgba(6,182,212,.07)';
+        ctx.beginPath(); P.poly.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+      } else if (P.type === 'erase') {
+        ctx.strokeStyle = 'rgba(100,100,100,.8)'; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 / P.ppu;
+        ctx.beginPath(); ctx.arc(P.ex, P.ey, T.eraser.size / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
     }
+    ED.perf.frames++; ED.perf.ms += now() - t0; ED.perf.max = Math.max(ED.perf.max, now() - t0);
   });
 }
 function endStroke(cancelled) {
   clearTimeout(P.holdT);
-  const st = tempStroke();
-  st.id = uid();
-  st.p = st.p.slice();
   const el = P.el, page = P.page;
   const isTap = !P.moved && !P.shape && P.pts.length <= 9;
   if (isTap && ED.play && seekByTap(page, P.x0, P.y0)) { clearLive(); return; }
   if (cancelled && P.pts.length < 6) { clearLive(); return; }
+  // Trazo predictivo (Sketchbook): al soltar, una figura grande y clara se ajusta sola
+  let free = null;
+  if (!P.shape && !cancelled && S.shapeMode === 'auto' && P.moved && P.pts.length >= 18) {
+    const r = G.recognizeShape(G.toPairs(P.pts, 3), { strict: true });
+    if (r) { free = tempStroke(); setShape(r, true); }
+  }
+  const st = tempStroke();
+  st.id = uid();
+  st.p = st.p.slice();
   if (ED.rec) st.r = { id: ED.rec.id, t: Math.round(now() - ED.rec.t0) };
   setContent(page, page.strokes.concat([st]));
   if (st.k === 'hl' || page.items.some(i => i.type === 'img')) renderInk(el);
-  else { const ctx = el._ink.getContext('2d'); ctx.setTransform(el._k, 0, 0, el._k, 0, 0); drawStroke(ctx, st, el._k); }
+  else { const ctx = el._ink.getContext('2d'); ctx.setTransform(el._k, 0, 0, el._k, 0, 0); drawStroke(ctx, st, el._k, 1, P.dark); }
   clearLive();
+  addRecent(st.c);
+  if (free) {
+    Object.assign(free, { id: st.id, p: free.p.slice() });
+    if (st.r) free.r = st.r;
+    ED.lastAuto = { page, id: st.id, free };
+    toast('Forma ajustada', 3200, { label: 'Dejar a mano', fn: revertAuto });
+  }
+}
+function revertAuto() {
+  const a = ED.lastAuto; if (!a) return;
+  ED.lastAuto = null;
+  const pg = ED.note.pages.find(p => p === a.page);
+  if (!pg || !pg.strokes.some(s => s.id === a.id)) return;
+  setContent(pg, pg.strokes.map(s => (s.id === a.id ? a.free : s)));
+  refreshPage(pg);
+}
+function addRecent(c) {
+  S.recent = [c].concat((S.recent || []).filter(x => x !== c)).slice(0, 10); saveS();
 }
 
 // ---------- Borrador ----------
@@ -1201,7 +1448,7 @@ function beginTransform(kind, x, y) {
   const ctx = c.getContext('2d');
   ctx.setTransform(kk, 0, 0, kk, -(b.x0 - m) * kk, -(b.y0 - m) * kk);
   const page = s.page;
-  const sub = { items: page.items.filter(i => s.items.has(i.id)), strokes: page.strokes.filter(st => s.ids.has(st.id)) };
+  const sub = { items: page.items.filter(i => s.items.has(i.id)), strokes: page.strokes.filter(st => s.ids.has(st.id)), paper: page.paper, pdf: page.pdf };
   drawContent(ctx, sub, kk);
   el.append(c);
   s.float = c; s.floating = true;
@@ -1312,7 +1559,8 @@ function editText(el, it, isNew = false) {
   ED.text = { el, id: it.id, item: it, isNew };
   renderItems(el);
   const ta = document.createElement('textarea'); ta.className = 'txed';
-  ta.style.cssText = `--x:${it.x};--y:${it.y};--w:${it.w};--fs:${it.fs};color:${it.c}`;
+  const dk = pageDark(el._page);
+  ta.style.cssText = `--x:${it.x};--y:${it.y};--w:${it.w};--fs:${it.fs};color:${inkFor(it.c, dk)};${dk ? 'background:rgba(20,20,22,.92)' : ''}`;
   ta.value = it.text; ta.rows = 1; ta.spellcheck = true;
   ta.setAttribute('autocapitalize', 'sentences');
   el.append(ta);
@@ -1348,8 +1596,8 @@ function startLaser(x, y) {
 function endLaser() { if (ED.laser) ED.laser.active = false; }
 function laserLoop() {
   const L = ED.laser; if (!L) return;
-  const el = L.el, c = ED.live;
-  if (!c || c.parentNode !== el) { ED.laser = null; return; }
+  const el = L.el, c = ED.L && ED.L.tail;
+  if (!c || ED.L.wrap.parentNode !== el) { ED.laser = null; return; }
   const ctx = c.getContext('2d'), k = el._k, t = now(), life = 750;
   L.pts = L.pts.filter(p => t - p[2] < life);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -1384,12 +1632,20 @@ scroller.addEventListener('touchstart', e => {
   const f = fingers(e);
   if (f.length === [...e.changedTouches].length) { GS.max = 0; GS.moved = false; GS.t0 = now(); }
   GS.fingers = f.length; GS.max = Math.max(GS.max, f.length);
-  if (ED.penDown) { GS.mode = null; return; }
+  if (ED.penDown) {
+    // QuickShape: un dedo apoyado mientras el lápiz sostiene la forma = forma perfecta
+    if (P.type === 'stroke' && P.shape && !P.shapeAuto && !P.constrain) { P.constrain = true; buzz(10); liveFrame(); }
+    GS.mode = null; return;
+  }
   stopMomentum();
+  clearTimeout(GS.lp);
   if (f.length === 1) {
     if (S.fingerDraw) { GS.mode = 'draw'; return; }
     GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = scroller.scrollLeft; GS.sy = scroller.scrollTop;
     GS.hist = [[GS.x, GS.y, now()]];
+    // cuentagotas: mantener un dedo quieto sobre la hoja
+    const lx = GS.x, ly = GS.y;
+    GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = null; eyedrop(lx, ly); } }, 600);
   } else if (f.length === 2) {
     if (P.id !== null && P.ptype === 'touch') cancelPointerOp();
     startPinch(f);
@@ -1419,7 +1675,7 @@ scroller.addEventListener('touchmove', e => {
   if (GS.mode === 'pan' && f.length === 1) {
     e.preventDefault();
     const x = f[0].clientX, y = f[0].clientY;
-    if (Math.hypot(x - GS.x, y - GS.y) > 8) GS.moved = true;
+    if (Math.hypot(x - GS.x, y - GS.y) > 8) { GS.moved = true; clearTimeout(GS.lp); }
     scroller.scrollLeft = GS.sx - (x - GS.x); scroller.scrollTop = GS.sy - (y - GS.y);
     GS.hist.push([x, y, now()]); if (GS.hist.length > 6) GS.hist.shift();
   } else if (GS.mode === 'pinch' && f.length >= 2) {
@@ -1432,6 +1688,33 @@ scroller.addEventListener('touchmove', e => {
     zoomAt(GS.z0 * d / GS.d0, m, GS.anchor);
   } else if (GS.mode === 'multi') { GS.moved = GS.moved || false; }
 }, { passive: false });
+function eyedrop(cx, cy) {
+  for (const el of ED.els.values()) {
+    if (!el._mounted) continue;
+    const r = el.getBoundingClientRect();
+    if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
+    const k = el._k, px = Math.round((cx - r.left) / el._ppu * k), py = Math.round((cy - r.top) / el._ppu * k);
+    let d = el._ink.getContext('2d').getImageData(px, py, 1, 1).data;
+    if (d[3] < 60) d = el._bg.getContext('2d').getImageData(px, py, 1, 1).data;
+    const hex = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+    if (!INK.includes(curTool) && curTool !== 'text') setTool('pen');
+    const t = T[curTool];
+    if (!t.palette.includes(hex)) { const i = Math.max(0, t.palette.indexOf(t.color)); t.palette[i] = hex; }
+    t.color = hex; saveT(); setTool(curTool); addRecent(hex); buzz(20);
+    toast('Color tomado ' + hex.toUpperCase());
+    return hex;
+  }
+  return null;
+}
+function toggleFocus(on) {
+  const ed = $('#editor');
+  const v = on ?? !ed.classList.contains('focus');
+  ed.classList.toggle('focus', v);
+  closePop();
+  setTimeout(relayoutKeep, 0);
+  if (v) toast('Pantalla limpia · toca con 4 dedos o la esquina para salir');
+}
+$('#exitFocus').onclick = () => toggleFocus(false);
 function zoomAt(z, m, anchor) {
   ED.zoom = clamp(z, 0.5, 4);
   layout();
@@ -1448,6 +1731,7 @@ function zoomAt(z, m, anchor) {
 function touchEnd(e) {
   const f = fingers(e);
   GS.fingers = f.length;
+  clearTimeout(GS.lp);
   if ([...e.changedTouches].every(t => t.touchType === 'stylus')) return;
   if (f.length > 0) {
     if (GS.mode === 'pinch' && f.length === 1 && !S.fingerDraw) { GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = scroller.scrollLeft; GS.sy = scroller.scrollTop; GS.hist = [[GS.x, GS.y, now()]]; }
@@ -1458,6 +1742,7 @@ function touchEnd(e) {
     if (GS.max === 2 && dur < 320) undo();
     else if (GS.max === 3 && dur < 380) redo();
   }
+  if (!GS.moved && GS.max === 4 && dur < 450) toggleFocus();
   if (GS.mode === 'pan' && GS.hist && GS.hist.length > 1) {
     const a = GS.hist[0], b = GS.hist[GS.hist.length - 1], dt = b[2] - a[2];
     if (dt > 0 && now() - b[2] < 80) {
@@ -1492,7 +1777,8 @@ document.addEventListener('keydown', e => {
   else if (mod && e.key.toLowerCase() === 'c' && ED.sel) copySel();
   else if (mod && e.key.toLowerCase() === 'v') pasteClip();
   else if ((e.key === 'Delete' || e.key === 'Backspace') && ED.sel) deleteSel();
-  else if (e.key === 'Escape') clearSelection();
+  else if (e.key === 'Escape') { clearSelection(); if ($('#editor').classList.contains('focus')) toggleFocus(false); }
+  else if (!mod && (e.key === 'f' || e.key === 'F')) toggleFocus();
   else if (!mod && ED.note) { const map = { p: 'pen', b: 'ball', l: 'pencil', h: 'hl', e: 'eraser', s: 'lasso', t: 'text', x: 'laser' }; if (map[e.key]) setTool(map[e.key]); }
 });
 document.addEventListener('pointerdown', e => { if (e.target.closest('button,.card')) buzz(); }, true);
@@ -1596,6 +1882,7 @@ $('#btnMore').onclick = e => {
   popover(e.currentTarget, `<button class="menu-i" data-a="paper"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Papel y plantilla</button>
     <div class="row" style="padding:4px 6px"><button class="btn" data-z="-">−</button><button class="btn" data-z="fit" style="flex:1;justify-content:center">Ajustar al ancho · ${Math.round(ED.zoom * 100)}%</button><button class="btn" data-z="+">+</button></div>
     <div class="tog" style="padding:10px 6px"><div class="tl">Dibujar con el dedo<small>Apagado: solo el Apple Pencil escribe y el dedo desplaza</small></div><input type="checkbox" class="sw-t" id="fd" ${S.fingerDraw ? 'checked' : ''}></div>
+    <button class="menu-i" data-a="focus"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Pantalla limpia<small>4 dedos</small></button>
     <button class="menu-i" data-a="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>`, pop => {
     $('#fd', pop).addEventListener('change', ev => { S.fingerDraw = ev.target.checked; saveS(); });
     pop.addEventListener('click', ev => {
@@ -1612,45 +1899,51 @@ $('#btnMore').onclick = e => {
       closePop();
       if (a === 'paper') openPaper();
       if (a === 'settings') openSettings();
+      if (a === 'focus') toggleFocus(true);
     });
   });
 };
 function openPaper() {
   const i = currentPageIndex(), page = ED.note.pages[i];
-  const cur = page.pdf ? { t: S.paperType, c: S.paperColor } : Object.assign({}, page.paper);
-  let size = page.pdf ? S.pageSize : (page.w === 595 ? 'a4' : 'letter'), scope = 'page';
+  const cur = page.pdf ? { t: S.paperType, c: S.paperColor, x: S.paperTex ? 1 : 0 } : Object.assign({ x: 0 }, page.paper);
+  let size = page.pdf ? S.pageSize : (page.w === 595 ? 'a4' : 'letter'), scope = 'all';
+  const prev = (cv, paper) => { const x = cv.getContext('2d'); x.setTransform(cv.width / 300, 0, 0, cv.height / 375, 0, 0); drawPaper(x, 300, 375, paper); };
   const w = modal('Papel y plantilla', `
-    <div class="ph">Plantilla</div><div class="papers">${PAPERS.map(([t, l]) => `<button class="paper-op" data-t="${t}"><canvas width="120" height="150"></canvas>${l}</button>`).join('')}</div>
-    <div class="ph" style="margin-top:14px">Color</div><div style="display:flex;gap:10px;flex-wrap:wrap">${PAPER_COLORS.map(([c, l]) => `<button class="sw" data-c="${c}" title="${l}" style="width:40px;height:40px;background:${c}"></button>`).join('')}</div>
+    <div class="ph">Temas</div><div class="themes">${PAPER_THEMES.map(([l, p], j) => `<button class="theme-op" data-th="${j}"><canvas width="96" height="120"></canvas>${l}</button>`).join('')}</div>
+    <div class="ph" style="margin-top:14px">Plantilla</div><div class="papers">${PAPERS.map(([t, l]) => `<button class="paper-op" data-t="${t}"><canvas width="120" height="150"></canvas>${l}</button>`).join('')}</div>
+    <div class="ph" style="margin-top:14px">Color</div><div style="display:flex;gap:10px;flex-wrap:wrap">${PAPER_COLORS.map(([c, l]) => `<button class="sw" data-c="${c}" title="${l}" style="width:40px;height:40px;background:${c}"></button>`).join('')}<input type="color" id="pcc" value="${cur.c}" title="Otro color"></div>
+    <div class="tog"><div class="tl">Textura de papel<small>Grano y fibras, como una hoja real</small></div><input type="checkbox" class="sw-t" id="ptx" ${cur.x ? 'checked' : ''}></div>
     <div class="ph" style="margin-top:14px">Tamaño</div><div class="seg" id="sz"><button data-s="letter">Carta</button><button data-s="a4">A4</button></div>
     <div class="ph" style="margin-top:14px">Aplicar a</div><div class="seg" id="sc"><button data-sc="page">Esta página</button><button data-sc="all">Todas las páginas</button></div>
     <div class="tog"><div class="tl">Usar para notas nuevas</div><input type="checkbox" class="sw-t" id="def"></div>
-    <p style="font-size:12px;color:var(--mut)">Las páginas de PDF conservan su fondo.</p>`, { footer: '<button class="btn" data-close>Cancelar</button><button class="btn primary" id="apply">Aplicar</button>' });
+    <p style="font-size:12px;color:var(--mut)">En papel oscuro la tinta negra se ve blanca, también al exportar. Las páginas de PDF conservan su fondo.</p>`, { footer: '<button class="btn" data-close>Cancelar</button><button class="btn primary" id="apply">Aplicar</button>' });
+  $$('.theme-op', w).forEach(b => prev($('canvas', b), PAPER_THEMES[+b.dataset.th][1]));
   const sync = () => {
-    $$('.paper-op', w).forEach(b => {
-      b.classList.toggle('on', b.dataset.t === cur.t);
-      const c = $('canvas', b), x = c.getContext('2d'); x.setTransform(120 / 300, 0, 0, 150 / 375, 0, 0);
-      drawPaper(x, 300, 375, { t: b.dataset.t, c: cur.c });
-    });
+    $$('.paper-op', w).forEach(b => { b.classList.toggle('on', b.dataset.t === cur.t); prev($('canvas', b), { t: b.dataset.t, c: cur.c, x: cur.x }); });
+    $$('.theme-op', w).forEach(b => { const p = PAPER_THEMES[+b.dataset.th][1]; b.classList.toggle('on', p.t === cur.t && p.c === cur.c && !!p.x === !!cur.x); });
     $$('[data-c]', w).forEach(b => b.classList.toggle('on', b.dataset.c === cur.c));
     $$('#sz button', w).forEach(b => b.classList.toggle('on', b.dataset.s === size));
     $$('#sc button', w).forEach(b => b.classList.toggle('on', b.dataset.sc === scope));
+    $('#ptx', w).checked = !!cur.x;
   };
   sync();
   w.addEventListener('click', e => {
+    const th = e.target.closest('[data-th]'); if (th) { Object.assign(cur, PAPER_THEMES[+th.dataset.th][1]); sync(); }
     const t = e.target.closest('[data-t]'); if (t) { cur.t = t.dataset.t; sync(); }
     const c = e.target.closest('[data-c]'); if (c) { cur.c = c.dataset.c; sync(); }
-    const s = e.target.closest('[data-s]'); if (s) { size = s.dataset.s; sync(); }
+    const sz = e.target.closest('[data-s]'); if (sz) { size = sz.dataset.s; sync(); }
     const sc = e.target.closest('[data-sc]'); if (sc) { scope = sc.dataset.sc; sync(); }
   });
+  $('#pcc', w).addEventListener('input', e => { cur.c = e.target.value; sync(); });
+  $('#ptx', w).addEventListener('change', e => { cur.x = e.target.checked ? 1 : 0; sync(); });
   $('#apply', w).onclick = () => {
     const before = ED.note.pages.slice();
     const [W, H] = PAGE_SIZES[size];
     ED.note.pages = ED.note.pages.map((p, j) => {
       if (p.pdf || (scope === 'page' && j !== i)) return p;
-      return Object.assign({}, p, { paper: { ...cur }, w: W, h: H });
+      return Object.assign({}, p, { paper: { t: cur.t, c: cur.c, x: cur.x ? 1 : 0 }, w: W, h: H });
     });
-    if ($('#def', w).checked) { S.paperType = cur.t; S.paperColor = cur.c; S.pageSize = size; saveS(); }
+    if ($('#def', w).checked) { S.paperType = cur.t; S.paperColor = cur.c; S.paperTex = !!cur.x; S.pageSize = size; saveS(); }
     pushUndo(docEntry(before)); closeModal(); buildPages(); toast('Papel actualizado');
   };
 }
@@ -1683,7 +1976,7 @@ $('#btnShare').onclick = e => {
 function drawTextItems(ctx, page) {
   for (const it of page.items) {
     if (it.type !== 'text') continue;
-    ctx.fillStyle = it.c; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = inkFor(it.c, pageDark(page)); ctx.textBaseline = 'alphabetic';
     ctx.font = `${it.fs}px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif`;
     const lines = G.wrapText(it.text, it.w - 4, s => ctx.measureText(s).width);
     lines.forEach((ln, i) => ctx.fillText(ln, it.x + 2, it.y + 2 + it.fs * 0.95 + i * it.fs * 1.3));
@@ -1752,7 +2045,7 @@ async function buildPdf(note, { paper = true, progress } = {}) {
     const copied = await out.copyPages(s.lib, idx);
     idx.forEach((ix, j) => s.copied.set(ix, copied[j]));
   }
-  const embImgs = new Map();
+  const embImgs = new Map(), texEmb = {};
   const col = hex => { const [r, g, b] = G.hexToRgb(hex); return rgb(r / 255, g / 255, b / 255); };
   for (let i = 0; i < note.pages.length; i++) {
     progress && progress(i + 1, note.pages.length);
@@ -1771,6 +2064,15 @@ async function buildPdf(note, { paper = true, progress } = {}) {
       const pp = page.paper || { t: 'blank', c: '#ffffff' };
       if (paper) {
         if (pp.c.toLowerCase() !== '#ffffff') pg.drawRectangle({ x: 0, y: 0, width: page.w, height: page.h, color: col(pp.c) });
+        if (pp.x) {
+          const dk = isDark(pp.c), key = dk ? 'd' : 'l';
+          if (!texEmb[key]) {
+            const blob = await new Promise(r => texTile(dk).toBlob(r, 'image/jpeg', 0.85));
+            texEmb[key] = await out.embedJpg(await blob.arrayBuffer());
+          }
+          for (let ty = 0; ty < page.h; ty += TEX_UNITS) for (let tx = 0; tx < page.w; tx += TEX_UNITS)
+            pg.drawImage(texEmb[key], { x: tx, y: page.h - ty - TEX_UNITS, width: TEX_UNITS, height: TEX_UNITS, blendMode: dk ? BlendMode.Screen : BlendMode.Multiply });
+        }
         const g = paperGeometry(page.w, page.h, pp);
         for (const [x1, y1, x2, y2, c, lw] of g.lines) pg.drawLine({ start: { x: x1, y: page.h - y1 }, end: { x: x2, y: page.h - y2 }, thickness: lw, color: rgb(c[0] / 255, c[1] / 255, c[2] / 255), opacity: c[3] });
         for (const [x, y, r, c] of g.dots) pg.drawCircle({ x, y: page.h - y, size: r, color: rgb(c[0] / 255, c[1] / 255, c[2] / 255), opacity: c[3] });
@@ -1792,8 +2094,9 @@ async function buildPdf(note, { paper = true, progress } = {}) {
     const mp = ([x, y]) => { const [X, Y] = map(x, y); return [X, -Y]; };
     const ordered = page.strokes.filter(s => s.k === 'hl').concat(page.strokes.filter(s => s.k !== 'hl'));
     const lightBg = page.pdf || !isDark((page.paper || {}).c || '#ffffff');
+    const dark = pageDark(page);
     for (const st of ordered) {
-      const color = col(st.c), op = st.o ?? 1;
+      const color = col(inkFor(st.c, dark)), op = st.o ?? 1;
       const blend = st.k === 'hl' && lightBg ? BlendMode.Multiply : undefined;
       if (st.g) {
         const pairs = G.toPairs(st.p, 2).map(mp);
@@ -1812,7 +2115,7 @@ async function buildPdf(note, { paper = true, progress } = {}) {
       lines.forEach((ln, j) => {
         if (!ln) return;
         const [X, Y] = map(it.x + 2, it.y + 2 + it.fs * 0.95 + j * it.fs * 1.3);
-        pg.drawText(ln, { x: X, y: Y, size: it.fs, font, color: col(it.c), rotate: degrees(rot) });
+        pg.drawText(ln, { x: X, y: Y, size: it.fs, font, color: col(inkFor(it.c, dark)), rotate: degrees(rot) });
       });
     }
   }
@@ -1929,14 +2232,22 @@ async function openSettings() {
   const w = modal('Ajustes', `
     ${tg('sFd', 'Dibujar con el dedo', 'Apagado: rechazo de palma, solo el Apple Pencil escribe', S.fingerDraw)}
     ${tg('sGe', 'Gestos de deshacer', 'Toque con 2 dedos deshace · con 3 dedos rehace', S.gestures)}
-    ${tg('sAs', 'Ajustar formas', 'Mantén quieto el lápiz al terminar un trazo', S.autoShape)}
+    ${`<div class="ph">Formas geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div><div style="font-size:12px;color:var(--mut);padding:6px 4px">Automático: las figuras grandes se ajustan al soltar. Al mantener: deja quieto el lápiz al final; luego arrástralo para escalar y girar, y apoya un dedo para una forma perfecta.</div>
+  <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}" style="width:130px"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">Bajo = la tinta sigue al lápiz sin retraso. Alto = líneas más suaves.</div>`}
+    <div class="ph">Barra de grosor</div><div class="seg">${[['left', 'Izquierda'], ['right', 'Derecha'], ['off', 'Oculta']].map(([k, l]) => `<button data-rside="${k}" class="${S.railSide === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="row"><label>Tiempo para ajustar forma</label><input type="range" id="sHm" min="250" max="1000" step="50" value="${S.holdMs}" style="width:140px"><span class="val" id="sHv">${S.holdMs} ms</span></div>
     <div class="row"><label>Sensibilidad a la presión</label><input type="range" id="sPg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}" style="width:140px"></div>
     ${tg('sHa', 'Vibración', 'Respuesta háptica en botones y al escribir (Android)', S.haptics)}
     <div class="tog"><div class="tl">Almacenamiento<small>${est}${persisted ? ' · protegido contra borrado' : ' · instala la app en tu pantalla de inicio para protegerlo'}</small></div>${persisted ? '' : '<button class="btn" id="sPe">Proteger</button>'}</div>
-    <p style="font-size:12px;color:var(--mut);margin-top:14px">Trazo ${VERSION} · Todo se guarda en este dispositivo, sin conexión. Atajos con teclado: P pluma, B bolígrafo, L lápiz, H resaltador, E borrador, S lazo, T texto, X láser.</p>`);
+    <p style="font-size:12px;color:var(--mut);margin-top:14px">Trazo ${VERSION} · Todo se guarda en este dispositivo, sin conexión.<br>Gestos: 2 dedos deshacer · 3 dedos rehacer · 4 dedos pantalla limpia · mantener un dedo = cuentagotas.<br>Teclado: P pluma, B bolígrafo, L lápiz, H resaltador, E borrador, S lazo, T texto, X láser, F pantalla limpia.</p>`);
   const bind = (id, key) => $('#' + id, w).addEventListener('change', e => { S[key] = e.target.checked; saveS(); });
-  bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sAs', 'autoShape'); bind('sHa', 'haptics');
+  bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sHa', 'haptics');
+  bindShapeCtl(w);
+  w.querySelectorAll('[data-rside]').forEach(b => b.addEventListener('click', () => {
+    S.railSide = b.dataset.rside; saveS();
+    w.querySelectorAll('[data-rside]').forEach(x => x.classList.toggle('on', x === b));
+    if (ED.note) { renderRail(); setTimeout(relayoutKeep, 0); }
+  }));
   $('#sHm', w).addEventListener('input', e => { S.holdMs = +e.target.value; $('#sHv', w).textContent = S.holdMs + ' ms'; saveS(); });
   $('#sPg', w).addEventListener('input', e => { S.pressureGamma = +e.target.value; saveS(); });
   $('#sPe', w)?.addEventListener('click', async () => { const ok = await navigator.storage.persist?.(); toast(ok ? 'Almacenamiento protegido' : 'Safari lo protege al instalar la app en Inicio'); });

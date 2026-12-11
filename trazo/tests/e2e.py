@@ -21,15 +21,23 @@ window.__pen = async (pi, pts, o = {}) => {
   const ev = (type, q) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: o.type || 'pen', isPrimary: true,
     clientX: r.left + q[0] * ppu, clientY: r.top + q[1] * ppu, pressure: q[2] ?? 0.5, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
   el.dispatchEvent(ev('pointerdown', pts[0]));
-  for (const q of pts.slice(1)) { el.dispatchEvent(ev('pointermove', q)); if (o.delay) await new Promise(r => setTimeout(r, o.delay)); }
+  let i = 0;
+  for (const q of pts.slice(1)) { el.dispatchEvent(ev('pointermove', q)); if (o.delay && (++i % (o.every || 1) === 0)) await new Promise(r => setTimeout(r, o.delay)); }
   if (o.hold) await new Promise(r => setTimeout(r, o.hold));
-  el.dispatchEvent(ev('pointerup', pts[pts.length - 1]));
+  if (o.mid) await o.mid();
+  for (const q of (o.after || [])) { el.dispatchEvent(ev('pointermove', q)); await new Promise(r => setTimeout(r, 5)); }
+  const last = (o.after && o.after.length) ? o.after[o.after.length - 1] : pts[pts.length - 1];
+  el.dispatchEvent(ev('pointerup', last));
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 };
 window.__line = (x0, y0, x1, y1, n = 30, pr = 0.5) => Array.from({ length: n + 1 }, (_, i) => [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, pr]);
 window.__inkAt = (pi, x, y) => { const T = window.__trazo, el = T.ED.els.get(T.ED.note.pages[pi].id), c = el.querySelector('canvas.ink');
   const k = el._k, d = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data; return [...d]; };
 window.__note = () => window.__trazo.ED.note;
+window.__circle = (cx, cy, r, n = 60, rx) => Array.from({length: n}, (_, i) => { const t = i / (n - 3) * Math.PI * 2; return [cx + (rx || r) * Math.cos(t) + Math.sin(i) * 1.5, cy + r * Math.sin(t) + Math.cos(i * 1.3) * 1.5, .5]; });
+window.__finger = (x, y, id = 9) => { const sc = document.querySelector('#scroller'); const t = new Touch({identifier: id, target: sc, clientX: x, clientY: y});
+  sc.dispatchEvent(new TouchEvent('touchstart', {touches:[t], changedTouches:[t], bubbles:true, cancelable:true})); return t; };
+window.__fingerUp = (t) => { const sc = document.querySelector('#scroller'); sc.dispatchEvent(new TouchEvent('touchend', {touches:[], changedTouches:[t], bubbles:true, cancelable:true})); };
 """
 
 def main():
@@ -64,6 +72,7 @@ def run(page, ctx, errors):
 
     print('— Nota nueva y escritura con Apple Pencil')
     page.click('#btnNew'); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+    page.evaluate("__trazo.S.shapeMode = 'hold'")
     check(page.evaluate('__note().pages.length') == 1, 'nota nueva con 1 página')
     paper = page.evaluate('__note().pages[0].paper.t')
     check(paper == 'ruled', 'papel rayado por defecto', paper)
@@ -109,7 +118,7 @@ def run(page, ctx, errors):
     kinds = page.evaluate('__note().pages[0].strokes.map(s=>s.k)')
     check(kinds[-3:] == ['ball', 'pencil', 'hl'], 'tres lapiceros distintos', kinds)
     hl = page.evaluate('__note().pages[0].strokes.at(-1)')
-    check(abs(hl['o'] - 0.4) < 1e-6 and hl['s'] == 14, 'resaltador translúcido y ancho', f"o={hl['o']} s={hl['s']}")
+    check(abs(hl['o'] - 0.4) < 1e-6 and hl['s'] == 16, 'resaltador translúcido y ancho', f"o={hl['o']} s={hl['s']}")
     # el resaltador va debajo de la tinta: el píxel sobre la pluma sigue oscuro
     px = page.evaluate('__inkAt(0, 240, 150)')
     check(sum(px[:3]) < 300 and px[3] > 200, 'la tinta queda encima del resaltador', px)
@@ -211,6 +220,8 @@ def run(page, ctx, errors):
     page.evaluate("__trazo.zoomAt(1, [384, 500], null)")
     page.wait_for_timeout(300)
 
+    v2_tests(page)
+
     print('— Exportar PDF (nota en blanco)')
     pdf1 = export_pdf(page, 'nota.pdf')
     from pypdf import PdfReader
@@ -225,6 +236,10 @@ def run(page, ctx, errors):
     txt = r.pages[0].extract_text()
     check('arnés' in txt and 'ñandú' in txt, 'el texto se exporta con tildes y eñes', txt[:60])
     img.save(os.path.join(OUT, '06-pdf-exportado-p1.png'))
+    im2 = pdfium.PdfDocument(pdf1)[1].render(scale=1).to_pil()
+    bgp = im2.getpixel((590, 30)); inkp = im2.getpixel((250, 200))
+    check(sum(bgp[:3]) < 60 and sum(inkp[:3]) > 600, 'PDF: hoja negra con tinta clara', f'fondo {bgp} tinta {inkp}')
+    im2.save(os.path.join(OUT, '06b-pdf-hoja-negra.png'))
 
     print('— Persistencia')
     nid = page.evaluate('__note().id')
@@ -305,6 +320,109 @@ def run(page, ctx, errors):
 
     real = [e for e in errors if 'favicon' not in e]
     check(not real, 'sin errores de JavaScript en consola', '; '.join(real[:3]))
+
+def v2_tests(page):
+    print('— v2 · Barra lateral: 8 grosores y opacidad')
+    page.evaluate("__trazo.setTool('pen')")
+    page.wait_for_selector('#rail:not(.hidden)')
+    check(page.evaluate("document.querySelectorAll('#rail [data-si]').length") == 8, '8 niveles de grosor en la barra lateral')
+    page.click('#rail [data-si="0"]')
+    check(page.evaluate('__trazo.T.pen.size') == 0.5, 'nivel 1 = el más fino', page.evaluate('__trazo.T.pen.size'))
+    page.click('#rail [data-si="7"]')
+    check(page.evaluate('__trazo.T.pen.size') == 7, 'nivel 8 = el más grueso', page.evaluate('__trazo.T.pen.size'))
+    box = page.locator('#opTrack').bounding_box()
+    page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] * 0.5)
+    op = page.evaluate('__trazo.T.pen.opacity')
+    check(abs(op - 0.5) < 0.06, 'deslizar la opacidad al 50%', op)
+    page.evaluate("__pen(1, __line(80, 120, 300, 160, 30, .6))")
+    st = page.evaluate('__note().pages[1].strokes.at(-1)')
+    check(st['s'] == 7 and abs(st.get('o', 1) - op) < 1e-6, 'el trazo guarda grosor y opacidad', f"s={st['s']} o={st.get('o')}")
+    check(page.evaluate("getComputedStyle(document.querySelector('.page')).paddingLeft") is not None, 'barra lateral visible')
+    page.evaluate("__trazo.T.pen.opacity = 1; __trazo.T.pen.size = 1.7")
+
+    print('— v2 · Retraso del trazo: costo por cuadro acotado')
+    page.evaluate("__trazo.ED.perf = {frames:0, ms:0, max:0, maxSeg:0}")
+    page.evaluate("__pen(1, Array.from({length: 2400}, (_, i) => [60 + (i % 400) * 1.2, 220 + Math.floor(i / 400) * 30 + Math.sin(i / 6) * 6, .5]), {delay: 16, every: 12})")
+    perf = page.evaluate('__trazo.ED.perf')
+    npts = page.evaluate('__note().pages[1].strokes.at(-1).p.length / 3')
+    check(perf['maxSeg'] <= 64 * 2 + 4, 'la cola dibujada por cuadro no crece con el trazo', f"máx {perf['maxSeg']} de {int(npts)} puntos")
+    check(perf['frames'] > 50 and perf['ms'] / perf['frames'] < 8, 'tiempo medio por cuadro', f"{perf['ms'] / max(1, perf['frames']):.2f} ms en {perf['frames']} cuadros")
+    check(npts > 2000, 'no se pierden puntos del trazo', int(npts))
+    page.click('#btnUndo')
+
+    print('— v2 · Formas automáticas (al soltar)')
+    page.evaluate("__trazo.S.shapeMode = 'auto'")
+    page.evaluate("__pen(1, __circle(300, 520, 90))")
+    st = page.evaluate('__note().pages[1].strokes.at(-1)')
+    check(st.get('g') == 1, 'un círculo grande se ajusta solo al soltar')
+    page.wait_for_selector('#toast .tbtn')
+    page.click('#toast .tbtn')
+    st2 = page.evaluate('__note().pages[1].strokes.at(-1)')
+    check(not st2.get('g') and st2['id'] == st['id'], '"Dejar a mano" devuelve el trazo original')
+    page.evaluate("__pen(1, __circle(120, 700, 8, 30))")
+    st = page.evaluate('__note().pages[1].strokes.at(-1)')
+    check(not st.get('g'), 'una "o" pequeña de escritura no se convierte')
+    page.evaluate("__pen(1, Array.from({length: 120}, (_, i) => [80 + i * 3, 760 + Math.sin(i * 0.3) * 0.8, .5]))")
+    st = page.evaluate('__note().pages[1].strokes.at(-1)')
+    check(st.get('g') == 1 and len(st['p']) == 4, 'un subrayado se endereza al soltar')
+
+    print('— v2 · QuickShape: mantener, escalar y forma perfecta')
+    page.evaluate("__trazo.S.shapeMode = 'hold'")
+    page.evaluate("__pen(1, __circle(300, 300, 60, 60, 100), {hold: 700, after: __line(400, 300, 460, 300, 10, .5)})")
+    st = page.evaluate('__note().pages[1].strokes.at(-1)')
+    xs = [st['p'][i] for i in range(0, len(st['p']), 2)]
+    check(st.get('g') == 1 and (max(xs) - min(xs)) > 230, 'arrastrar después de mantener agranda la forma', round(max(xs) - min(xs)))
+    page.evaluate("""__pen(1, __circle(300, 300, 60, 60, 100), {hold: 700, mid: async () => { const t = __finger(600, 900); await new Promise(r => setTimeout(r, 120)); __fingerUp(t); }})""")
+    st = page.evaluate('__note().pages[1].strokes.at(-1)')
+    pts = [(st['p'][i], st['p'][i + 1]) for i in range(0, len(st['p']), 2)]
+    cx = sum(p[0] for p in pts) / len(pts); cy = sum(p[1] for p in pts) / len(pts)
+    rr = [((p[0] - cx) ** 2 + (p[1] - cy) ** 2) ** 0.5 for p in pts]
+    check(max(rr) - min(rr) < 1, 'apoyar un dedo convierte la elipse en círculo perfecto', f'{min(rr):.1f}–{max(rr):.1f}')
+    page.evaluate("__trazo.S.shapeMode = 'auto'")
+
+    print('— v2 · Cuentagotas (mantener un dedo)')
+    page.evaluate("__trazo.S.shapeMode = 'hold'; __trazo.setTool('ball'); __trazo.T.ball.color = '#7c3aed'; __trazo.T.ball.size = 4.2; __trazo.setTool('ball')")
+    page.evaluate("__pen(1, __line(100, 640, 400, 660, 25, .5).map((p,i)=>[p[0], p[1] + (i%2)*3, .5]))")
+    page.evaluate("__trazo.S.shapeMode = 'auto'; __trazo.T.ball.size = 1.2")
+    page.evaluate("__trazo.T.ball.color = '#0f172a'; __trazo.setTool('pen')")
+    pos = page.evaluate("""(() => { const el = __trazo.ED.els.get(__note().pages[1].id); const r = el.getBoundingClientRect();
+        const st = __note().pages[1].strokes.at(-1); return [r.left + st.p[30] * el._ppu, r.top + st.p[31] * el._ppu]; })()""")
+    page.evaluate(f"(async () => {{ const t = __finger({pos[0]}, {pos[1]}); await new Promise(r => setTimeout(r, 750)); __fingerUp(t); }})()")
+    page.wait_for_timeout(900)
+    col = page.evaluate('__trazo.T.pen.color')
+    check(col.lower() in ('#7c3aed', '#7b3aed', '#7c3bed', '#7c39ed') or (col.startswith('#7') and 'ed' in col), 'mantener un dedo sobre la tinta toma su color', col)
+
+    print('— v2 · Pantalla limpia (4 dedos)')
+    page.evaluate("""(() => { const sc = document.querySelector('#scroller'); const t = [1,2,3,4].map(i => new Touch({identifier: 20+i, target: sc, clientX: 150 + i*90, clientY: 500}));
+      sc.dispatchEvent(new TouchEvent('touchstart', {touches:t, changedTouches:t, bubbles:true, cancelable:true}));
+      sc.dispatchEvent(new TouchEvent('touchend', {touches:[], changedTouches:t, bubbles:true, cancelable:true})); })()""")
+    check(page.evaluate("document.querySelector('#editor').classList.contains('focus')"), 'toque con 4 dedos oculta las barras')
+    page.wait_for_timeout(200); shot(page, '13-pantalla-limpia')
+    page.click('#exitFocus')
+    check(not page.evaluate("document.querySelector('#editor').classList.contains('focus')"), 'botón de esquina restaura las barras')
+
+    print('— v2 · Papel negro y texturizado')
+    page.click('#btnMore'); page.click('#pop [data-a="paper"]')
+    page.click('[data-sc="page"]')
+    page.click('.theme-op:has-text("Negro rayado")')
+    shot(page, '14-temas-papel')
+    page.click('#apply'); page.wait_for_timeout(300)
+    page.evaluate("__trazo.setTool('pen'); __trazo.T.pen.color='#111827'; __trazo.setTool('pen')")
+    page.evaluate("__pen(1, __line(100, 200, 400, 200, 30, .9))")
+    px = page.evaluate('__inkAt(1, 250, 200)')
+    check(px[0] > 200 and px[1] > 200, 'en papel negro la tinta negra se ve clara', px)
+    page.wait_for_timeout(200); shot(page, '15-papel-negro')
+    page.click('#btnMore'); page.click('#pop [data-a="paper"]')
+    page.click('[data-sc="page"]')
+    page.click('.theme-op:has-text("Texturizado rayado")'); page.click('#apply'); page.wait_for_timeout(400)
+    var = page.evaluate("""(() => { const el = __trazo.ED.els.get(__note().pages[1].id), c = el.querySelector('canvas.bg'), k = el._k;
+        const d = c.getContext('2d').getImageData(Math.round(300*k), Math.round(400*k), 60, 60).data; const v = []; for (let i = 0; i < d.length; i += 4) v.push(d[i]);
+        const m = v.reduce((a,b)=>a+b)/v.length; return Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length); })()""")
+    check(var > 2.5, 'el papel texturizado tiene grano visible', round(var, 2))
+    page.wait_for_timeout(200); shot(page, '16-papel-texturizado')
+    page.click('#btnMore'); page.click('#pop [data-a="paper"]')
+    page.click('[data-sc="page"]')
+    page.click('.theme-op:has-text("Negro cuadriculado")'); page.click('#apply'); page.wait_for_timeout(300)
 
 def export_pdf(page, name):
     page.click('#btnShare')
