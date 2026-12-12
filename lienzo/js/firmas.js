@@ -11,7 +11,7 @@ const DPR = Math.min(window.devicePixelRatio || 1, MEM.maxDpr);
 const SRC_PIXELS = 8e6, WORK_SIDE = 1600, PREV_SIDE = 900;
 const S = settings.sig = {
   sensitivity: 0, softness: 0.35, speck: 14, thickness: 0, color: '#1f3a93', original: false, margin: 16, height: 0, view: 'checker',
-  lines: false, lineLen: 0.3, bridge: true, showRemoved: true, tool: 'erase', brush: 28, cropTool: 'crop', ...settings.sig,
+  lines: false, lineLen: 0.3, bridge: true, showRemoved: true, tool: 'erase', brush: 28, cropTool: 'crop', cloneMode: 'follow', hard: 0.6, ...settings.sig,
 };
 
 let root, stage, cv, cx, panel, toolsEl;
@@ -19,6 +19,7 @@ let step = 'empty', visible = false, need = false;
 let src = null, rot = 0, angle = 0, frame = null, cropR = null;
 let work = null, small = null, smallData = null, result = null, rem = null, pv = null, lastT = 0, detected = 0;
 let ops = [], redoOps = [];
+let cloneSrc = null, cloneOff = null, armOrigin = false, outRect = null;   // tampón y recorte de salida (coordenadas del recorte)
 let drag = null, act = null, gesture = null, hover = null, checker = null;
 const ptrs = new Map();
 const Z = { s: 1, ox: 0, oy: 0, fitted: true };
@@ -43,7 +44,13 @@ async function loadPhoto() {
     if (Math.max(src.width, src.height) > 1800) toast('Pellizca para hacer zoom a la firma que necesitas y toca “Recortar lo visible”', 4200);
   } catch (e) { console.error(e); toast('No se pudo abrir la foto'); } finally { done(); }
 }
-function clearWork() { [work, small, result, rem].forEach(freeCanvas); work = small = result = rem = null; smallData = pv = null; ops = []; redoOps = []; }
+function clearWork() { [work, small, result, rem].forEach(freeCanvas); work = small = result = rem = null; smallData = pv = null; ops = []; redoOps = []; cloneSrc = cloneOff = outRect = null; armOrigin = false; }
+function resetAll() { clearWork(); freeCanvas(src); src = null; setStep('empty'); }
+async function backToSheet() {
+  if (!src) return toast('La hoja ya no está en memoria: vuelve a cargar la foto');
+  if (ops.length && !(await confirmBox('Volver a la hoja', 'Se perderán las ediciones manuales de este recorte.', 'Volver'))) return;
+  clearWork(); setStep('crop');
+}
 
 function buildWork() {
   const c = { x: Math.max(0, cropR.x), y: Math.max(0, cropR.y) }; c.w = Math.min(frame.w, cropR.x + cropR.w) - c.x; c.h = Math.min(frame.h, cropR.y + cropR.h) - c.y;
@@ -113,6 +120,10 @@ function drawRemoved() {
 function renderFinal(color = S.color, original = S.original) {
   const w = work.width, hh = work.height, data = ctx2d(work).getImageData(0, 0, w, hh).data;
   const { alpha } = pipeline(data, w, hh, 1);
+  if (outRect) {   // solo la firma elegida dentro del recorte
+    const x0 = Math.round(outRect.x), y0 = Math.round(outRect.y), x1 = Math.round(outRect.x + outRect.w), y1 = Math.round(outRect.y + outRect.h);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) if (x < x0 || x >= x1 || y < y0 || y >= y1) alpha[y * w + x] = 0;
+  }
   const bb = IP.alphaBBox(alpha, w, hh, 6);
   if (!bb) return null;
   const rgba = IP.colorize(alpha, data, w, hh, hex2rgb(color), original);
@@ -156,11 +167,26 @@ export function redo() { const op = redoOps.pop(); if (!op) return; ops.push(op)
 export const canUndo = () => step === 'adjust' && ops.length > 0, canRedo = () => step === 'adjust' && redoOps.length > 0;
 const prevToWork = (p) => [p.x / small.ks, p.y / small.ks];
 function startEdit(e, p) {
-  const t = S.tool;
+  const t = S.tool, wp = prevToWork(p);
+  if (armOrigin) {   // fijar el origen del tampón
+    cloneSrc = { x: wp[0], y: wp[1] }; cloneOff = null; armOrigin = false; renderTools(); toast('Origen fijado'); req(); return;
+  }
   if (t === 'erase' || t === 'restore') {
     const rWork = (S.brush / 2) / Z.s / small.ks;
-    act = { kind: 'brush', pid: e.pointerId, ptype: e.pointerType, op: { t, r: Math.round(rWork * 10) / 10, pts: [prevToWork(p)] }, last: p };
+    act = { kind: 'brush', pid: e.pointerId, ptype: e.pointerType, op: { t, r: Math.round(rWork * 10) / 10, pts: [wp] }, last: p };
     brushSeg(p, p);
+  } else if (t === 'clone') {
+    if (!cloneSrc) { toast('Primero toca “Fijar origen” y luego el punto que quieres copiar', 3500); return; }
+    const r = Math.round((S.brush / 2) / Z.s / small.ks * 10) / 10, fixed = S.cloneMode === 'fixed';
+    if (!fixed && !cloneOff) cloneOff = [cloneSrc.x - wp[0], cloneSrc.y - wp[1]];   // alineado entre trazos
+    const op = { t: 'clone', r, hard: S.hard, pts: [wp], ...(fixed ? { fix: [cloneSrc.x, cloneSrc.y] } : { off: cloneOff.slice() }) };
+    act = { kind: 'clone', pid: e.pointerId, ptype: e.pointerType, op, snap: Uint8ClampedArray.from(pv.alpha), last: p, rem: 0, cur: p };
+    cloneAt(p);
+  } else if (t === 'crop') {
+    const k = small.ks, c = outRect && { x: outRect.x * k, y: outRect.y * k, w: outRect.w * k, h: outRect.h * k }, hs = 28 / Z.s;
+    const hit = c && corners(c).find(([x, y]) => Math.abs(p.x - x) < hs && Math.abs(p.y - y) < hs);
+    const mode = hit ? hit[2] : c && p.x > c.x && p.x < c.x + c.w && p.y > c.y && p.y < c.y + c.h ? 'move' : 'new';
+    act = { kind: 'crop', pid: e.pointerId, ptype: e.pointerType, mode, p0: p, c0: c ? { ...c } : null };
   } else if (t === 'lasso' || t === 'keep') {
     act = { kind: 'lasso', pid: e.pointerId, ptype: e.pointerType, pts: [[p.x, p.y]] };
   } else if (t === 'blob') {
@@ -172,14 +198,42 @@ function brushSeg(a, b) {
   const r = (S.brush / 2) / Z.s, bb = IP.paintCapsule(pv.alpha, pv.raw, pv.w, pv.h, a.x, a.y, b.x, b.y, r, act.op.t);
   recolor(bb.x, bb.y, bb.w, bb.h);
 }
+// un toque de tampón en la vista previa (coordenadas de vista previa)
+function cloneAt(q) {
+  const k = small.ks, op = act.op, r = op.r * k;
+  const sx = op.fix ? op.fix[0] * k : q.x + op.off[0] * k, sy = op.fix ? op.fix[1] * k : q.y + op.off[1] * k;
+  const bb = IP.cloneDab(pv.alpha, act.snap, pv.w, pv.h, q.x, q.y, sx, sy, r, op.hard);
+  recolor(bb.x, bb.y, bb.w, bb.h);
+}
 function moveEdit(p) {
   if (act.kind === 'brush') { brushSeg(act.last, p); act.last = p; act.op.pts.push(prevToWork(p)); }
+  else if (act.kind === 'clone') {
+    const a = act.last, L = Math.hypot(p.x - a.x, p.y - a.y), sp = Math.max(0.75, act.op.r * small.ks * 0.25);
+    let t = act.rem || sp; while (t <= L) { cloneAt({ x: a.x + (p.x - a.x) * t / L, y: a.y + (p.y - a.y) * t / L }); t += sp; }
+    act.rem = t - L; act.last = p; act.cur = p; act.op.pts.push(prevToWork(p));
+  } else if (act.kind === 'crop') {
+    const k = small.ks, W = pv.w, H = pv.h, c0 = act.c0;
+    let c;
+    if (act.mode === 'move') c = { x: clamp(c0.x + p.x - act.p0.x, 0, W - c0.w), y: clamp(c0.y + p.y - act.p0.y, 0, H - c0.h), w: c0.w, h: c0.h };
+    else {
+      let ax, ay;
+      if (act.mode === 'new') { ax = act.p0.x; ay = act.p0.y; } else { ax = act.mode.includes('l') ? c0.x + c0.w : c0.x; ay = act.mode.includes('t') ? c0.y + c0.h : c0.y; }
+      const bx = clamp(p.x, 0, W), by = clamp(p.y, 0, H); ax = clamp(ax, 0, W); ay = clamp(ay, 0, H);
+      c = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+    }
+    outRect = { x: c.x / k, y: c.y / k, w: c.w / k, h: c.h / k };
+  }
   else if (act.kind === 'lasso') { const l = act.pts[act.pts.length - 1]; if (Math.hypot(p.x - l[0], p.y - l[1]) * Z.s > 3) act.pts.push([p.x, p.y]); }
   req();
 }
 function endEdit(p) {
   const a = act; act = null;
   if (a.kind === 'brush') { a.op.pts = a.op.pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]); pushOp(a.op); drawRemoved(); }
+  else if (a.kind === 'clone') { a.op.pts = a.op.pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]); pushOp(a.op); drawRemoved(); }
+  else if (a.kind === 'crop') {
+    if (!outRect || outRect.w * small.ks * Z.s < 16 || outRect.h * small.ks * Z.s < 16) outRect = null;
+    renderTools();
+  }
   else if (a.kind === 'lasso') {
     if (a.pts.length < 3) return req();
     const op = { t: S.tool, pts: a.pts.map(([x, y]) => [x / small.ks, y / small.ks]) };
@@ -193,6 +247,11 @@ function endEdit(p) {
     recolor(0, 0, pv.w, pv.h); drawRemoved(); pushOp(op);
   }
   req();
+}
+function zoomToOut() {
+  if (!outRect) return;
+  const k = small.ks, r = stage.getBoundingClientRect(), pad = 30, c = { x: outRect.x * k, y: outRect.y * k, w: outRect.w * k, h: outRect.h * k };
+  Z.s = Math.min((r.width - pad * 2) / c.w, (r.height - pad * 2) / c.h); Z.ox = (r.width - c.w * Z.s) / 2 - c.x * Z.s; Z.oy = (r.height - c.h * Z.s) / 2 - c.y * Z.s; Z.fitted = false; req();
 }
 
 /* ---------- biblioteca ---------- */
@@ -282,10 +341,23 @@ function render() {
       x.fillStyle = S.tool === 'keep' ? 'rgba(6,182,212,.15)' : 'rgba(239,68,68,.18)'; x.fill();
       x.setLineDash([6 * px, 4 * px]); x.lineWidth = 2 * px; x.strokeStyle = S.tool === 'keep' ? '#06b6d4' : '#ef4444'; x.stroke(); x.setLineDash([]);
     }
-    if (hover && (S.tool === 'erase' || S.tool === 'restore')) {
+    if (outRect) {
+      const k = small.ks, c = { x: outRect.x * k, y: outRect.y * k, w: outRect.w * k, h: outRect.h * k };
+      x.fillStyle = 'rgba(10,12,15,.62)'; x.beginPath(); x.rect(0, 0, rw, rh); x.rect(c.x, c.y, c.w, c.h); x.fill('evenodd');
+      x.strokeStyle = '#f59e0b'; x.lineWidth = 2 * px; x.strokeRect(c.x, c.y, c.w, c.h);
+      if (S.tool === 'crop') { x.fillStyle = '#f59e0b'; const hs = 14 * px; for (const [qx, qy] of corners(c)) x.fillRect(qx - hs / 2, qy - hs / 2, hs, hs); }
+    }
+    if (S.tool === 'clone' && cloneSrc) {
+      const k = small.ks, fixed = S.cloneMode === 'fixed';
+      const q = act?.kind === 'clone' ? (fixed ? { x: cloneSrc.x * k, y: cloneSrc.y * k } : { x: act.cur.x + act.op.off[0] * k, y: act.cur.y + act.op.off[1] * k }) : { x: cloneSrc.x * k, y: cloneSrc.y * k };
+      const rr = 10 * px;
+      x.lineWidth = 3 * px; x.strokeStyle = '#000'; x.beginPath(); x.moveTo(q.x - rr, q.y); x.lineTo(q.x + rr, q.y); x.moveTo(q.x, q.y - rr); x.lineTo(q.x, q.y + rr); x.stroke();
+      x.lineWidth = 1.5 * px; x.strokeStyle = act ? '#06b6d4' : '#f59e0b'; x.stroke(); x.beginPath(); x.arc(q.x, q.y, rr * 0.6, 0, 7); x.stroke();
+    }
+    if (hover && (S.tool === 'erase' || S.tool === 'restore' || S.tool === 'clone')) {
       const r = (S.brush / 2) * px;
       x.lineWidth = 1.5 * px; x.strokeStyle = 'rgba(0,0,0,.6)'; x.beginPath(); x.arc(hover.x, hover.y, r, 0, 7); x.stroke();
-      x.strokeStyle = S.tool === 'erase' ? '#ef4444' : '#22c55e'; x.beginPath(); x.arc(hover.x, hover.y, r + px, 0, 7); x.stroke();
+      x.strokeStyle = S.tool === 'erase' ? '#ef4444' : S.tool === 'clone' ? '#06b6d4' : '#22c55e'; x.beginPath(); x.arc(hover.x, hover.y, r + px, 0, 7); x.stroke();
     }
     x.lineWidth = px; x.strokeStyle = 'rgba(255,255,255,.2)'; x.strokeRect(0, 0, rw, rh);
   }
@@ -380,7 +452,6 @@ function cropVisible() {
 }
 function continueToAdjust() {
   if (!buildWork()) return;
-  freeCanvas(src); src = null;
   setStep('adjust'); preview(); fit();
   if (detected > 200 && !S.lines) toast('Se detectaron líneas de formulario: activa “Quitar líneas” en el panel', 4200);
 }
@@ -414,11 +485,23 @@ function renderTools() {
       h('span', { class: 'hint' }, 'Pellizca para zoom · arrastra con 2 dedos para desplazarte'));
   } else if (step === 'adjust') {
     toolsEl.classList.remove('hidden');
-    const tools = [['hand', 'hand', 'Mover'], ['erase', 'eraser', 'Borrar'], ['restore', 'brush', 'Restaurar'], ['lasso', 'lasso', 'Lazo'], ['keep', 'keep', 'Conservar'], ['blob', 'magic', 'Quitar trozo']];
-    const hints = { hand: 'Arrastra para moverte, pellizca para zoom', lasso: 'Rodea lo que quieres borrar', keep: 'Rodea la firma: se borra todo lo de afuera', blob: 'Toca una letra, sello o mancha para quitarla entera' };
+    const tools = [['hand', 'hand', 'Mover'], ['crop', 'crop', 'Recortar'], ['erase', 'eraser', 'Borrar'], ['restore', 'brush', 'Restaurar'], ['clone', 'stamp', 'Tampón'], ['lasso', 'lasso', 'Lazo'], ['keep', 'keep', 'Conservar'], ['blob', 'magic', 'Quitar trozo']];
+    const hints = { hand: 'Arrastra para moverte, pellizca para zoom', lasso: 'Rodea lo que quieres borrar', keep: 'Rodea la firma: se borra lo de afuera', blob: 'Toca una letra, sello o mancha' };
+    const brush = () => slider({ label: 'Pincel', min: 4, max: 120, value: S.brush, fmt: (v) => v + ' px', onInput: (v) => { S.brush = v; saveSettings(); } });
+    let extra;
+    if (S.tool === 'erase' || S.tool === 'restore') extra = [brush()];
+    else if (S.tool === 'clone') extra = [
+      h('button', { class: 'btn sm sg-origin ' + (armOrigin ? 'primary' : 'cyan'), html: icon('target') + (armOrigin ? 'Toca el origen…' : 'Fijar origen'), onclick: () => { armOrigin = !armOrigin; renderTools(); if (armOrigin) toast('Toca el punto que quieres copiar'); } }),
+      seg([['follow', 'Sigue al lápiz'], ['fixed', 'Fijo']], S.cloneMode, (v) => { S.cloneMode = v; cloneOff = null; saveSettings(); req(); }),
+      brush()];
+    else if (S.tool === 'crop') extra = [
+      h('span', { class: 'hint' }, outRect ? 'El PNG saldrá solo con lo marcado' : 'Marca la firma que quieres exportar'),
+      outRect ? h('button', { class: 'btn sm', onclick: zoomToOut }, 'Zoom') : null,
+      outRect ? h('button', { class: 'btn sm', onclick: () => { outRect = null; renderTools(); req(); } }, 'Quitar recorte') : null];
+    else extra = [h('span', { class: 'hint' }, hints[S.tool] || '')];
     toolsEl.replaceChildren(
-      toolSeg(tools, S.tool, (v) => { S.tool = v; saveSettings(); renderTools(); req(); }),
-      (S.tool === 'erase' || S.tool === 'restore') ? slider({ label: 'Pincel', min: 4, max: 120, value: S.brush, fmt: (v) => v + ' px', onInput: (v) => { S.brush = v; saveSettings(); } }) : h('span', { class: 'hint' }, hints[S.tool] || ''),
+      toolSeg(tools, S.tool, (v) => { S.tool = v; armOrigin = false; saveSettings(); renderTools(); req(); }),
+      ...extra.filter(Boolean),
       h('button', { class: 'ib sg-undo', title: 'Deshacer edición', html: icon('undo'), onclick: undo }),
       h('button', { class: 'ib sg-redo', title: 'Rehacer edición', html: icon('redo'), onclick: redo }),
       ...zoomBtns());
@@ -461,7 +544,8 @@ async function renderPanel() {
       S.lines ? sl('lineLen', 'Largo mínimo', 0.1, 0.8, 0.05, (v) => Math.round(v * 100) + '%') : null,
       S.lines ? toggle({ label: 'Reparar donde la firma cruza la línea', value: S.bridge, onChange: (v) => { S.bridge = v; saveSettings(); preview(); } }) : null,
       toggle({ label: 'Ver en rojo lo eliminado', value: S.showRemoved, onChange: (v) => { S.showRemoved = v; saveSettings(); req(); } }),
-      h('p', { class: 'mut' }, 'Para lo demás usa la barra de arriba: Borrar, Lazo, Conservar o Quitar trozo. Restaurar devuelve la tinta borrada.'),
+      h('p', { class: 'mut' }, 'Para lo demás usa la barra de arriba: Recortar marca la firma que se exporta; Borrar, Tampón, Lazo, Conservar y Quitar trozo limpian; Restaurar devuelve la tinta borrada.'),
+      src ? h('button', { class: 'btn sm', onclick: backToSheet, html: icon('left') + 'Volver a la hoja' }) : null,
       h('div', { class: 'lbl' }, 'Quitar fondo'),
       sl('sensitivity', 'Sensibilidad', -50, 50, 1, (v) => (v > 0 ? '+' : '') + v),
       sl('softness', 'Bordes suaves', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'),
@@ -476,7 +560,7 @@ async function renderPanel() {
       h('label', { class: 'fld' }, 'Alto final', seg([[0, 'Original'], [150, '150'], [300, '300'], [600, '600'], [1200, '1200']], S.height, (v) => { S.height = v; saveSettings(); })),
       h('label', { class: 'fld' }, 'Fondo de la vista', seg([['checker', 'Cuadros'], ['white', 'Blanco'], ['dark', 'Oscuro']], S.view, (v) => { S.view = v; saveSettings(); req(); }))),
     h('div', { class: 'pfoot wrap' },
-      h('button', { class: 'btn', onclick: () => { clearWork(); setStep('empty'); } }, 'Biblioteca'),
+      h('button', { class: 'btn', onclick: resetAll }, 'Biblioteca'),
       h('button', { class: 'btn', onclick: copyPNG }, 'Copiar'),
       h('button', { class: 'btn', onclick: saveToLibrary }, 'Guardar'),
       h('button', { class: 'btn cyan', onclick: sendToEditor }, 'Al editor'),
@@ -486,10 +570,11 @@ async function renderPanel() {
 export function menuItems() {
   return [
     { label: 'Nueva firma desde foto…', icon: 'image', run: loadPhoto },
-    { label: 'Mis firmas guardadas', icon: 'folder', run: () => { clearWork(); setStep('empty'); } },
+    { label: 'Mis firmas guardadas', icon: 'folder', run: resetAll },
+    step === 'adjust' && src && { label: 'Volver a la hoja completa', icon: 'left', run: backToSheet },
     step === 'adjust' && ops.length > 0 && { label: 'Quitar todas las ediciones manuales', icon: 'x', run: () => { redoOps = []; ops = []; preview(); } },
     work && { label: 'Exportar PNG', icon: 'download', run: exportPNG },
-    work && { label: 'Volver a empezar', icon: 'x', run: () => { clearWork(); setStep('empty'); } },
+    work && { label: 'Volver a empezar', icon: 'x', run: resetAll },
   ];
 }
 export const stepName = () => step;
@@ -541,4 +626,4 @@ export function onKey(e) {
   return false;
 }
 export const _test = { get step() { return step; }, get ops() { return ops; }, get Z() { return Z; }, get pv() { return pv; }, get cropR() { return cropR; }, get frame() { return frame; },
-  get ks() { return small?.ks; }, get work() { return work; }, buildWork, preview, renderFinal, setStep, S, cropVisible, zoomBy, continueToAdjust };
+  get ks() { return small?.ks; }, get work() { return work; }, get outRect() { return outRect; }, get cloneSrc() { return cloneSrc; }, buildWork, preview, renderFinal, setStep, S, cropVisible, zoomBy, continueToAdjust };

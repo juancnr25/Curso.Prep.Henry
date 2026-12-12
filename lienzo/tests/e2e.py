@@ -161,6 +161,12 @@ def main():
             page.evaluate("() => __edStroke(__line(800, 650, 820, 660, 10))")
             pc = page.evaluate('__px(0, 805, 652)')
             check(pc[0] > 180 and pc[1] < 120, 'tampón copia el rojo al destino', pc)
+            # tampón con origen fijo: todo el trazo copia del mismo punto (rojo), aunque el lápiz se aleje
+            page.evaluate("() => { const b = [...document.querySelectorAll('.ed-opts .seg button')].find(x => x.textContent === 'Origen fijo'); b.click(); }")
+            page.evaluate("() => __edStroke(__line(820, 760, 1150, 760, 40))")
+            pf = page.evaluate('__px(0, 1140, 761)')
+            check(pf[0] > 180 and pf[1] < 120, 'tampón con origen fijo copia siempre del mismo punto', pf)
+            page.evaluate("() => { const b = [...document.querySelectorAll('.ed-opts .seg button')].find(x => x.textContent === 'Sigue al lápiz'); b.click(); }")
             # corrector, desenfocar, dedo: sin errores y modifican píxeles
             before = page.evaluate('__px(0, 300, 220)')
             page.evaluate("() => { __ed().setTool('blur'); }")
@@ -330,6 +336,30 @@ def main():
                return __ptr(document.querySelector('.sg-cv'), [[L+W*.15,T+H*.12,.5],[L+W*.8,T+H*.12,.5],[L+W*.8,T+H*.92,.5],[L+W*.15,T+H*.92,.5],[L+W*.15,T+H*.13,.5]]); }""")
             check(page.evaluate(f"{F}.ops.length") == 3 and page.evaluate(f"{F}.ops[2].t") == 'keep', 'herramientas: conservar área')
             page.screenshot(path=f'{OUT}/20-registro-editado.png')
+            # recorte de salida: el PNG sale solo con lo marcado
+            full = page.evaluate(f"{F}.renderFinal().width")
+            page.click('.sg-tools [data-tool=crop]')
+            page.evaluate("""() => { const r = document.querySelector('.sg-cv').getBoundingClientRect();
+               return __ptr(document.querySelector('.sg-cv'), __line(r.left + r.width * 0.3, r.top + r.height * 0.35, r.left + r.width * 0.62, r.top + r.height * 0.85, 12)); }""")
+            orr = page.evaluate(f"{F}.outRect")
+            cut = page.evaluate(f"{F}.renderFinal().width")
+            check(orr and cut < full * 0.8, 'firmas: recortar en el paso 2 limita el PNG a lo marcado', f'{full}→{cut}')
+            page.screenshot(path=f'{OUT}/21-firmas-recorte-salida.png')
+            # tampón en firmas con origen fijo en papel limpio: borra la tinta por donde pasa
+            page.click('.sg-tools [data-tool=clone]')
+            page.evaluate("() => { const b = [...document.querySelectorAll('.sg-tools .seg button')].find(x => x.textContent === 'Fijo'); b.click(); }")
+            page.click('.sg-origin')
+            page.evaluate("() => { const r = document.querySelector('.sg-cv').getBoundingClientRect(); return __ptr(document.querySelector('.sg-cv'), [[r.left + r.width * 0.5, r.top + r.height * 0.15, .5]]); }")
+            check(page.evaluate(f"!!{F}.cloneSrc"), 'firmas: origen del tampón fijado')
+            before = page.evaluate(f"{F}.pv.alpha.reduce((s, v) => s + (v > 128), 0)")
+            page.evaluate("""() => { const r = document.querySelector('.sg-cv').getBoundingClientRect();
+               return __ptr(document.querySelector('.sg-cv'), __line(r.left + r.width * 0.25, r.top + r.height * 0.55, r.left + r.width * 0.75, r.top + r.height * 0.55, 30)); }""")
+            after = page.evaluate(f"{F}.pv.alpha.reduce((s, v) => s + (v > 128), 0)")
+            lastop = page.evaluate(f"{F}.ops.at(-1)")
+            check(lastop['t'] == 'clone' and 'fix' in lastop and after < before, 'firmas: tampón fijo limpia con papel', f'{before}→{after}')
+            page.screenshot(path=f'{OUT}/22-firmas-tampon.png')
+            same = page.evaluate(f"""() => {{ const c = {F}.renderFinal(); return c ? c.width : 0; }}""")
+            check(same > 0, 'firmas: exporta tras tampón y recorte', same)
             n_ink = page.evaluate(f"{F}.pv.alpha.reduce((s, v) => s + (v > 128), 0)")
             check(n_ink > 2000, 'herramientas: la firma sigue presente tras editar', n_ink)
 

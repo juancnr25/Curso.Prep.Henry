@@ -4,7 +4,7 @@ import * as editor from './editor.js';
 import * as firmas from './firmas.js';
 import * as anim from './anim.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 const MODS = { editor, firmas, anim };
 let tab = settings.tab && MODS[settings.tab] ? settings.tab : 'editor';
 

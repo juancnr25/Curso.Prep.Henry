@@ -93,6 +93,19 @@ function fakeSignature(w, h) {
   check(a[50 * w + 110] === 0 && a[50 * w + 150] === 255, 'edición: lazo borra el interior');
   IP.applyOps(a, base, w, h, [{ t: 'keep', pts: [[140, 30], [200, 30], [200, 70], [140, 70]] }]);
   check(a[50 * w + 30] === 0 && a[50 * w + 150] === 255, 'edición: conservar área borra el exterior');
+  // tampón: sigue al lápiz copia la barra desplazada; fijo repite siempre el mismo punto
+  const c1 = new Uint8ClampedArray(w * h); for (let y = 40; y < 60; y++) for (let x = 20; x < 60; x++) c1[y * w + x] = 255;
+  IP.applyOps(c1, c1, w, h, [{ t: 'clone', r: 6, hard: 0.9, pts: [[100, 80], [140, 80]], off: [-70, -30] }]);
+  check(c1[80 * w + 110] === 255 && c1[80 * w + 139] === 0, 'tampón que sigue al lápiz copia lo que está desplazado');
+  const c2 = new Uint8ClampedArray(w * h); for (let y = 40; y < 60; y++) for (let x = 20; x < 60; x++) c2[y * w + x] = 255;
+  IP.applyOps(c2, c2, w, h, [{ t: 'clone', r: 6, hard: 0.9, pts: [[100, 80], [180, 80]], fix: [40, 50] }]);
+  check(c2[80 * w + 110] === 255 && c2[80 * w + 175] === 255, 'tampón con origen fijo copia siempre del mismo punto');
+  const c3 = new Uint8ClampedArray(w * h).fill(255);
+  IP.applyOps(c3, c3, w, h, [{ t: 'clone', r: 5, hard: 0.9, pts: [[100, 50], [120, 50]], fix: [5, 5] }]);
+  check(c3[50 * w + 110] === 255, 'tampón fijo sobre tinta conserva');
+  const c4 = new Uint8ClampedArray(w * h).fill(255); for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) c4[y * w + x] = 0;
+  IP.applyOps(c4, c4, w, h, [{ t: 'clone', r: 5, hard: 0.9, pts: [[100, 50], [120, 50]], fix: [5, 5] }]);
+  check(c4[50 * w + 110] === 0, 'tampón fijo copiando papel limpia la tinta');
   const big = new Uint8ClampedArray(w * 2 * h * 2), baseB = new Uint8ClampedArray(w * 2 * h * 2).fill(255);
   IP.applyOps(big.fill(255), baseB, w * 2, h * 2, [{ t: 'erase', r: 6, pts: [[50, 50]] }], 2);
   check(big[100 * w * 2 + 100] === 0 && big[100 * w * 2 + 120] === 255, 'edición: escala a otra resolución');

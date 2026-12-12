@@ -9,7 +9,7 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 
 ### Editor (tipo Photoshop)
 - Capas: crear, duplicar, ordenar, ocultar, opacidad, 15 modos de fusión, combinar hacia abajo, importar fotos como capa.
-- Herramientas: mover/transformar (escala, giro, voltear), pincel con presión y dureza, borrador, **tampón de clonar** (origen, alineado, todas las capas), **pincel corrector**, desenfocar, dedo, bote de pintura, borrador mágico, cuentagotas, recortar con proporciones y texto.
+- Herramientas: mover/transformar (escala, giro, voltear), pincel con presión y dureza, borrador, **tampón de clonar** (origen *Sigue al lápiz* u *Origen fijo*, todas las capas), **pincel corrector** (mismos dos modos), desenfocar, dedo, bote de pintura, borrador mágico, cuentagotas, recortar con proporciones y texto.
 - Ajustes de imagen con vista previa: brillo, contraste, exposición, saturación, tono, temperatura, nitidez, desenfoque, umbral, blanco y negro, sepia, invertir.
 - Exporta PNG transparente, JPG o solo la capa activa.
 
@@ -18,7 +18,7 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 2. Ubica la firma con zoom: pellizca, desplázate con dos dedos (o con la herramienta Mover) y toca **Recortar lo visible**, o dibuja el rectángulo. Gira y endereza si hace falta.
 3. Lienzo estima el papel (corrige sombras y luz desigual), separa la tinta y limpia manchas.
 4. **Limpiar formulario**: quita renglones y bordes de tabla (largo mínimo ajustable) y repara los tramos donde la firma cruza la línea, aunque el cruce sea en diagonal. Si detecta líneas, te propone quitarlas.
-5. Herramientas manuales con zoom: **Borrar**, **Restaurar**, **Lazo** (borra lo de adentro), **Conservar** (borra lo de afuera), **Quitar trozo** (un toque borra una letra, sello o mancha entera), deshacer y rehacer. Lo eliminado se ve en rojo.
+5. Herramientas manuales con zoom: **Recortar** (marca la firma que se exporta; mueve el marco a la siguiente y exporta otra), **Borrar**, **Restaurar**, **Tampón** (origen *Sigue al lápiz* o *Fijo*), **Lazo** (borra lo de adentro), **Conservar** (borra lo de afuera), **Quitar trozo** (un toque borra una letra, sello o mancha entera), deshacer y rehacer. Lo eliminado se ve en rojo. **Volver a la hoja** regresa al paso 1 sin recargar la foto.
 6. Elige el color en la paleta de tintas o en el selector completo, ajusta grosor y bordes.
 7. Exporta PNG transparente recortado al contenido, cópialo, guárdalo en tu biblioteca o mándalo al editor como capa.
 
@@ -60,6 +60,6 @@ El A12 tiene 3 GB de RAM y Safari limita la memoria de los `<canvas>`. Lienzo tr
 
 ## Pruebas
 ```
-node lienzo/tests/unit.mjs        # motor de imagen (39 pruebas)
-python3 lienzo/tests/e2e.py       # Playwright, viewport iPad mini 5 (58 pruebas)
+node lienzo/tests/unit.mjs        # motor de imagen (43 pruebas)
+python3 lienzo/tests/e2e.py       # Playwright, viewport iPad mini 5 (63 pruebas)
 ```

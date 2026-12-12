@@ -497,6 +497,35 @@ export function removeComponentAt(alpha, w, h, px, py, searchR = 10) {
   return count;
 }
 
+// Tampón sobre la máscara de tinta: copia un disco de radio r desde (sx,sy) hacia (cx,cy).
+// snap es la copia tomada al empezar el trazo (así lo copiado no se vuelve a copiar). Devuelve la caja tocada.
+export function cloneDab(alpha, snap, w, h, cx, cy, sx, sy, r, hard = 0.5) {
+  const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(w - 1, Math.ceil(cx + r)), y1 = Math.min(h - 1, Math.ceil(cy + r));
+  const inner = r * clamp(hard, 0, 0.98), dx = Math.round(sx - cx), dy = Math.round(sy - cy);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (d > r) continue;
+    const wgt = d <= inner ? 1 : 1 - (d - inner) / (r - inner);
+    const qx = x + dx, qy = y + dy, v = qx >= 0 && qy >= 0 && qx < w && qy < h ? snap[qy * w + qx] : 0, i = y * w + x;
+    alpha[i] = alpha[i] + (v - alpha[i]) * wgt;
+  }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+// Recorre un trazo de tampón. op: {r, hard, pts, off:[dx,dy]} (sigue al lápiz) o {fix:[sx,sy]} (origen fijo)
+export function cloneStroke(alpha, w, h, op, scale = 1) {
+  const snap = Uint8ClampedArray.from(alpha), r = Math.max(1, op.r * scale), sp = Math.max(1, r * 0.25);
+  const at = (x, y) => op.fix ? cloneDab(alpha, snap, w, h, x, y, op.fix[0] * scale, op.fix[1] * scale, r, op.hard)
+    : cloneDab(alpha, snap, w, h, x, y, x + op.off[0] * scale, y + op.off[1] * scale, r, op.hard);
+  const p = op.pts.map(([x, y]) => [x * scale, y * scale]);
+  at(p[0][0], p[0][1]);
+  let rem = sp;
+  for (let i = 1; i < p.length; i++) {
+    const [ax, ay] = p[i - 1], [bx, by] = p[i], L = Math.hypot(bx - ax, by - ay);
+    let t = rem; while (t <= L) { at(ax + (bx - ax) * t / L, ay + (by - ay) * t / L); t += sp; }
+    rem = t - L;
+  }
+  return alpha;
+}
+
 // Repite las ediciones manuales (guardadas en coordenadas del recorte) a cualquier resolución.
 // op: {t:'erase'|'restore', r, pts:[[x,y]...]} | {t:'lasso'|'keep', pts} | {t:'blob', x, y}
 export function applyOps(alpha, base, w, h, ops, scale = 1) {
@@ -507,7 +536,8 @@ export function applyOps(alpha, base, w, h, ops, scale = 1) {
     } else if (op.t === 'lasso' || op.t === 'keep') {
       const m = polygonMask(w, h, op.pts.map(([x, y]) => [x * scale, y * scale])), inside = op.t === 'lasso';
       for (let i = 0; i < m.length; i++) if (!!m[i] === inside) alpha[i] = 0;
-    } else if (op.t === 'blob') removeComponentAt(alpha, w, h, op.x * scale, op.y * scale, Math.max(3, Math.round((op.sr ?? 12) * scale)));
+    } else if (op.t === 'clone') cloneStroke(alpha, w, h, op, scale);
+    else if (op.t === 'blob') removeComponentAt(alpha, w, h, op.x * scale, op.y * scale, Math.max(3, Math.round((op.sr ?? 12) * scale)));
   }
   return alpha;
 }

@@ -22,8 +22,8 @@ const TOOLS = [
 const DEF_OPTS = {
   brush: { size: 14, opacity: 1, hardness: 1, pressure: 0.6 },
   eraser: { size: 40, opacity: 1, hardness: 1, pressure: 0.3 },
-  clone: { size: 70, opacity: 1, hardness: 0.5, aligned: true, merged: false },
-  heal: { size: 50, hardness: 0.4 },
+  clone: { size: 70, opacity: 1, hardness: 0.5, mode: 'follow', merged: false },
+  heal: { size: 50, hardness: 0.4, mode: 'follow' },
   blur: { size: 70, strength: 0.5 },
   smudge: { size: 50, strength: 0.6 },
   fill: { tol: 32, merged: true, contiguous: true, opacity: 1, expand: 1 },
@@ -31,6 +31,7 @@ const DEF_OPTS = {
 };
 for (const k in DEF_OPTS) settings.tools[k] = { ...DEF_OPTS[k], ...(settings.tools[k] || {}) };
 settings.tools.color ||= '#111111';
+for (const k of ['clone', 'heal']) if (!settings.tools[k].mode) settings.tools[k].mode = 'follow';
 const O = settings.tools;
 
 /* ================= estado ================= */
@@ -302,7 +303,8 @@ function drawOverlay(x) {
   x.lineWidth = px; x.strokeStyle = 'rgba(255,255,255,.18)'; x.strokeRect(0, 0, doc.w, doc.h);
   const cross = (p, col) => { const r = 10 * px; x.strokeStyle = '#000'; x.lineWidth = 3 * px; x.beginPath(); x.moveTo(p.x - r, p.y); x.lineTo(p.x + r, p.y); x.moveTo(p.x, p.y - r); x.lineTo(p.x, p.y + r); x.stroke(); x.strokeStyle = col; x.lineWidth = 1.5 * px; x.stroke(); x.beginPath(); x.arc(p.x, p.y, r * 0.6, 0, 7); x.stroke(); };
   if ((tool === 'clone' || tool === 'heal') && cloneSrc) {
-    if (stroke && cloneOff) { cross({ x: stroke.lx + cloneOff.x, y: stroke.ly + cloneOff.y }, '#06b6d4'); }
+    if (stroke && stroke.fixed) cross(cloneSrc, '#06b6d4');
+    else if (stroke && cloneOff) { cross({ x: stroke.lx + cloneOff.x, y: stroke.ly + cloneOff.y }, '#06b6d4'); }
     else if (tool === 'clone' || tool === 'heal') cross(cloneSrc, '#f59e0b');
   }
   if (hover && ['brush', 'eraser', 'clone', 'heal', 'blur', 'smudge'].includes(tool)) {
@@ -510,7 +512,8 @@ function startDab(e, p) {
   dabCanvases(S);
   stroke = { tool, pid: e.pointerId, ptype: e.pointerType, lx: p.x, ly: p.y, rem: 0, S, sp: Math.max(1, o.size * (tool === 'smudge' ? 0.08 : 0.14)), src: L.canvas };
   if (tool === 'clone' || tool === 'heal') {
-    if (!cloneOff || !(o.aligned ?? true)) cloneOff = { x: cloneSrc.x - p.x, y: cloneSrc.y - p.y };
+    if (!cloneOff) cloneOff = { x: cloneSrc.x - p.x, y: cloneSrc.y - p.y };   // sigue al lápiz (alineado entre trazos)
+    stroke.fixed = o.mode === 'fixed';
     if (tool === 'clone' && o.merged) { flatten(sctx, false); stroke.src = scratch; stroke.clearScratch = true; }
   }
   if (tool === 'smudge') { const c = ctx2d(carry); c.clearRect(0, 0, S, S); c.drawImage(L.canvas, p.x - S / 2, p.y - S / 2, S, S, 0, 0, S, S); }
@@ -530,7 +533,7 @@ function dab(x, y) {
   const d = ctx2d(dab1), m = tip(o.size, o.hardness ?? 0.35);
   d.globalCompositeOperation = 'source-over'; d.globalAlpha = 1; d.clearRect(0, 0, S, S);
   if (s.tool === 'clone' || s.tool === 'heal') {
-    const sx = Math.round(x + cloneOff.x - r), sy = Math.round(y + cloneOff.y - r);
+    const sx = Math.round((s.fixed ? cloneSrc.x : x + cloneOff.x) - r), sy = Math.round((s.fixed ? cloneSrc.y : y + cloneOff.y) - r);
     d.drawImage(s.src, sx, sy, S, S, 0, 0, S, S);
     if (s.tool === 'heal') healMatch(d, L, X, Y, S);
     d.globalCompositeOperation = 'destination-in'; d.drawImage(m, 0, 0);
@@ -873,14 +876,16 @@ function renderOpts() {
   const T = (key, label) => toggle({ label, value: o[key], onChange: (v) => { o[key] = v; saveSettings(); } });
   const pct = (v) => Math.round(v * 100) + '%', px = (v) => v + ' px';
   const recent = () => h('div', { class: 'swrow mini' }, settings.recent.slice(0, 8).map((c) => h('button', { class: 'sw' + (c === O.color ? ' on' : ''), style: { background: c }, onclick: () => { O.color = c; saveSettings(); renderRail(); renderOpts(); } })));
+  // origen del tampón: sigue al lápiz (se desplaza con el trazo) o fijo (copia siempre del mismo punto)
+  const originSeg = (o) => seg([['follow', 'Sigue al lápiz'], ['fixed', 'Origen fijo']], o.mode || 'follow', (v) => { o.mode = v; cloneOff = null; saveSettings(); req(); });
   let kids = [];
   switch (tool) {
     case 'brush': kids = [S('size', 'Tamaño', 1, 400, 1, px), S('opacity', 'Opacidad', 0.05, 1, 0.05, pct), S('hardness', 'Dureza', 0, 1, 0.05, pct), S('pressure', 'Presión', 0, 1, 0.05, pct), recent()]; break;
     case 'eraser': kids = [S('size', 'Tamaño', 1, 400, 1, px), S('opacity', 'Opacidad', 0.05, 1, 0.05, pct), S('hardness', 'Dureza', 0, 1, 0.05, pct), S('pressure', 'Presión', 0, 1, 0.05, pct)]; break;
     case 'clone': kids = [h('button', { class: 'btn' + (armOrigin ? ' primary' : ' cyan'), onclick: () => { armOrigin = !armOrigin; renderOpts(); if (armOrigin) toast('Toca el punto que quieres copiar'); } }, h('span', { html: icon('target') }), armOrigin ? 'Toca el origen…' : 'Fijar origen'),
-      S('size', 'Tamaño', 2, 400, 1, px), S('opacity', 'Flujo', 0.05, 1, 0.05, pct), S('hardness', 'Dureza', 0, 1, 0.05, pct), T('aligned', 'Alineado'), T('merged', 'Todas las capas')]; break;
+      originSeg(o), S('size', 'Tamaño', 2, 400, 1, px), S('opacity', 'Flujo', 0.05, 1, 0.05, pct), S('hardness', 'Dureza', 0, 1, 0.05, pct), T('merged', 'Todas las capas')]; break;
     case 'heal': kids = [h('button', { class: 'btn' + (armOrigin ? ' primary' : ' cyan'), onclick: () => { armOrigin = !armOrigin; renderOpts(); if (armOrigin) toast('Toca una zona limpia para tomar la textura'); } }, h('span', { html: icon('target') }), armOrigin ? 'Toca el origen…' : 'Fijar origen'),
-      S('size', 'Tamaño', 2, 300, 1, px), S('hardness', 'Dureza', 0, 1, 0.05, pct), h('span', { class: 'hint' }, 'Copia textura y adapta el color del destino')]; break;
+      originSeg(o), S('size', 'Tamaño', 2, 300, 1, px), S('hardness', 'Dureza', 0, 1, 0.05, pct), h('span', { class: 'hint' }, 'Copia textura y adapta el color del destino')]; break;
     case 'blur': kids = [S('size', 'Tamaño', 4, 400, 1, px), S('strength', 'Intensidad', 0.05, 1, 0.05, pct)]; break;
     case 'smudge': kids = [S('size', 'Tamaño', 4, 300, 1, px), S('strength', 'Intensidad', 0.05, 0.95, 0.05, pct)]; break;
     case 'fill': kids = [S('tol', 'Tolerancia', 0, 255), S('opacity', 'Opacidad', 0.05, 1, 0.05, pct), S('expand', 'Expandir', 0, 4, 1, px), T('contiguous', 'Contiguo'), T('merged', 'Todas las capas'), recent()]; break;
