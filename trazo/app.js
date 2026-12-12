@@ -2,7 +2,7 @@
 import * as G from './geom.js?v=3';
 import * as TP from './templates.js?v=3';
 
-const VERSION = '3.0.0';
+const VERSION = '4.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -17,7 +17,7 @@ const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0
 const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
-  sort: 'updated', exportPaper: true, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
+  sort: 'updated', exportPaper: true, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
@@ -608,6 +608,7 @@ async function openNote(id, preloaded) {
   $('#noteTitle').value = n.title;
   closeRecbar();
   setTool(curTool);
+  applyToolsVisibility();
   buildPages();
   scroller.scrollTop = 0; scroller.scrollLeft = 0;
   updUndo();
@@ -650,7 +651,7 @@ function buildPages() {
   for (const el of ED.els.values()) if (el._dirtyAll && el._mounted) { el._dirtyAll = false; unmountPage(el); }
   updateVisible(); updPageInd();
 }
-function railShown() { return S.railSide !== 'off' && !!T[curTool].sizes && !$('#editor').classList.contains('focus'); }
+function railShown() { return S.railSide !== 'off' && !S.hideTools && !S.railCol && !!T[curTool].sizes && !$('#editor').classList.contains('focus'); }
 function layout() {
   if (!ED.note) return;
   const rw = railShown() ? 54 : 0;
@@ -850,6 +851,7 @@ function setTool(t) {
   if (ED.text && t !== 'text') commitText();
   if (t !== 'lasso') clearSelection();
   curTool = t; saveT();
+  setTimeout(updatePill, 0);
   $$('#toolbar .tool[data-tool]').forEach(b => {
     b.classList.toggle('on', b.dataset.tool === t);
     const c = T[b.dataset.tool].color; if (c) b.style.setProperty('--tc', c);
@@ -875,13 +877,22 @@ function renderToolOpts() {
 function renderRail() {
   const rail = $('#rail'), t = T[curTool];
   rail.classList.toggle('right', S.railSide === 'right');
-  const wasShown = !rail.classList.contains('hidden');
-  if (!t.sizes || S.railSide === 'off') { rail.classList.add('hidden'); if (wasShown) relayoutKeep(); return; }
-  if (!wasShown) setTimeout(relayoutKeep, 0);
+  const key = railShown();
+  if (ED.railKey !== undefined && ED.railKey !== key) setTimeout(relayoutKeep, 0);
+  ED.railKey = key;
+  if (!t.sizes || S.railSide === 'off' || S.hideTools) { rail.classList.add('hidden'); return; }
   rail.classList.remove('hidden');
   const max = t.sizes[t.sizes.length - 1], min = t.sizes[0];
   const cur = t.sizes.reduce((a, b, i) => (Math.abs(b - t.size) < Math.abs(t.sizes[a] - t.size) ? i : a), 0);
-  let h = `<div class="rl">${curTool === 'text' ? 'Letra' : 'Grosor'}</div>`;
+  const arrow = (open) => `<svg class="i" viewBox="0 0 24 24"><path d="${(open ? S.railSide !== 'right' : S.railSide === 'right') ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'}"/></svg>`;
+  rail.classList.toggle('col', !!S.railCol);
+  if (S.railCol) {
+    // plegada: una pestaña delgada con el grosor actual
+    const d = Math.round(3 + Math.sqrt((t.size - min) / (max - min || 1)) * 13);
+    rail.innerHTML = `<button class="rcol" data-rcol aria-label="Mostrar barra de grosor">${arrow(false)}</button><i class="rdot" style="width:${d}px;height:${d}px"></i><span class="rv" style="font-size:9px">${cur + 1}</span>`;
+    return;
+  }
+  let h = `<button class="rcol" data-rcol aria-label="Plegar barra de grosor">${arrow(true)}</button><div class="rl">${curTool === 'text' ? 'Letra' : 'Grosor'}</div>`;
   h += t.sizes.map((sz, i) => {
     const d = Math.round(3 + Math.sqrt((sz - min) / (max - min)) * 19);
     return `<button class="rs ${i === cur ? 'on' : ''}" data-si="${i}" aria-label="Grosor ${i + 1} de 8"><i style="width:${d}px;height:${d}px"></i></button>`;
@@ -893,7 +904,34 @@ function renderRail() {
   }
   rail.innerHTML = h;
 }
+// ---------- Ocultar lápices: más espacio para la hoja ----------
+function applyToolsVisibility() {
+  const ed = $('#editor');
+  ed.classList.toggle('notools', !!S.hideTools);
+  $('#btnToolsArrow')?.setAttribute('d', S.hideTools ? 'm9 12.5 3 3 3-3' : 'm9 14.5 3-3 3 3');
+  $('#btnTools').classList.toggle('on', !!S.hideTools);
+  updatePill();
+  renderRail();
+}
+function updatePill() {
+  const pill = $('#toolPill'); if (!pill) return;
+  const src = $(`#toolbar .tool[data-tool="${curTool}"] svg`);
+  $('.pi', pill).innerHTML = src ? src.outerHTML : '';
+  pill.style.setProperty('--tc', T[curTool].color || '#9aa3ae');
+  $('.pc', pill).style.background = T[curTool].color || 'transparent';
+  $('.pc', pill).style.display = T[curTool].color ? '' : 'none';
+  pill.style.top = ($('#topbar').offsetHeight + ($('#recbar').classList.contains('hidden') ? 0 : $('#recbar').offsetHeight) + 10) + 'px';
+}
+function toggleTools(v) {
+  S.hideTools = v ?? !S.hideTools; saveS(); closePop();
+  applyToolsVisibility();
+  setTimeout(relayoutKeep, 0);
+  buzz(8);
+}
+$('#btnTools').onclick = () => toggleTools();
+$('#toolPill').onclick = () => toggleTools(false);
 $('#rail').addEventListener('click', e => {
+  if (e.target.closest('[data-rcol]') || (S.railCol && e.currentTarget.classList.contains('col'))) { S.railCol = !S.railCol; saveS(); renderRail(); return; }
   const b = e.target.closest('[data-si]'); if (!b) return;
   const t = T[curTool], s = t.sizes[+b.dataset.si];
   if (Math.abs(s - t.size) < 1e-6) sizeEditPopover(b, +b.dataset.si);
@@ -2152,13 +2190,32 @@ function openPageManager() {
   });
 }
 
+function liveSpacing(t, sp) {
+  if (ED.sel) clearSelection();
+  ED.note.pages = ED.note.pages.map(p => {
+    if (p.pdf || !p.paper || p.paper.t !== t) return p;
+    const np = Object.assign({}, p, { paper: Object.assign({}, p.paper, { sp }) });
+    const el = ED.els.get(p.id); if (el) { el._page = np; if (el._mounted) drawBg(el); }
+    return np;
+  });
+}
 $('#btnMore').onclick = e => {
-  popover(e.currentTarget, `<button class="menu-i" data-a="paper"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Papel y plantilla</button>
+  const cp = ED.note.pages[currentPageIndex()], cdef = !cp.pdf && cp.paper && TP.TPL[cp.paper.t];
+  const spRow = cdef && cdef.sp ? (() => { const v = cp.paper.sp || cdef.sp[1], [mn, mx] = spRange(cdef);
+    return `<div class="ph">${spLabel(cp.paper.t)}</div><div class="row" style="padding:2px 6px"><input type="range" id="msp" min="${mn}" max="${mx}" step="0.5" value="${v}"><span class="val" id="mspv" style="min-width:58px">${fmtMM(v)}</span></div><div style="font-size:11px;color:var(--mut);padding:0 6px 6px">Se aplica a las páginas con la plantilla «${esc(cdef.name)}».</div>`; })() : '';
+  popover(e.currentTarget, `${spRow}<button class="menu-i" data-a="paper"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Papel y plantilla</button>
     <div class="row" style="padding:4px 6px"><button class="btn" data-z="-">−</button><button class="btn" data-z="fit" style="flex:1;justify-content:center">Ajustar al ancho · ${Math.round(ED.zoom * 100)}%</button><button class="btn" data-z="+">+</button></div>
     <div class="tog" style="padding:10px 6px"><div class="tl">Dibujar con el dedo<small>Apagado: solo el Apple Pencil escribe y el dedo desplaza</small></div><input type="checkbox" class="sw-t" id="fd" ${S.fingerDraw ? 'checked' : ''}></div>
+    <button class="menu-i" data-a="tools"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>${S.hideTools ? 'Mostrar lápices' : 'Ocultar lápices'}</button>
     <button class="menu-i" data-a="focus"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Pantalla limpia<small>4 dedos</small></button>
     <button class="menu-i" data-a="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>`, pop => {
     $('#fd', pop).addEventListener('change', ev => { S.fingerDraw = ev.target.checked; saveS(); });
+    const msp = $('#msp', pop);
+    if (msp) {
+      let before = null;
+      msp.addEventListener('input', () => { if (!before) before = ED.note.pages.slice(); $('#mspv', pop).textContent = fmtMM(+msp.value); liveSpacing(cp.paper.t, +msp.value); });
+      msp.addEventListener('change', () => { if (before) { pushUndo(docEntry(before)); before = null; } });
+    }
     pop.addEventListener('click', ev => {
       const z = ev.target.closest('[data-z]')?.dataset.z;
       if (z) {
@@ -2174,9 +2231,14 @@ $('#btnMore').onclick = e => {
       if (a === 'paper') openTemplates({ mode: 'apply' });
       if (a === 'settings') openSettings();
       if (a === 'focus') toggleFocus(true);
+      if (a === 'tools') toggleTools();
     });
   });
 };
+// ---------- Espaciado de renglones / cuadros ----------
+const fmtMM = pt => (pt / 2.8346).toFixed(1).replace('.', ',') + ' mm';
+const spRange = def => [Math.max(8, Math.round(def.sp[0] * 0.6)), Math.round(def.sp[2] * 1.6)];
+const spLabel = t => (['grid', 'dots', 'iso'].includes(t) ? 'Tamaño del cuadro' : 'Separación de renglones');
 // ---------- Pantalla de plantillas (como GoodNotes/Notability) ----------
 function openTemplates({ mode = 'new' } = {}) {
   closePop(); closeModal();
@@ -2234,6 +2296,13 @@ function openTemplates({ mode = 'new' } = {}) {
         ${inEditor ? `<div class="seg" style="margin-left:auto"><button data-sc="page" class="${scope === 'page' ? 'on' : ''}">Esta página</button><button data-sc="all" class="${scope === 'all' ? 'on' : ''}">Todas</button></div>` : ''}
       </div>
       <div class="tbody">${body}
+        ${(() => {
+          const def = TP.TPL[sel.t]; if (!def || !def.sp) return '';
+          const v = sel.sp || def.sp[1], [mn, mx] = spRange(def);
+          return `<h3>${spLabel(sel.t)} <span class="val" id="tSpV" style="margin-left:10px;font-size:15px">${fmtMM(v)}</span></h3>
+            <div class="spc">${def.sp.map((x, i) => `<button class="chip ${Math.abs(v - x) < 0.01 ? 'on' : ''}" data-spp="${x}">${['Estrecho', 'Medio', 'Ancho'][i]} · ${fmtMM(x)}</button>`).join('')}
+            <input type="range" id="tSp" min="${mn}" max="${mx}" step="0.5" value="${v}" aria-label="${spLabel(sel.t)}"></div>`;
+        })()}
         <h3>Color de la hoja</h3>
         <div class="tcolors">${PAPER_COLORS.map(([c, l]) => `<button class="sw ${sel.c === c ? 'on' : ''}" data-pc="${c}" title="${l}" style="background:${c}"></button>`).join('')}
           <label class="tcustom" title="Otro color"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg><input type="color" id="tCc" value="${/^#[0-9a-f]{6}$/i.test(sel.c) ? sel.c : '#ffffff'}"></label>
@@ -2273,6 +2342,7 @@ function openTemplates({ mode = 'new' } = {}) {
     const ct = q('[data-cat]'); if (ct) { cat = ct.dataset.cat; render(); return; }
     const tb = q('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
     const pc = q('[data-pc]'); if (pc) { sel.c = pc.dataset.pc; render(); return; }
+    const spp = q('[data-spp]'); if (spp) { sel.sp = +spp.dataset.spp; render(); return; }
     if (q('#tTex')) { sel.x = sel.x ? 0 : 1; render(); return; }
     const or = q('[data-or]'); if (or) { land = or.dataset.or === 'l'; render(); return; }
     const sc = q('[data-sc]'); if (sc) { scope = sc.dataset.sc; render(); return; }
@@ -2291,9 +2361,17 @@ function openTemplates({ mode = 'new' } = {}) {
   });
   w.addEventListener('change', e => {
     if (e.target.id === 'tSize') { sizeKey = e.target.value; render(); }
+    if (e.target.id === 'tSp') render();
     if (e.target.id === 'tDef') makeDef = e.target.checked;
   });
-  w.addEventListener('input', e => { if (e.target.id === 'tCc') { sel.c = e.target.value; clearTimeout(w._t); w._t = setTimeout(render, 120); } });
+  w.addEventListener('input', e => {
+    if (e.target.id === 'tCc') { sel.c = e.target.value; clearTimeout(w._t); w._t = setTimeout(render, 120); }
+    if (e.target.id === 'tSp') {
+      sel.sp = +e.target.value; $('#tSpV', w).textContent = fmtMM(sel.sp);
+      const cv = w.querySelector('.tcard.on canvas'); if (cv) preview(cv, paperFor(sel.t));
+      $$('[data-spp]', w).forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.spp - sel.sp) < 0.01));
+    }
+  });
   function tplMore(anchor, id) {
     if (id.startsWith('my:')) {
       const m = S.myTpl.find(t => 'my:' + t.id === id);

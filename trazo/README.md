@@ -5,6 +5,11 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v4
+- Íconos de lápices sin texto, solo el instrumento.
+- Más espacio para la hoja: botón en la barra superior (o ⋯ → Ocultar lápices) que esconde la barra de lápices y la de grosor; queda una píldora flotante con el lápiz activo para volver a mostrarlas. La barra de grosor también se pliega sola con su flecha.
+- Tamaño de renglones y cuadros a elección, en milímetros: control deslizante en Plantillas y acceso rápido en ⋯ que ajusta la hoja en vivo.
+
 ## Novedades v3
 - Pantalla de plantillas al crear una nota o desde "Papel y plantilla": tamaño (Carta, A4, A5, B5, Oficio, Cuadrado, iPad), vertical u horizontal, 21 plantillas en Básicas, Cuadernos, Planificadores y Trabajo (acta, checklist de inspección, charla de 5 minutos, AST), temas, espaciado ⋮, favoritas ★ y "Mis plantillas" desde una foto o PDF.
 - Imágenes editables con el dedo: tocar para seleccionar, arrastrar, esquinas o pellizco para el tamaño, recortar con proporciones, girar, opacidad y orden.
@@ -33,6 +38,6 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 ## Pruebas
 ```bash
 node trazo/tests/unit.mjs           # geometría y reconocimiento de formas
-python3 trazo/tests/e2e.py          # 103 pruebas de navegador en viewport iPad mini 5
+python3 trazo/tests/e2e.py          # 116 pruebas de navegador en viewport iPad mini 5
 ```
 Cada despliegue: sube `VERSION` en `sw.js`.
