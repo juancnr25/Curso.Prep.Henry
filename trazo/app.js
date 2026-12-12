@@ -2,7 +2,7 @@
 import * as G from './geom.js?v=3';
 import * as TP from './templates.js?v=3';
 
-const VERSION = '5.0.0';
+const VERSION = '5.1.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -884,6 +884,7 @@ function renderToolOpts() {
   let h = '';
   if (t.palette && curTool !== 'laser') {
     h += t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-ci="${i}" style="background:${c}" aria-label="Color ${i + 1}"></button>`).join('');
+    h += `<button class="tb-eye" data-eye aria-label="Cuentagotas: clonar un color"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 4.5 5 5M17 2a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5 5 17l-1 3 3-1 9.5-9.5"/></svg></button>`;
   } else if (curTool === 'laser') {
     h += t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-ci="${i}" style="background:${c}"></button>`).join('');
   }
@@ -991,6 +992,7 @@ $('#toolbar').addEventListener('click', e => {
   const em = e.target.closest('[data-em]'); if (em) { t.mode = em.dataset.em; saveT(); renderToolOpts(); return; }
   if (e.target.closest('[data-hlonly]')) { t.hlOnly = !t.hlOnly; saveT(); renderToolOpts(); return; }
   if (e.target.closest('[data-paste]')) { pasteClip(); return; }
+  if (e.target.closest('[data-eye]')) { startPickMode(); return; }
   if (e.target.closest('#btnFav')) favPopover(e.target.closest('#btnFav'));
 });
 function hsl2hex(h, s, l) {
@@ -1026,6 +1028,7 @@ function colorEditPopover(anchor, idx) {
   const cur = t.palette[idx];
   let [hh, ss, vv] = hex2hsv(cur);
   popover(anchor, `<div class="seg" style="margin-bottom:8px"><button data-ct="pal" class="on">Paleta</button><button data-ct="spec">Espectro</button></div>
+    <div class="row" style="padding:0 0 8px;gap:8px"><button class="btn" data-pick="page" style="flex:1;justify-content:center"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 4.5 5 5M17 2a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5 5 17l-1 3 3-1 9.5-9.5"/></svg>De la hoja</button><button class="btn" data-pick="photo" style="flex:1;justify-content:center"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>De una foto</button></div>
     <div id="cpal">${rec.length ? `<div class="ph">Recientes</div><div class="pal8">${rec.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>` : ''}
       <div class="ph">120 colores</div><div class="pal8">${bigPalette().map(c => `<button class="sw ${c === cur ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
     <div id="cspec" class="hidden"><canvas id="sv" width="300" height="180" style="width:100%;border-radius:10px;touch-action:none;display:block"></canvas>
@@ -1047,6 +1050,7 @@ function colorEditPopover(anchor, idx) {
     pop.addEventListener('click', e => {
       const tb = e.target.closest('[data-ct]');
       if (tb) { $$('[data-ct]', pop).forEach(b => b.classList.toggle('on', b === tb)); $('#cpal', pop).classList.toggle('hidden', tb.dataset.ct !== 'pal'); $('#cspec', pop).classList.toggle('hidden', tb.dataset.ct !== 'spec'); drawSV(); return; }
+      const pk = e.target.closest('[data-pick]'); if (pk) { if (pk.dataset.pick === 'page') startPickMode(); else pickFromPhoto(); return; }
       const s = e.target.closest('[data-c]'); if (s) { set(s.dataset.c); addRecent(s.dataset.c); closePop(); return; }
       if (e.target.closest('#cuse')) { const c = $('#hex', pop).value; if (/^#[0-9a-f]{6}$/i.test(c)) { set(c.toLowerCase()); addRecent(c.toLowerCase()); closePop(); } }
     });
@@ -1971,7 +1975,7 @@ scroller.addEventListener('touchstart', e => {
     GS.hist = [[GS.x, GS.y, now()]];
     // cuentagotas: mantener un dedo quieto sobre la hoja
     const lx = GS.x, ly = GS.y;
-    GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = null; eyedrop(lx, ly); } }, 600);
+    GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = 'pick'; GS.pick = pickMove(lx, ly); buzz(15); } }, 550);
   } else if (f.length === 2) {
     if (P.id !== null && P.ptype === 'touch') cancelPointerOp();
     startPinch(f);
@@ -1998,6 +2002,7 @@ scroller.addEventListener('touchmove', e => {
   if ([...e.changedTouches].some(t => t.touchType === 'stylus')) { if (!e.target.closest('textarea')) e.preventDefault(); return; }
   const f = fingers(e);
   if (GS.mode === 'selpinch') { e.preventDefault(); if (f.length >= 2) moveSelPinch(f); return; }
+  if (GS.mode === 'pick') { e.preventDefault(); if (f.length) GS.pick = pickMove(f[0].clientX, f[0].clientY) || GS.pick; return; }
   if (penActive() || !GS.mode) return;
   if (GS.mode === 'pan' && f.length === 1) {
     e.preventDefault();
@@ -2015,23 +2020,141 @@ scroller.addEventListener('touchmove', e => {
     zoomAt(GS.z0 * d / GS.d0, m, GS.anchor);
   } else if (GS.mode === 'multi') { GS.moved = GS.moved || false; }
 }, { passive: false });
-function eyedrop(cx, cy) {
+// ================================================================
+//  Cuentagotas con lupa (como Procreate): clona cualquier color de la hoja,
+//  de una foto insertada, de un PDF o de una imagen del iPad
+// ================================================================
+const hexOf = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+function pageElAt(cx, cy) {
   for (const el of ED.els.values()) {
     if (!el._mounted) continue;
     const r = el.getBoundingClientRect();
-    if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
-    const k = el._k, px = Math.round((cx - r.left) / el._ppu * k), py = Math.round((cy - r.top) / el._ppu * k);
-    let d = el._ink.getContext('2d').getImageData(px, py, 1, 1).data;
-    if (d[3] < 60) d = el._bg.getContext('2d').getImageData(px, py, 1, 1).data;
-    const hex = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
-    if (!INK.includes(curTool) && curTool !== 'text') setTool('pen');
-    const t = T[curTool];
-    if (!t.palette.includes(hex)) { const i = Math.max(0, t.palette.indexOf(t.color)); t.palette[i] = hex; }
-    t.color = hex; saveT(); setTool(curTool); addRecent(hex); buzz(20);
-    toast('Color tomado ' + hex.toUpperCase());
-    return hex;
+    if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return { el, r };
   }
   return null;
+}
+// color visible en un punto: tinta encima del fondo (papel, PDF o imagen)
+function pageColorAt(cx, cy) {
+  const hit = pageElAt(cx, cy); if (!hit) return null;
+  const { el, r } = hit, k = el._k;
+  const px = clamp(Math.floor((cx - r.left) / el._ppu * k), 0, el._ink.width - 1), py = clamp(Math.floor((cy - r.top) / el._ppu * k), 0, el._ink.height - 1);
+  const i = el._ink.getContext('2d').getImageData(px, py, 1, 1).data, b = el._bg.getContext('2d').getImageData(px, py, 1, 1).data;
+  const a = i[3] / 255;
+  return { hex: hexOf(i[0] * a + b[0] * (1 - a), i[1] * a + b[1] * (1 - a), i[2] * a + b[2] * (1 - a)), el, px, py };
+}
+const LOUPE = { el: null };
+function showLoupe(cx, cy, hex, draw) {
+  let L = LOUPE.el;
+  if (!L) {
+    L = LOUPE.el = document.createElement('div'); L.id = 'loupe';
+    L.innerHTML = '<canvas width="240" height="240"></canvas><span></span>';
+    document.body.append(L);
+  }
+  L.classList.remove('hidden');
+  const c = $('canvas', L), x = c.getContext('2d');
+  x.save(); x.clearRect(0, 0, 240, 240);
+  x.beginPath(); x.arc(120, 120, 96, 0, Math.PI * 2); x.clip();
+  x.imageSmoothingEnabled = false; x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 240);
+  draw && draw(x);
+  x.restore();
+  // anillo: arriba el color nuevo, abajo el actual
+  const cur = T[INK.includes(curTool) || curTool === 'text' ? curTool : 'pen'].color;
+  x.lineWidth = 22;
+  x.strokeStyle = hex || '#888'; x.beginPath(); x.arc(120, 120, 107, Math.PI, 0); x.stroke();
+  x.strokeStyle = cur; x.beginPath(); x.arc(120, 120, 107, 0, Math.PI); x.stroke();
+  x.lineWidth = 2; x.strokeStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.arc(120, 120, 118, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.arc(120, 120, 96, 0, Math.PI * 2); x.stroke();
+  // mira central
+  x.lineWidth = 2; x.strokeStyle = '#fff'; x.strokeRect(111, 111, 18, 18); x.strokeStyle = '#000'; x.strokeRect(109, 109, 22, 22);
+  $('span', L).textContent = (hex || '').toUpperCase();
+  const top = cy - 150 < 8 ? cy + 40 : cy - 150;
+  L.style.left = clamp(cx - 60, 6, innerWidth - 126) + 'px'; L.style.top = top + 'px';
+}
+function hideLoupe() { LOUPE.el && LOUPE.el.classList.add('hidden'); }
+// dibuja en la lupa la zona ampliada de la hoja alrededor del punto
+function loupeFromPage(info) {
+  return x => {
+    const { el, px, py } = info, n = 13, s = 192 / n;
+    x.drawImage(el._bg, px - (n >> 1), py - (n >> 1), n, n, 24, 24, n * s, n * s);
+    x.drawImage(el._ink, px - (n >> 1), py - (n >> 1), n, n, 24, 24, n * s, n * s);
+  };
+}
+function applyPicked(hex) {
+  if (!hex) return;
+  if (!INK.includes(curTool) && curTool !== 'text') setTool('pen');
+  const t = T[curTool];
+  if (!t.palette.includes(hex)) { const i = Math.max(0, t.palette.indexOf(t.color)); t.palette[i] = hex; }
+  t.color = hex; saveT(); setTool(curTool); addRecent(hex); buzz(20);
+  toast('Color clonado ' + hex.toUpperCase());
+}
+// actualiza la lupa en un punto de la hoja; devuelve el color
+function pickMove(cx, cy) {
+  const info = pageColorAt(cx, cy);
+  if (!info) { hideLoupe(); return null; }
+  showLoupe(cx, cy, info.hex, loupeFromPage(info));
+  return info.hex;
+}
+// mantener un dedo (gesto) o tocar el botón: modo cuentagotas
+function eyedrop(cx, cy) { const hex = pickMove(cx, cy); hideLoupe(); applyPicked(hex); return hex; }
+function startPickMode() {
+  closePop();
+  if (ED.text) commitText();
+  clearSelection();
+  let layer = $('#pickLayer');
+  if (!layer) {
+    layer = document.createElement('div'); layer.id = 'pickLayer';
+    layer.innerHTML = '<div class="pickhint"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 4.5 5 5M17 2a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5 5 17l-1 3 3-1 9.5-9.5"/></svg><span>Toca o arrastra sobre la hoja para clonar un color</span><button class="btn" data-pk="x">Cancelar</button></div>';
+    $('#editor').append(layer);
+    let last = null, active = false;
+    layer.addEventListener('pointerdown', e => {
+      if (e.target.closest('.pickhint')) return;
+      e.preventDefault(); active = true;
+      try { layer.setPointerCapture(e.pointerId); } catch (_) {}
+      last = pickMove(e.clientX, e.clientY);
+    });
+    layer.addEventListener('pointermove', e => { if (active) last = pickMove(e.clientX, e.clientY); });
+    layer.addEventListener('pointerup', () => { if (!active) return; active = false; hideLoupe(); if (last) { applyPicked(last); stopPickMode(); } });
+    layer.addEventListener('pointercancel', () => { active = false; hideLoupe(); });
+    layer.addEventListener('click', e => { if (e.target.closest('[data-pk="x"]')) stopPickMode(); });
+  }
+  layer.classList.remove('hidden');
+  $('.pickhint', layer).style.top = ($('#topbar').offsetHeight + 8) + 'px';
+}
+function stopPickMode() { $('#pickLayer')?.classList.add('hidden'); hideLoupe(); }
+// tomar el color de una foto del iPad sin insertarla en la nota
+async function pickFromPhoto() {
+  closePop();
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  const f = await pickFile(inp); if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image(); im.src = url;
+  try { await im.decode(); } catch (_) { toast('No se pudo abrir la imagen'); return; }
+  const sc = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
+  const src = document.createElement('canvas'); src.width = Math.round(im.naturalWidth * sc); src.height = Math.round(im.naturalHeight * sc);
+  const sx = src.getContext('2d', { willReadFrequently: true }); sx.drawImage(im, 0, 0, src.width, src.height); URL.revokeObjectURL(url);
+  const w = document.createElement('div'); w.id = 'photoPick';
+  w.innerHTML = `<header class="thead"><button class="tlink" data-x>Cancelar</button><h2>Clonar color de una foto</h2><button class="tlink strong" id="ppOk">Usar color</button></header>
+    <div class="cstage"><canvas id="ppCv" style="touch-action:none;max-width:100%;max-height:100%"></canvas></div>
+    <div class="cbar"><span>Toca o arrastra sobre la foto</span><span style="flex:1"></span><span class="sw" id="ppSw" style="width:40px;height:40px;background:${T[INK.includes(curTool) || curTool === 'text' ? curTool : 'pen'].color}"></span><b id="ppHex" style="font-family:var(--mono);min-width:80px"></b></div>`;
+  document.body.append(w);
+  const cv = $('#ppCv', w), stage = $('.cstage', w);
+  const fit = () => { const s = Math.min((stage.clientWidth - 30) / src.width, (stage.clientHeight - 30) / src.height, 2); cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0); cv.style.width = src.width * s + 'px'; cv.style.height = src.height * s + 'px'; };
+  fit();
+  let picked = null, active = false;
+  const at = e => {
+    const r = cv.getBoundingClientRect();
+    const px = clamp(Math.floor((e.clientX - r.left) / r.width * src.width), 0, src.width - 1), py = clamp(Math.floor((e.clientY - r.top) / r.height * src.height), 0, src.height - 1);
+    const d = sx.getImageData(px, py, 1, 1).data;
+    picked = hexOf(d[0], d[1], d[2]);
+    $('#ppSw', w).style.background = picked; $('#ppHex', w).textContent = picked.toUpperCase();
+    showLoupe(e.clientX, e.clientY, picked, x => { const n = 13, s = 192 / n; x.drawImage(src, px - (n >> 1), py - (n >> 1), n, n, 24, 24, n * s, n * s); });
+  };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); active = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {} at(e); });
+  cv.addEventListener('pointermove', e => { if (active) at(e); });
+  cv.addEventListener('pointerup', () => { active = false; hideLoupe(); });
+  w.addEventListener('click', e => {
+    if (e.target.closest('[data-x]')) { hideLoupe(); w.remove(); }
+    if (e.target.closest('#ppOk')) { if (!picked) { toast('Primero toca un color en la foto'); return; } applyPicked(picked); hideLoupe(); w.remove(); }
+  });
 }
 function toggleFocus(on) {
   const ed = $('#editor');
@@ -2060,6 +2183,7 @@ function touchEnd(e) {
   GS.fingers = f.length;
   clearTimeout(GS.lp);
   if ([...e.changedTouches].every(t => t.touchType === 'stylus')) return;
+  if (GS.mode === 'pick') { hideLoupe(); if (!f.length) { applyPicked(GS.pick); GS.mode = null; GS.moved = true; } return; }
   if (GS.mode === 'selpinch') {
     // el pellizco ya se usó: que no cuente como toque de 2 dedos (deshacer)
     if (f.length < 2) { endSel(); P = { id: null }; GS.moved = true; GS.mode = null; }

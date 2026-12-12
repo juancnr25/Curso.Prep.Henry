@@ -226,6 +226,7 @@ def run(page, ctx, errors):
     v2_tests(page)
     v3_tests(page)
     v4_tests(page)
+    v51_tests(page)
 
     print('— Exportar PDF (nota en blanco)')
     pdf1 = export_pdf(page, 'nota.pdf')
@@ -658,6 +659,48 @@ def v5_tests(page):
     with page.expect_download(timeout=30000) as dl:
         page.click('#dlD')
     check(dl.value.suggested_filename.endswith('.trazo'), 'y se puede descargar igual')
+
+def v51_tests(page):
+    print('— v5.1 · Cuentagotas para clonar colores')
+    page.evaluate("__trazo.setTool('pen')")
+    check(page.is_visible('#tbOpts [data-eye]'), 'botón de cuentagotas junto a los colores')
+    pidx = page.evaluate("__note().pages.findIndex(p => p.items.some(i => i.type === 'img'))")
+    page.evaluate(f"__trazo.ED.els.get(__note().pages[{pidx}].id).scrollIntoView({{block:'center'}})"); page.wait_for_timeout(300)
+    cx, cy = page.evaluate(f"""(() => {{ const el = __trazo.ED.els.get(__note().pages[{pidx}].id), r = el.getBoundingClientRect(), it = __note().pages[{pidx}].items.find(i => i.type === 'img');
+      return [r.left + (it.x + it.w / 2) * el._ppu, r.top + (it.y + it.h / 2) * el._ppu]; }})()""")
+    before = page.evaluate('__trazo.T.pen.color')
+    page.click('#tbOpts [data-eye]')
+    check(page.is_visible('#pickLayer') and page.is_visible('.pickhint'), 'modo cuentagotas con indicación en pantalla')
+    page.evaluate(f"""(() => {{ const L = document.querySelector('#pickLayer');
+      const ev = (t, x, y) => new PointerEvent(t, {{bubbles: true, pointerId: 5, pointerType: 'pen', clientX: x, clientY: y, buttons: t === 'pointerup' ? 0 : 1}});
+      L.dispatchEvent(ev('pointerdown', {cx} - 40, {cy})); L.dispatchEvent(ev('pointermove', {cx}, {cy})); }})()""")
+    check(page.is_visible('#loupe'), 'aparece la lupa con el color bajo el lápiz')
+    shot(page, '31-cuentagotas-lupa')
+    page.evaluate(f"document.querySelector('#pickLayer').dispatchEvent(new PointerEvent('pointerup', {{bubbles: true, pointerId: 5, pointerType: 'pen', clientX: {cx}, clientY: {cy}}}))")
+    col = page.evaluate('__trazo.T.pen.color')
+    r, g, b = int(col[1:3], 16), int(col[3:5], 16), int(col[5:7], 16)
+    check(col != before and b > r + 30, 'clona el color de la foto insertada (aunque no esté en la paleta)', col)
+    check(col in page.evaluate('__trazo.T.pen.palette') and not page.is_visible('#pickLayer') and not page.is_visible('#loupe'), 'el color clonado queda en la paleta y se cierra el modo')
+    # desde una foto del iPad
+    from PIL import Image
+    ph = os.path.join(OUT, 'naranja.png'); im = Image.new('RGB', (300, 200), (230, 90, 20))
+    for x in range(150, 300):
+        for y in range(200): im.putpixel((x, y), (20, 140, 90))
+    im.save(ph)
+    page.click('#tbOpts .sw.on'); page.wait_for_selector('#pop [data-pick="photo"]')
+    with page.expect_file_chooser() as fc:
+        page.click('#pop [data-pick="photo"]')
+    fc.value.set_files(ph)
+    page.wait_for_selector('#photoPick #ppCv')
+    bb = page.locator('#photoPick #ppCv').bounding_box()
+    page.mouse.click(bb['x'] + bb['width'] * 0.25, bb['y'] + bb['height'] * 0.5)
+    shot(page, '32-color-de-foto')
+    check(page.evaluate("document.querySelector('#ppHex').textContent") == '#E65A14', 'tocar la foto muestra el color exacto', page.evaluate("document.querySelector('#ppHex').textContent"))
+    page.mouse.click(bb['x'] + bb['width'] * 0.75, bb['y'] + bb['height'] * 0.5)
+    page.click('#photoPick #ppOk')
+    check(page.evaluate('__trazo.T.pen.color') == '#148c5a', 'clonar un color de una foto del iPad', page.evaluate('__trazo.T.pen.color'))
+    page.evaluate("__pen(0, __line(120, 700, 400, 720, 20))") if pidx != 0 else None
+    page.evaluate("__trazo.T.pen.color = '#111827'; __trazo.T.pen.palette[0] = '#111827'; __trazo.setTool('pen')")
 
 def export_pdf(page, name):
     page.click('#btnShare')
