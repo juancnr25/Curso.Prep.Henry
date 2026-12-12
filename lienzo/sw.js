@@ -1,5 +1,5 @@
 // Lienzo · service worker (sin conexión). Sube VERSION en cada despliegue.
-const VERSION = 'lienzo-v1';
+const VERSION = 'lienzo-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'js/app.js', 'js/core.js', 'js/imgproc.js', 'js/editor.js', 'js/firmas.js', 'js/anim.js',
   'vendor/perfect-freehand.mjs', 'vendor/gifenc.esm.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {

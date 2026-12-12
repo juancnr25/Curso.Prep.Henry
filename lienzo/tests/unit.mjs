@@ -47,6 +47,57 @@ function fakeSignature(w, h) {
   check(col[k] === 10 && col[k + 2] === 200, 'firma: color sólido aplicado');
 }
 
+// --- limpieza de formulario: renglones y bordes de tabla con firma que los cruza ---
+{
+  const w = 1000, h = 560, d = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { d[i * 4] = 236; d[i * 4 + 1] = 236; d[i * 4 + 2] = 230; d[i * 4 + 3] = 255; }
+  const ink = (x, y, r) => { for (let yy = Math.floor(y - r); yy <= y + r; yy++) for (let xx = Math.floor(x - r); xx <= x + r; xx++) {
+    if (xx < 0 || yy < 0 || xx >= w || yy >= h || (xx - x) ** 2 + (yy - y) ** 2 > r * r) continue; const k = (yy * w + xx) * 4; d[k] = 35; d[k + 1] = 50; d[k + 2] = 140; } };
+  for (let x = 0; x < w; x++) { ink(x, 120 + x * 0.006, 3.5); ink(x, 420 - x * 0.004, 3.5); }   // renglones algo torcidos
+  for (let y = 0; y < h; y++) { ink(20, y, 3.5); ink(975, y, 3.5); }                              // bordes de tabla
+  for (let t = 0; t <= 1; t += 0.0005) ink(250 + 450 * t, 200 + 330 * t + 40 * Math.sin(t * 12), 4);  // firma que cruza la línea inferior
+  for (let t = 0; t <= 1; t += 0.0008) ink(300 + 250 * t, 260 + 60 * Math.sin(t * 9), 3.5);          // rúbrica entre renglones
+  const raw = IP.extractSignature(d, w, h, { speck: 0 }).alpha;
+  const [res, ms] = time(() => IP.removeLines(raw, w, h, { minLen: 0.3, bridge: true }));
+  const a = res.alpha;
+  check(raw[120 * w + 100] > 200 && a[120 * w + 100] === 0, 'líneas: renglón superior eliminado');
+  check(a[418 * w + 900] === 0, 'líneas: renglón inferior (torcido) eliminado');
+  check(a[300 * w + 20] === 0 && a[300 * w + 975] === 0, 'líneas: bordes verticales eliminados');
+  check(a[262 * w + 300] > 200, 'líneas: la firma entre renglones se conserva');
+  // punto donde la firma cruza el renglón inferior
+  let cross = -1; for (let t = 0; t <= 1; t += 0.0005) { const x = 250 + 450 * t, y = 200 + 330 * t + 40 * Math.sin(t * 12); if (Math.abs(y - (420 - x * 0.004)) < 1) { cross = Math.round(x); break; } }
+  const yl = Math.round(420 - cross * 0.004);
+  check(cross > 0 && a[yl * w + cross] > 150, 'líneas: el cruce de la firma se repara', `x=${cross}`);
+  check(ms < 1500, 'líneas: tiempo razonable 1000×560', ms.toFixed(0) + ' ms');
+  const sig = IP.alphaBBox(IP.despeckle(a, w, h, 30), w, h);
+  check(sig && sig.x > 200 && sig.x + sig.w < 760, 'líneas: el recorte final abarca solo la firma', JSON.stringify(sig));
+  // líneas cortas de la firma no se tocan si son menores al largo mínimo
+  const tp = (t) => [Math.round(250 + 450 * t), Math.round(200 + 330 * t + 40 * Math.sin(t * 12))];
+  const ok3 = [0.1, 0.3, 0.8].every((t) => { const [x, y] = tp(t); return a[y * w + x] > 200; });
+  check(ok3, 'líneas: los trazos largos diagonales de la firma no se tocan');
+}
+
+// --- ediciones manuales ---
+{
+  const w = 200, h = 100, base = new Uint8ClampedArray(w * h).fill(0);
+  for (let y = 40; y < 60; y++) for (let x = 20; x < 180; x++) base[y * w + x] = 255;  // barra de tinta
+  for (let y = 10; y < 16; y++) for (let x = 5; x < 11; x++) base[y * w + x] = 255;    // letra suelta
+  let a = Uint8ClampedArray.from(base);
+  IP.applyOps(a, base, w, h, [{ t: 'erase', r: 6, pts: [[50, 50], [70, 50]] }]);
+  check(a[50 * w + 60] === 0 && a[50 * w + 100] === 255, 'edición: borrador por trazo');
+  IP.applyOps(a, base, w, h, [{ t: 'restore', r: 6, pts: [[60, 50]] }]);
+  check(a[50 * w + 60] === 255, 'edición: restaurar devuelve la tinta');
+  IP.applyOps(a, base, w, h, [{ t: 'blob', x: 9, y: 18 }]);
+  check(a[12 * w + 7] === 0 && a[50 * w + 100] === 255, 'edición: quitar trozo tocado cerca');
+  IP.applyOps(a, base, w, h, [{ t: 'lasso', pts: [[90, 30], [130, 30], [130, 70], [90, 70]] }]);
+  check(a[50 * w + 110] === 0 && a[50 * w + 150] === 255, 'edición: lazo borra el interior');
+  IP.applyOps(a, base, w, h, [{ t: 'keep', pts: [[140, 30], [200, 30], [200, 70], [140, 70]] }]);
+  check(a[50 * w + 30] === 0 && a[50 * w + 150] === 255, 'edición: conservar área borra el exterior');
+  const big = new Uint8ClampedArray(w * 2 * h * 2), baseB = new Uint8ClampedArray(w * 2 * h * 2).fill(255);
+  IP.applyOps(big.fill(255), baseB, w * 2, h * 2, [{ t: 'erase', r: 6, pts: [[50, 50]] }], 2);
+  check(big[100 * w * 2 + 100] === 0 && big[100 * w * 2 + 120] === 255, 'edición: escala a otra resolución');
+}
+
 // --- relleno ---
 {
   const w = 40, h = 30, d = new Uint8ClampedArray(w * h * 4);

@@ -14,11 +14,13 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 - Exporta PNG transparente, JPG o solo la capa activa.
 
 ### Firmas
-1. Toma o elige la foto de una firma en papel blanco.
-2. Recorta, gira y endereza.
+1. Toma o elige la foto de una firma, o de un **registro completo con varias firmas** (hasta 8 MP).
+2. Ubica la firma con zoom: pellizca, desplázate con dos dedos (o con la herramienta Mover) y toca **Recortar lo visible**, o dibuja el rectángulo. Gira y endereza si hace falta.
 3. Lienzo estima el papel (corrige sombras y luz desigual), separa la tinta y limpia manchas.
-4. Elige el color en la paleta de tintas o en el selector completo, ajusta grosor y bordes.
-5. Exporta PNG transparente recortado al contenido, cópialo, guárdalo en tu biblioteca o mándalo al editor como capa.
+4. **Limpiar formulario**: quita renglones y bordes de tabla (largo mínimo ajustable) y repara los tramos donde la firma cruza la línea, aunque el cruce sea en diagonal. Si detecta líneas, te propone quitarlas.
+5. Herramientas manuales con zoom: **Borrar**, **Restaurar**, **Lazo** (borra lo de adentro), **Conservar** (borra lo de afuera), **Quitar trozo** (un toque borra una letra, sello o mancha entera), deshacer y rehacer. Lo eliminado se ve en rojo.
+6. Elige el color en la paleta de tintas o en el selector completo, ajusta grosor y bordes.
+7. Exporta PNG transparente recortado al contenido, cópialo, guárdalo en tu biblioteca o mándalo al editor como capa.
 
 ### Animación
 - Dibujo cuadro por cuadro con lápiz, tinta, rotulador y borrador.
@@ -46,7 +48,7 @@ El A12 tiene 3 GB de RAM y Safari limita la memoria de los `<canvas>`. Lienzo tr
 - Al borrar una capa, su contenido pasa del canvas a memoria JS (y el canvas se libera a 0×0).
 - Los ajustes se previsualizan a ≤1200 px y se aplican a tamaño completo solo al confirmar.
 - La animación guarda trazos vectoriales: un clip de 50 cuadros pesa pocos KB. Solo el cuadro actual y el papel cebolla son canvas.
-- Firmas: la foto se reduce a 3 MP, el recorte a 1600 px y la vista previa se calcula a 900 px.
+- Firmas: la hoja se reduce a 8 MP, el recorte a 1600 px y la vista previa se calcula a 900 px; las ediciones manuales se guardan como trazos y se repiten a resolución completa al exportar.
 - El indicador de MB en la barra superior muestra el uso real; se pone ámbar al 70 % y rojo al 90 %.
 
 ## Archivos
@@ -58,6 +60,6 @@ El A12 tiene 3 GB de RAM y Safari limita la memoria de los `<canvas>`. Lienzo tr
 
 ## Pruebas
 ```
-node lienzo/tests/unit.mjs        # motor de imagen (25 pruebas)
-python3 lienzo/tests/e2e.py       # Playwright, viewport iPad mini 5 (46 pruebas)
+node lienzo/tests/unit.mjs        # motor de imagen (39 pruebas)
+python3 lienzo/tests/e2e.py       # Playwright, viewport iPad mini 5 (58 pruebas)
 ```
