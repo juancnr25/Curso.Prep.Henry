@@ -88,5 +88,29 @@ ok(TP.paperGeometry(612, 792, { t: 'narrow', c: '#fff' }).lines.length === TP.pa
 ok(JSON.stringify(TP.sizeOf(842, 595)) === JSON.stringify({ key: 'a4', land: true }), 'detecta A4 horizontal');
 ok(TP.paperGeometry(612, 792, { t: 'talk', c: '#fff' }).texts.some(t => t[2].includes('CHARLA')), 'formato de charla de 5 minutos con título');
 ok(TP.paperGeometry(612, 792, { t: 'ruled', c: '#0b0b0c' }).lines[0][4][0] === 255, 'en hoja negra las líneas son claras');
+
+// --- v6: trazo vectorial uniforme
+const wobble = Array.from({ length: 200 }, (_, i) => [10 + i * 1.5, 50 + Math.sin(i / 9) * 12, 0.5 + (i % 2 ? 0.25 : -0.25)]);
+const pcs = G.strokeOutline(wobble, { size: 2, infl: 0 });
+ok(pcs.length === 1, 'un trazo continuo es una sola pieza');
+// ancho medido perpendicular: con infl 0 debe ser exactamente uniforme aunque la presión salte
+const poly = pcs[0];
+const pts2 = [[0, 0, .2], [100, 0, .9], [200, 0, .2]];
+const flatPoly = G.strokeOutline(pts2, { size: 2, infl: 0 })[0];
+const ys = flatPoly.filter(p => p[0] > 20 && p[0] < 180).map(p => Math.abs(p[1]));
+ok(Math.max(...ys) - Math.min(...ys) < 0.01, 'grosor uniforme con presión ruidosa (influencia 0)');
+const pres = G.strokeOutline(pts2, { size: 2, infl: 0.5 })[0].filter(p => p[0] > 95 && p[0] < 105).map(p => Math.abs(p[1]));
+ok(Math.max(...pres) > 1.15, 'con influencia la presión engrosa suavemente');
+const mPts = [[0, 100, .5], [10, 0, .5], [20, 100, .5]];
+ok(G.strokeOutline(mPts, { size: 2 }).length === 2, 'la punta de una "M" se separa en tramos con punta redonda');
+ok(G.strokeOutline([[5, 5, .5]], { size: 4 })[0].length === 16, 'un toque es un punto redondo');
+const flatCap = G.strokeOutline(pts2, { size: 6, cap: 'flat' })[0];
+ok(Math.min(...flatCap.map(p => p[0])) > -0.01, 'resaltador con puntas planas');
+// continuidad entre tramos en vivo: con contexto prev/next el borde coincide con el trazo completo
+const long = Array.from({ length: 60 }, (_, i) => [i * 3, Math.sin(i / 5) * 20, .5]);
+const full = G.strokeOutline(long, { size: 2 })[0];
+const part = G.strokeOutline(long.slice(20, 41), { size: 2, prev: long[19], next: long[41] })[0];
+const near = (P, Q) => Q.every(q => P.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.35));
+ok(near(full, part.filter(p => p[0] > 63 && p[0] < 117)), 'los tramos en vivo calzan con el trazo final (sin costuras)');
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);

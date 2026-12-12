@@ -85,12 +85,26 @@ def run(page, ctx, errors):
     page.evaluate("__pen(0, __line(80, 220, 400, 220, 40, 0.95))")
     n = page.evaluate('__note().pages[0].strokes.length')
     check(n == 2, 'dos trazos con lápiz guardados', n)
-    widths = page.evaluate("""__note().pages[0].strokes.map(st => { const ys = __trazo.outlineOf(st).filter(p => p[0] > 150 && p[0] < 330).map(p => p[1]); return Math.max(...ys) - Math.min(...ys); })""")
-    check(widths[1] > widths[0] * 2, 'la presión cambia el grosor de la pluma', f'{widths[0]:.2f} vs {widths[1]:.2f}')
+    widths = page.evaluate("""__note().pages[0].strokes.map(st => { const ys = __trazo.outlineOf(st).flat().filter(p => p[0] > 150 && p[0] < 330).map(p => p[1]); return Math.max(...ys) - Math.min(...ys); })""")
+    check(widths[1] > widths[0] * 1.15, 'la presión cambia el grosor de la pluma de forma sutil', f'{widths[0]:.2f} vs {widths[1]:.2f}')
     px = page.evaluate('__inkAt(0, 240, 220)')
     check(px[3] > 200, 'la tinta se ve en el lienzo', px)
-    sim = page.evaluate('__note().pages[0].strokes[0].sp')
-    check(not sim, 'con Apple Pencil usa presión real (no simulada)')
+    v = page.evaluate('__note().pages[0].strokes[0].v')
+    check(v == 2, 'trazo guardado con el motor vectorial nuevo')
+    # uniformidad: presión muy ruidosa (como el Apple Pencil) no debe dar engrosamientos
+    page.evaluate("__pen(0, Array.from({length: 120}, (_, i) => [80 + i * 3, 260, i % 2 ? 0.25 : 0.9]))")
+    var = page.evaluate("""(() => { const st = __note().pages[0].strokes.at(-1), pcs = __trazo.outlineOf(st).flat(); const ws = [];
+        for (let x = 140; x < 400; x += 6) { const ys = pcs.filter(p => Math.abs(p[0] - x) < 2).map(p => p[1]); if (ys.length > 1) ws.push(Math.max(...ys) - Math.min(...ys)); }
+        return [Math.min(...ws), Math.max(...ws)]; })()""")
+    check(var[1] / var[0] < 1.12, 'grosor uniforme aunque la presión salte (sin "cuentas")', f'{var[0]:.2f}–{var[1]:.2f}')
+    page.evaluate("__trazo.setTool('ball')")
+    page.evaluate("__pen(0, Array.from({length: 120}, (_, i) => [80 + i * 3, 285, i % 2 ? 0.1 : 1]))")
+    var2 = page.evaluate("""(() => { const st = __note().pages[0].strokes.at(-1), pcs = __trazo.outlineOf(st).flat(); const ws = [];
+        for (let x = 140; x < 400; x += 6) { const ys = pcs.filter(p => Math.abs(p[0] - x) < 2).map(p => p[1]); if (ys.length > 1) ws.push(Math.max(...ys) - Math.min(...ys)); }
+        return [Math.min(...ws), Math.max(...ws)]; })()""")
+    check(var2[1] - var2[0] < 0.05, 'el bolígrafo traza con grosor constante', f'{var2[0]:.2f}–{var2[1]:.2f}')
+    page.click('#btnUndo'); page.click('#btnUndo')
+    page.evaluate("__trazo.setTool('pen')")
 
     print('— Rechazo de palma: el dedo no escribe')
     page.evaluate("__pen(0, __line(80, 300, 400, 300, 20), {type:'touch'})")
@@ -220,6 +234,10 @@ def run(page, ctx, errors):
     check(w > 1300, 'zoom 200% agranda la página', w)
     k = page.evaluate("__trazo.ED.els.get(__note().pages[0].id)._k")
     check(k > 4, 'al hacer zoom se re-renderiza con más resolución', round(k, 2))
+    page.evaluate("__trazo.zoomAt(3.5, [384, 500], null)"); page.wait_for_timeout(700)
+    det = page.evaluate("""(() => { for (const el of __trazo.ED.els.values()) if (el._det) return [el._det.k, el._ppu * 2, el._k]; return null; })()""")
+    check(det and abs(det[0] - det[1]) < 0.01 and det[0] > det[2] * 1.5, 'con zoom alto la zona visible se dibuja a resolución completa (vectorial)', det and f'{det[0]:.1f} vs base {det[2]:.1f}')
+    shot(page, '34-zoom-nitido')
     page.evaluate("__trazo.zoomAt(1, [384, 500], null)")
     page.wait_for_timeout(300)
 

@@ -285,3 +285,133 @@ export function snapAngle(a, b, stepDeg = 15) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return [a[0] + L * Math.cos(sn), a[1] + L * Math.sin(sn)];
 }
+
+// ================================================================
+//  Trazo vectorial uniforme (estilo Notability / Notas de iOS)
+//  Línea central Catmull-Rom → cinta con ancho suave → puntas redondas.
+//  Devuelve una lista de polígonos (se rellenan juntos con regla nonzero).
+// ================================================================
+const CR = (a, b, c, d, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3); };
+function circlePoly(x, y, r, n = 16) { const o = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; o.push([x + r * Math.cos(a), y + r * Math.sin(a)]); } return o; }
+function smoothPressure(pts, a) {
+  // filtro de fase cero: ida y vuelta
+  for (let i = 1; i < pts.length; i++) pts[i][2] = pts[i - 1][2] + (pts[i][2] - pts[i - 1][2]) * a;
+  for (let i = pts.length - 2; i >= 0; i--) pts[i][2] = pts[i + 1][2] + (pts[i][2] - pts[i + 1][2]) * a;
+}
+function smoothPositions(pts, passes) {
+  for (let k = 0; k < passes; k++) {
+    const c = pts.map(p => p.slice());
+    for (let i = 1; i < pts.length - 1; i++) { pts[i][0] = c[i - 1][0] * 0.25 + c[i][0] * 0.5 + c[i + 1][0] * 0.25; pts[i][1] = c[i - 1][1] * 0.25 + c[i][1] * 0.5 + c[i + 1][1] * 0.25; }
+  }
+}
+function ribbon(S, flat) {
+  const n = S.length;
+  if (n < 2) return circlePoly(S[0][0], S[0][1], S[0][2] / 2);
+  const L = [], R = [], T = [];
+  for (let j = 0; j < n; j++) {
+    const a = S[Math.max(0, j - 1)], b = S[Math.min(n - 1, j + 1)];
+    let tx = b[0] - a[0], ty = b[1] - a[1];
+    const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    const r = S[j][2] / 2;
+    L.push([S[j][0] - ty * r, S[j][1] + tx * r]); R.push([S[j][0] + ty * r, S[j][1] - tx * r]); T.push([tx, ty]);
+  }
+  const poly = L.slice();
+  const arc = (c, r, a0, a1, k = 12) => { for (let i = 1; i < k; i++) { const a = a0 + (a1 - a0) * (i / k); poly.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); } };
+  const te = Math.atan2(T[n - 1][1], T[n - 1][0]), ts = Math.atan2(T[0][1], T[0][0]);
+  if (!flat) arc(S[n - 1], S[n - 1][2] / 2, te + Math.PI / 2, te - Math.PI / 2);
+  for (let j = n - 1; j >= 0; j--) poly.push(R[j]);
+  if (!flat) arc(S[0], S[0][2] / 2, ts - Math.PI / 2, ts - Math.PI * 1.5);
+  return poly;
+}
+// raw: [[x,y,p],...]  o: { size, infl (0..1 cuánto influye la presión), cap: 'round'|'flat', smooth, prev, next }
+export function strokeOutline(raw, o = {}) {
+  const size = o.size ?? 2, infl = o.infl ?? 0, flat = o.cap === 'flat';
+  let pts = [];
+  for (const q of raw) { const l = pts[pts.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) >= 0.12) pts.push([q[0], q[1], q[2] ?? 0.5]); }
+  if (!pts.length) return [];
+  if (o.smooth && pts.length > 2) { smoothPressure(pts, 0.3); smoothPositions(pts, 2); }
+  const W = p => Math.max(0.12, size * (1 - infl / 2 + infl * Math.min(1, Math.max(0, p))));
+  const n = pts.length;
+  let len = 0; for (let i = 1; i < n; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  if (n === 1 || len < 0.3) return [circlePoly(pts[0][0], pts[0][1], W(pts[0][2]) / 2)];
+  // vértices cerrados (la punta de una "M"): la curva se corta ahí para que la punta quede aguda
+  const cuts = [0];
+  for (let i = 1; i < n - 1; i++) {
+    const d1x = pts[i][0] - pts[i - 1][0], d1y = pts[i][1] - pts[i - 1][1], d2x = pts[i + 1][0] - pts[i][0], d2y = pts[i + 1][1] - pts[i][1];
+    if ((d1x * d2x + d1y * d2y) / ((Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)) || 1) < -0.2) cuts.push(i);
+  }
+  cuts.push(n - 1);
+  const S = [], SEP = null;
+  for (let r = 0; r < cuts.length - 1; r++) {
+    const i0 = cuts[r], i1 = cuts[r + 1], run = pts.slice(i0, i1 + 1), rn = run.length;
+    const P = i => {
+      if (i >= 0 && i < rn) return run[i];
+      if (i < 0) return (r === 0 && o.prev) || (rn > 1 ? [2 * run[0][0] - run[1][0], 2 * run[0][1] - run[1][1], run[0][2]] : run[0]);
+      return (r === cuts.length - 2 && o.next) || (rn > 1 ? [2 * run[rn - 1][0] - run[rn - 2][0], 2 * run[rn - 1][1] - run[rn - 2][1], run[rn - 1][2]] : run[rn - 1]);
+    };
+    if (r > 0) S.push(SEP);
+    for (let i = 0; i < rn - 1; i++) {
+      const a = P(i - 1), b = run[i], c = run[i + 1], d = P(i + 2);
+      const m = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.45));
+      for (let j = 0; j < m; j++) {
+        const t = j / m;
+        S.push([CR(a[0], b[0], c[0], d[0], t), CR(a[1], b[1], c[1], d[1], t), W(b[2] + (c[2] - b[2]) * t)]);
+      }
+    }
+    S.push([run[rn - 1][0], run[rn - 1][1], W(run[rn - 1][2])]);
+  }
+  // también se separan giros bruscos que queden en la curva; cada tramo lleva puntas redondas
+  const pieces = [];
+  let cur = [S[0]];
+  for (let k = 1; k < S.length; k++) {
+    const q = S[k];
+    if (q === null) { pieces.push(cur); cur = [S[k + 1]]; k++; continue; }
+    const l = cur[cur.length - 1];
+    if (Math.hypot(q[0] - l[0], q[1] - l[1]) < 1e-3) continue;
+    if (cur.length >= 2) {
+      const pp = cur[cur.length - 2];
+      const d1x = l[0] - pp[0], d1y = l[1] - pp[1], d2x = q[0] - l[0], d2y = q[1] - l[1];
+      const dot = (d1x * d2x + d1y * d2y) / ((Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)) || 1);
+      if (dot < -0.2) { pieces.push(cur); cur = [l]; }
+    }
+    cur.push(q);
+  }
+  pieces.push(cur);
+  return pieces.map(s => ribbon(s, flat));
+}
+
+// Filtro 1€ (Casiez et al.): suaviza mucho a baja velocidad (temblor) y poco a alta (sin retraso)
+export class OneEuro {
+  constructor(minCutoff = 1.2, beta = 0.02, dCutoff = 1) { this.mc = minCutoff; this.beta = beta; this.dc = dCutoff; this.x = null; this.dx = 0; this.t = null; }
+  static a(cut, dt) { const r = 2 * Math.PI * cut * dt; return r / (r + 1); }
+  filter(v, t) {
+    if (this.x === null) { this.x = v; this.t = t; return v; }
+    // intervalo mínimo de 4 ms: Safari puede dar la misma marca de tiempo a eventos agrupados
+    const dt = Math.max(1 / 250, Math.min(0.1, t - this.t)); this.t = Math.max(t, this.t + dt * 0);
+    const d = (v - this.x) / dt;
+    this.dx += OneEuro.a(this.dc, dt) * (d - this.dx);
+    const cut = this.mc + this.beta * Math.abs(this.dx);
+    this.x += OneEuro.a(cut, dt) * (v - this.x);
+    return this.x;
+  }
+}
+// Asentado final: una pasada de suavizado que no redondea las puntas agudas (stride 3, conserva extremos)
+export function settleStroke(flat, passes = 2) {
+  let cur = flat;
+  for (let k = 0; k < passes; k++) cur = settleOnce(cur);
+  return cur;
+}
+function settleOnce(flat) {
+  const n = flat.length / 3;
+  if (n < 4) return flat.slice();
+  const out = flat.slice();
+  for (let i = 1; i < n - 1; i++) {
+    const ax = flat[(i - 1) * 3], ay = flat[(i - 1) * 3 + 1], bx = flat[i * 3], by = flat[i * 3 + 1], cx = flat[(i + 1) * 3], cy = flat[(i + 1) * 3 + 1];
+    const d1x = bx - ax, d1y = by - ay, d2x = cx - bx, d2y = cy - by;
+    const dot = (d1x * d2x + d1y * d2y) / ((Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)) || 1);
+    if (dot < 0.2) continue; // vértice: se respeta
+    out[i * 3] = Math.round((ax * 0.25 + bx * 0.5 + cx * 0.25) * 100) / 100;
+    out[i * 3 + 1] = Math.round((ay * 0.25 + by * 0.5 + cy * 0.25) * 100) / 100;
+  }
+  return out;
+}

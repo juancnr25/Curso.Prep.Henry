@@ -1,8 +1,8 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
-import * as G from './geom.js?v=3';
+import * as G from './geom.js?v=4';
 import * as TP from './templates.js?v=3';
 
-const VERSION = '5.2.0';
+const VERSION = '6.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -56,6 +56,8 @@ const DB = {
 };
 
 // ---------- Herramientas ----------
+// Influencia de la presión en el grosor (0 = uniforme). Se guarda con cada trazo.
+const DEF_PI = { pen: 0.35, ball: 0, pencil: 0.4, hl: 0 };
 // 8 niveles de grosor por herramienta, del más fino al más grueso (unidades = puntos PDF)
 const TOOL_DEF = {
   pen: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c', '#0891b2', '#db2777'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.4, 4.8, 7], def: 3, opacity: 1 },
@@ -83,7 +85,7 @@ const T = (() => {
     if (sv.opacity == null) delete sv.opacity;
     if (d.palette && sv.palette && sv.palette.length < d.palette.length) sv.palette = sv.palette.concat(d.palette.slice(sv.palette.length));
     o[k] = Object.assign({ palette: d.palette ? d.palette.slice() : null, sizes: d.sizes ? d.sizes.slice() : null,
-      color: d.palette ? d.palette[0] : null, size: d.sizes ? d.sizes[d.def] : null, opacity: d.opacity, mode: d.mode, hlOnly: d.hlOnly }, sv);
+      color: d.palette ? d.palette[0] : null, size: d.sizes ? d.sizes[d.def] : null, opacity: d.opacity, mode: d.mode, hlOnly: d.hlOnly, pi: DEF_PI[k] }, sv);
   }
   return o;
 })();
@@ -310,33 +312,20 @@ function drawPaper(ctx, w, h, paper, onImg) {
 //  Trazos: contorno, caché y dibujo
 // ================================================================
 const strideOf = st => (st.g ? 2 : 3);
-function pfOpts(st, last = true) {
-  const o = { size: st.s, simulatePressure: !!st.sp, last, smoothing: 0.55, streamline: 0.45, thinning: 0.5 };
-  // st.sl = estabilizador guardado con el trazo (StreamLine). Trazos antiguos usan los valores originales.
-  switch (st.k) {
-    case 'pen': Object.assign(o, { thinning: 0.72, smoothing: 0.62, streamline: st.sl ?? 0.4, start: { taper: 0, cap: true }, end: { taper: 0, cap: true } }); break;
-    case 'ball': Object.assign(o, { thinning: 0.12, smoothing: 0.55, streamline: st.sl ?? 0.5 }); break;
-    case 'pencil': Object.assign(o, { thinning: 0.4, smoothing: 0.5, streamline: st.sl ?? 0.42 }); break;
-    case 'hl': Object.assign(o, { thinning: 0, smoothing: 0.6, streamline: st.sl ?? 0.55, simulatePressure: false, start: { cap: false }, end: { cap: false } }); break;
-  }
-  return o;
+function strokeOpts(st, extra) {
+  return Object.assign({ size: st.s, infl: st.k === 'hl' ? 0 : (st.pi ?? DEF_PI[st.k] ?? 0), cap: st.k === 'hl' ? 'flat' : 'round', smooth: st.v !== 2 }, extra || {});
 }
 function flatToPts(flat) { const a = []; for (let i = 0; i + 2 < flat.length; i += 3) a.push([flat[i], flat[i + 1], flat[i + 2]]); return a; }
-function outlineOf(st, last = true) {
-  let pts = flatToPts(st.p);
-  if (st.k === 'hl') pts = pts.map(p => [p[0], p[1], 0.5]);
-  return window.PF.getStroke(pts, pfOpts(st, last));
-}
-function polyPath(poly) {
+// contorno vectorial del trazo: lista de polígonos (tramos con puntas redondas)
+function outlineOf(st) { return G.strokeOutline(flatToPts(st.p), strokeOpts(st)); }
+function polyPath(pieces) {
   const p = new Path2D();
-  if (!poly.length) return p;
-  if (poly.length < 3) { p.arc(poly[0][0], poly[0][1], 0.5, 0, Math.PI * 2); return p; }
-  p.moveTo(poly[0][0], poly[0][1]);
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    p.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  for (const poly of pieces) {
+    if (!poly || poly.length < 3) continue;
+    p.moveTo(poly[0][0], poly[0][1]);
+    for (let i = 1; i < poly.length; i++) p.lineTo(poly[i][0], poly[i][1]);
+    p.closePath();
   }
-  p.closePath();
   return p;
 }
 function geoPath(st) {
@@ -706,10 +695,12 @@ function mountPage(el) {
   el._bg = mkCanvas(el, k, 'bg'); el._ink = mkCanvas(el, k, 'ink');
   el.prepend(el._bg, el._ink);
   drawBg(el); renderInk(el); renderItems(el);
+  if (el._ppu * DPR() > k * 1.08) scheduleDetail(60);
 }
 function unmountPage(el) {
   if (!el._mounted) return;
   el._mounted = false; el._bgTok = (el._bgTok || 0) + 1;
+  dropDetail(el);
   try { el._task && el._task.cancel(); } catch (_) {}
   for (const c of [el._bg, el._ink]) if (c) { c.width = c.height = 0; c.remove(); }
   el._bg = el._ink = null; el.classList.remove('loading');
@@ -749,6 +740,60 @@ function renderInk(el) {
   ctx.setTransform(k, 0, 0, k, 0, 0);
   const ex = ED.sel && ED.sel.el === el && ED.sel.floating ? ED.sel : null;
   drawContent(ctx, el._page, k, { exclude: ex, onImg: () => renderInk(el) });
+  if (el._det) renderDetailInk(el);
+}
+// ---------- Capa de detalle: nitidez vectorial con zoom ----------
+// Cuando el zoom pide más resolución de la que cabe en un lienzo de página entera,
+// se redibuja solo la zona visible a la resolución real de la pantalla.
+let detailT = 0;
+function scheduleDetail(ms = 140) { clearTimeout(detailT); detailT = setTimeout(updateDetail, ms); }
+function dropDetail(el) {
+  for (const key of ['_detBg', '_detInk']) { const c = el[key]; if (c) { c.width = c.height = 0; c.remove(); el[key] = null; } }
+  el._det = null; el._detTok = (el._detTok || 0) + 1;
+}
+function updateDetail() {
+  if (!ED.note) return;
+  const sr = scroller.getBoundingClientRect();
+  for (const el of ED.els.values()) {
+    if (!el._mounted) { dropDetail(el); continue; }
+    const kw = el._ppu * DPR();
+    if (kw <= el._k * 1.08) { dropDetail(el); continue; }
+    const r = el.getBoundingClientRect(), page = el._page, pad = 60;
+    const x0 = Math.max(r.left, sr.left - pad), y0 = Math.max(r.top, sr.top - pad), x1 = Math.min(r.right, sr.right + pad), y1 = Math.min(r.bottom, sr.bottom + pad);
+    if (x1 <= x0 || y1 <= y0) { dropDetail(el); continue; }
+    const ux0 = (x0 - r.left) / el._ppu, uy0 = (y0 - r.top) / el._ppu, uw = (x1 - x0) / el._ppu, uh = (y1 - y0) / el._ppu;
+    let k = kw;
+    if (uw * k * uh * k > 7e6) k = Math.sqrt(7e6 / (uw * uh));
+    el._det = { ux0, uy0, uw, uh, k };
+    for (const key of ['_detBg', '_detInk']) {
+      let c = el[key];
+      if (!c) { c = el[key] = document.createElement('canvas'); c.className = 'det'; el.insertBefore(c, $('.items', el)); }
+      const W = Math.max(1, Math.round(uw * k)), H = Math.max(1, Math.round(uh * k));
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      Object.assign(c.style, { left: ux0 * el._ppu + 'px', top: uy0 * el._ppu + 'px', width: uw * el._ppu + 'px', height: uh * el._ppu + 'px' });
+    }
+    renderDetailBg(el); renderDetailInk(el);
+  }
+}
+async function renderDetailBg(el) {
+  const d = el._det, c = el._detBg; if (!d || !c) return;
+  const tok = el._detTok = (el._detTok || 0) + 1, page = el._page, ctx = c.getContext('2d');
+  ctx.setTransform(d.k, 0, 0, d.k, -d.ux0 * d.k, -d.uy0 * d.k);
+  if (!page.pdf) { drawPaper(ctx, page.w, page.h, page.paper || { t: 'blank', c: '#fff' }, () => { if (el._det) renderDetailBg(el); }); return; }
+  try {
+    const pg = await (await getPdfDoc(page.pdf.id)).getPage(page.pdf.index + 1);
+    if (tok !== el._detTok || el._det !== d) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: ctx, viewport: pg.getViewport({ scale: d.k, offsetX: -d.ux0 * d.k, offsetY: -d.uy0 * d.k }) }).promise;
+  } catch (e) { if (e && e.name !== 'RenderingCancelledException') console.warn(e); }
+}
+function renderDetailInk(el) {
+  const d = el._det, c = el._detInk; if (!d || !c) return;
+  const ctx = c.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
+  ctx.setTransform(d.k, 0, 0, d.k, -d.ux0 * d.k, -d.uy0 * d.k);
+  const ex = ED.sel && ED.sel.el === el && ED.sel.floating ? ED.sel : null;
+  drawContent(ctx, el._page, d.k, { exclude: ex, onImg: () => renderDetailInk(el) });
 }
 let inkRaf = new Set();
 function rafInk(el) {
@@ -793,7 +838,7 @@ function updPageInd() { if (ED.note) $('#pageInd').textContent = `${currentPageI
 let scrollRaf = 0;
 scroller.addEventListener('scroll', () => {
   if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateVisible(); updPageInd(); });
+  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateVisible(); updPageInd(); if (ED.zoom > 1.05) scheduleDetail(); });
 });
 function scrollToPage(i) {
   const p = ED.note.pages[i]; if (!p) return;
@@ -1076,6 +1121,7 @@ function toolPopover(anchor, tool) {
   if (tool === 'hl') h += `<div class="row"><label>Opacidad</label><input type="range" id="op" min="0.15" max="0.8" step="0.05" value="${t.opacity}"><span class="val" id="opv">${Math.round(t.opacity * 100)}%</span></div>`;
   if (INK.includes(tool)) h += `<div class="ph">Formas geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div><div style="font-size:12px;color:var(--mut);padding:6px 4px">Automático: las figuras grandes se ajustan al soltar. Al mantener: deja quieto el lápiz al final; luego arrástralo para escalar y girar, y apoya un dedo para una forma perfecta.</div>
   <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}" style="width:130px"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">Bajo = la tinta sigue al lápiz sin retraso. Alto = líneas más suaves.</div>`;
+  if (tool === 'pen' || tool === 'pencil' || tool === 'ball') h += `<div class="row"><label>Grosor según presión</label><input type="range" id="pi" min="0" max="1" step="0.05" value="${t.pi ?? DEF_PI[tool]}"><span class="val" id="piv">${Math.round((t.pi ?? DEF_PI[tool]) * 100)}%</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">0% = trazo totalmente uniforme, como bolígrafo.</div>`;
   if (tool === 'pen' || tool === 'pencil' || tool === 'ball') h += `<div class="row"><label>Sensibilidad a la presión</label><input type="range" id="pg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"></div><div style="font-size:12px;color:var(--mut);padding:0 4px">Más a la izquierda: trazo más grueso con poca presión.</div>`;
   if (t.palette && tool !== 'laser') h += `<div class="ph">Paleta</div><div class="pal">${t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-pi="${i}" style="background:${c}"></button>`).join('')}</div>`;
   h += `<button class="menu-i" id="toFav">★ Guardar como favorito</button>`;
@@ -1084,6 +1130,7 @@ function toolPopover(anchor, tool) {
     $('#op', pop)?.addEventListener('input', e => { t.opacity = +e.target.value; $('#opv', pop).textContent = Math.round(t.opacity * 100) + '%'; saveT(); });
     bindShapeCtl(pop);
     $('#pg', pop)?.addEventListener('input', e => { S.pressureGamma = +e.target.value; saveS(); });
+    $('#pi', pop)?.addEventListener('input', e => { t.pi = +e.target.value; $('#piv', pop).textContent = Math.round(t.pi * 100) + '%'; saveT(); });
     $('#ep', pop)?.addEventListener('change', e => { t.mode = e.target.checked ? 'precise' : 'stroke'; saveT(); renderToolOpts(); });
     $('#eh', pop)?.addEventListener('change', e => { t.hlOnly = e.target.checked; saveT(); renderToolOpts(); });
     pop.addEventListener('click', e => {
@@ -1254,10 +1301,15 @@ function cancelPointerOp() {
 function strokeOpacity(tool) { return INK.includes(tool) ? (T[tool].opacity ?? 1) : 1; }
 function startStroke(x, y, e) {
   P.type = 'stroke'; P.tool = curTool; P.sim = e.pointerType !== 'pen';
-  P.pts = [r2(x), r2(y), r2(pressureOf(e))];
+  P.sl = P.tool === 'hl' ? Math.max(S.stab, 0.35) : S.stab;
+  // filtro de entrada: suaviza el temblor de posición y el ruido de presión al capturar
+  P.f = [x, y, pressureOf(e)]; P.raw = [x, y];
+  // estabilizador: el ajuste (0–80) controla cuánto se suaviza el temblor a baja velocidad
+  const mc = 3 - P.sl * 2.5, t0 = e.timeStamp / 1000;
+  P.fx = new G.OneEuro(mc, 0.12); P.fy = new G.OneEuro(mc, 0.12); P.fx.filter(x, t0); P.fy.filter(y, t0);
+  P.pts = [r2(x), r2(y), r2(P.f[2])];
   P.hx = x; P.hy = y; P.bk = 0; P.pred = null; P.cur = [x, y];
   P.dark = pageDark(P.page);
-  P.sl = P.tool === 'hl' ? Math.max(S.stab, 0.35) : S.stab;
   attachLive(P.el, strokeOpacity(P.tool));
   armHold();
   liveFrame();
@@ -1270,9 +1322,12 @@ function armHold() {
 function moveStroke(x, y, ev) {
   P.cur = [x, y];
   if (P.shape) { liveFrame(); return; }
+  P.raw = [x, y];
+  const f = P.f, ts = (ev.timeStamp || performance.now()) / 1000;
+  f[0] = P.fx.filter(x, ts); f[1] = P.fy.filter(y, ts); f[2] += (pressureOf(ev) - f[2]) * 0.3;
   const n = P.pts.length;
-  if (Math.hypot(x - P.pts[n - 3], y - P.pts[n - 2]) < 0.3) return;
-  P.pts.push(r2(x), r2(y), r2(pressureOf(ev)));
+  if (Math.hypot(f[0] - P.pts[n - 3], f[1] - P.pts[n - 2]) < 0.25) return;
+  P.pts.push(r2(f[0]), r2(f[1]), r2(f[2]));
   if (Math.hypot(x - P.hx, y - P.hy) * P.ppu > 3) { P.hx = x; P.hy = y; armHold(); }
   liveFrame();
 }
@@ -1306,26 +1361,27 @@ function shapeNow() {
 }
 function tempStroke() {
   const t = T[P.tool];
-  const st = { k: P.tool, c: t.color, s: t.size, p: P.pts, sl: r2(P.sl) };
+  const st = { k: P.tool, c: t.color, s: t.size, p: P.pts, v: 2 };
+  if (P.tool !== 'hl') st.pi = r2(t.pi ?? DEF_PI[P.tool] ?? 0);
   const op = strokeOpacity(P.tool);
   if (op < 1) st.o = op;
-  if (P.sim) st.sp = 1;
-  if (P.shape) { st.g = 1; st.p = shapeNow().flat().map(r2); if (P.shape.closed) st.cl = 1; delete st.sp; delete st.sl; }
+  if (P.shape) { st.g = 1; st.p = shapeNow().flat().map(r2); if (P.shape.closed) st.cl = 1; delete st.v; delete st.pi; }
   return st;
 }
-function ptsRange(flat, from, to, hl) { // índices de punto, inclusive
+function ptsRange(flat, from, to) { // índices de punto, inclusive
   const a = [];
-  for (let i = from; i <= to; i++) a.push([flat[i * 3], flat[i * 3 + 1], hl ? 0.5 : flat[i * 3 + 2]]);
+  for (let i = from; i <= to; i++) a.push([flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]]);
   return a;
 }
-function fillOutline(ctx, st, pts, last, k) {
-  const poly = window.PF.getStroke(pts, pfOpts(st, last));
-  if (!poly.length) return null;
+const ptAt = (flat, i) => (i >= 0 && i * 3 + 2 < flat.length ? [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]] : undefined);
+function fillOutline(ctx, st, pts, k, ctxPts) {
+  const pieces = G.strokeOutline(pts, strokeOpts(st, ctxPts));
+  if (!pieces.length) return null;
   const c = inkFor(st.c, P.dark);
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1;
   ctx.fillStyle = st.k === 'pencil' ? pencilFill(ctx, c, k) : c;
-  ctx.fill(polyPath(poly));
-  return poly;
+  ctx.fill(polyPath(pieces));
+  return pieces;
 }
 const CHUNK = 64;
 let liveRaf = 0;
@@ -1344,21 +1400,21 @@ function liveFrame() {
         L.tctx.setTransform(k, 0, 0, k, 0, 0);
       } else {
         const n = P.pts.length / 3, hl = st.k === 'hl';
-        // hornear tramos terminados
+        // hornear tramos terminados (con los puntos vecinos para que la curva continúe sin costura)
         while (n - 1 - P.bk > CHUNK * 2) {
           const end = P.bk + CHUNK;
-          fillOutline(L.bctx, st, ptsRange(P.pts, P.bk, end, hl), true, k);
+          fillOutline(L.bctx, st, ptsRange(P.pts, P.bk, end), k, { prev: ptAt(P.pts, P.bk - 1), next: ptAt(P.pts, end + 1) });
           L.bakedAny = true; P.bk = end;
         }
         const tc = L.tctx;
         tc.setTransform(1, 0, 0, 1, 0, 0);
         if (L.dirty) tc.clearRect(L.dirty[0], L.dirty[1], L.dirty[2], L.dirty[3]);
-        let seg = ptsRange(P.pts, P.bk, n - 1, hl);
+        let seg = ptsRange(P.pts, P.bk, n - 1);
         if (P.pred && !hl) seg = seg.concat(P.pred);
-        const poly = fillOutline(tc, st, seg, false, k);
-        if (poly) {
+        const pieces = fillOutline(tc, st, seg, k, { prev: ptAt(P.pts, P.bk - 1) });
+        if (pieces) {
           let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-          for (const [x, y] of poly) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+          for (const poly of pieces) for (const [x, y] of poly) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
           const px = Math.floor(x0 * k) - 3, py = Math.floor(y0 * k) - 3;
           L.dirty = [px, py, Math.ceil(x1 * k) + 3 - px, Math.ceil(y1 * k) + 3 - py];
         }
@@ -1385,6 +1441,8 @@ function endStroke(cancelled) {
   const isTap = !P.moved && !P.shape && P.pts.length <= 9;
   if (isTap && ED.play && seekByTap(page, P.x0, P.y0)) { clearLive(); return; }
   if (cancelled && P.pts.length < 6) { clearLive(); return; }
+  // el filtro va un poco detrás del lápiz: el trazo termina exactamente donde se levantó
+  if (!P.shape && P.raw) { const n = P.pts.length; if (Math.hypot(P.raw[0] - P.pts[n - 3], P.raw[1] - P.pts[n - 2]) > 0.25) P.pts.push(r2(P.raw[0]), r2(P.raw[1]), P.pts[n - 1]); }
   // Trazo predictivo (Sketchbook): al soltar, una figura grande y clara se ajusta sola
   let free = null;
   if (!P.shape && !cancelled && S.shapeMode === 'auto' && P.moved && P.pts.length >= 18) {
@@ -1393,11 +1451,14 @@ function endStroke(cancelled) {
   }
   const st = tempStroke();
   st.id = uid();
-  st.p = st.p.slice();
+  st.p = st.g ? st.p.slice() : G.settleStroke(st.p);
   if (ED.rec) st.r = { id: ED.rec.id, t: Math.round(now() - ED.rec.t0) };
   setContent(page, page.strokes.concat([st]));
   if (st.k === 'hl' || page.items.some(i => i.type === 'img')) renderInk(el);
-  else { const ctx = el._ink.getContext('2d'); ctx.setTransform(el._k, 0, 0, el._k, 0, 0); drawStroke(ctx, st, el._k, 1, P.dark); }
+  else {
+    const ctx = el._ink.getContext('2d'); ctx.setTransform(el._k, 0, 0, el._k, 0, 0); drawStroke(ctx, st, el._k, 1, P.dark);
+    if (el._det && el._detInk) { const d = el._det, dc = el._detInk.getContext('2d'); dc.setTransform(d.k, 0, 0, d.k, -d.ux0 * d.k, -d.uy0 * d.k); drawStroke(dc, st, d.k, 1, P.dark); }
+  }
   clearLive();
   addRecent(st.c);
   if (free) {
@@ -2176,7 +2237,7 @@ function zoomAt(z, m, anchor) {
   repositionSel();
   const hud = $('#zoomHud'); hud.textContent = Math.round(ED.zoom * 100) + '%'; hud.classList.add('show');
   clearTimeout(hud._t); hud._t = setTimeout(() => hud.classList.remove('show'), 700);
-  clearTimeout(GS.rt); GS.rt = setTimeout(() => { rescaleMounted(); updateVisible(); }, 160);
+  clearTimeout(GS.rt); GS.rt = setTimeout(() => { rescaleMounted(); updateVisible(); scheduleDetail(30); }, 160);
 }
 function touchEnd(e) {
   const f = fingers(e);
@@ -2437,7 +2498,7 @@ function liveSpacing(t, sp) {
   ED.note.pages = ED.note.pages.map(p => {
     if (p.pdf || !p.paper || p.paper.t !== t) return p;
     const np = Object.assign({}, p, { paper: Object.assign({}, p.paper, { sp }) });
-    const el = ED.els.get(p.id); if (el) { el._page = np; if (el._mounted) drawBg(el); }
+    const el = ED.els.get(p.id); if (el) { el._page = np; if (el._mounted) { drawBg(el); if (el._det) renderDetailBg(el); } }
     return np;
   });
 }
@@ -2834,9 +2895,9 @@ async function buildPdf(note, { paper = true, progress } = {}) {
         const d = 'M' + pairs.map(([x, y]) => `${r2(x)} ${r2(y)}`).join('L') + (st.cl ? 'Z' : '');
         pg.drawSvgPath(d, { x: 0, y: 0, borderColor: color, borderWidth: st.s, borderOpacity: op, borderLineCap: st.k === 'hl' ? LineCapStyle.Butt : LineCapStyle.Round, blendMode: blend });
       } else {
-        const poly = outlineOf(st);
-        if (!poly.length) continue;
-        pg.drawSvgPath(G.polyToSvg(poly, mp), { x: 0, y: 0, color, opacity: op, borderWidth: 0, blendMode: blend });
+        const pieces = outlineOf(st).filter(p => p.length >= 3);
+        if (!pieces.length) continue;
+        pg.drawSvgPath(pieces.map(poly => 'M' + poly.map(q => { const [x, y] = mp(q); return `${r2(x)} ${r2(y)}`; }).join('L') + 'Z').join(''), { x: 0, y: 0, color, opacity: op, borderWidth: 0, blendMode: blend });
       }
     }
     // texto

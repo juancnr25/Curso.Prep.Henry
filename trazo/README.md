@@ -5,6 +5,13 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v6 · trazo vectorial uniforme
+- Motor de escritura nuevo, como Notability y Notas de iOS: línea central suave (curva continua), grosor uniforme sin "cuentas" ni muescas, vértices agudos con punta redonda.
+- Filtro 1€ al capturar (quita el temblor a baja velocidad sin retraso al escribir rápido) y asentado final al levantar el lápiz.
+- "Grosor según presión" por lapicero (0 % = totalmente uniforme). Bolígrafo uniforme por defecto; pluma y lápiz con variación sutil.
+- Nitidez vectorial con zoom: la zona visible se redibuja a la resolución real de la pantalla.
+- Los trazos antiguos también se dibujan con el motor nuevo.
+
 ## Novedades v5.2
 - Archivos desde otras apps: arrastra un PDF, una foto o un `.trazo` y suéltalo en Trazo (Split View / Slide Over); en la hoja se inserta donde cae, en la biblioteca crea una nota. "Pegar desde otra app" (menú +) y ⌘V para fotos copiadas. "Abrir desde el iPad" también acepta fotos.
 - Nota: iPadOS no permite que una app web aparezca en "Abrir con" ni como destino de Compartir (Safari no soporta Web Share Target ni File Handling). Para eso haría falta una app nativa.
@@ -51,6 +58,6 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 ## Pruebas
 ```bash
 node trazo/tests/unit.mjs           # geometría y reconocimiento de formas
-python3 trazo/tests/e2e.py          # 141 pruebas de navegador en viewport iPad mini 5
+python3 trazo/tests/e2e.py          # 144 pruebas de navegador en viewport iPad mini 5
 ```
 Cada despliegue: sube `VERSION` en `sw.js`.
