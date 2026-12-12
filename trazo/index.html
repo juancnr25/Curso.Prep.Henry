@@ -79,20 +79,24 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 #btnRec.rec{color:var(--red)}
 #btnRec.rec svg{animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.35}}
-#toolbar{display:flex;align-items:center;gap:2px;padding:4px calc(var(--sr) + 8px) 6px calc(var(--sl) + 8px);background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+#toolbar{display:flex;align-items:flex-end;gap:2px;padding:2px calc(var(--sr) + 8px) 6px calc(var(--sl) + 8px);background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 #toolbar::-webkit-scrollbar{display:none}
-.tool{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none;position:relative;color:#cfd6df}
-.tool svg{width:26px;height:26px}
-.tool.on{background:var(--panel2);color:var(--amber);box-shadow:inset 0 -3px 0 var(--amber)}
-.tool .cb{position:absolute;bottom:5px;right:6px;width:8px;height:8px;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
+.tool{width:50px;height:70px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:none;position:relative;color:#cfd6df;overflow:hidden;padding-bottom:2px;--tc:#9aa3ae}
+.tool svg.ins{width:28px;height:56px;flex:none;transform:translateY(16px);transition:transform .18s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.tool span{font-size:10px;line-height:1;color:#9aa3ae;white-space:nowrap;position:relative;z-index:1;background:var(--panel);padding:2px 2px 0}
+.tool.on svg.ins{transform:translateY(4px)}
+.tool.on span{color:var(--amber);font-weight:700}
+.tool.on{background:linear-gradient(180deg,transparent,rgba(245,158,11,.10))}
+#btnFav svg{width:26px;height:26px}
 .sep{width:1px;height:28px;background:var(--line);margin:0 6px;flex:none}
-.sw{width:30px;height:30px;border-radius:50%;flex:none;margin:0 2px;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.sw{width:26px;height:26px;border-radius:50%;flex:none;margin:0 2px;align-self:center;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .sw.on{border-color:var(--amber);box-shadow:inset 0 0 0 2px var(--panel)}
 .sz{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none}
 .sz i{display:block;border-radius:50%;background:#cfd6df}
 .sz.on{background:var(--panel2)}
 .sz.on i{background:var(--amber)}
-#tbOpts{display:flex;align-items:center;gap:2px}
+#tbOpts{display:flex;align-items:center;gap:1px;align-self:center}
+.sep{align-self:center}
 .chip{padding:6px 10px;border-radius:9px;border:1px solid var(--line);font-size:13px;white-space:nowrap;flex:none}
 .chip.on{border-color:var(--amber);color:var(--amber)}
 #recbar{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#1a1012;border-bottom:1px solid #3b1d22;font:13px var(--mono)}
@@ -115,7 +119,22 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   left:calc(var(--x) * var(--ppu) * 1px - 2px);top:calc(var(--y) * var(--ppu) * 1px - 2px);width:calc(var(--w) * var(--ppu) * 1px + 4px);
   font-size:calc(var(--fs) * var(--ppu) * 1px);padding:calc(2 * var(--ppu) * 1px);font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;pointer-events:auto;-webkit-user-select:text;user-select:text}
 .selbox{position:absolute;border:1.5px dashed var(--cyan);background:rgba(6,182,212,.06);z-index:5;pointer-events:none}
-.selbox .h{position:absolute;right:-11px;bottom:-11px;width:22px;height:22px;border-radius:50%;background:var(--cyan);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.selbox .h{position:absolute;width:24px;height:24px;border-radius:50%;background:var(--cyan);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.selbox .h.nw{left:-12px;top:-12px}.selbox .h.ne{right:-12px;top:-12px}.selbox .h.se{right:-12px;bottom:-12px}.selbox .h.sw{left:-12px;bottom:-12px}
+/* Editor de recorte */
+#cropWrap{position:fixed;inset:0;z-index:52;background:#000;display:flex;flex-direction:column}
+.cstage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+.cimg{position:relative;touch-action:none}
+.cimg canvas{width:100%;height:100%;display:block}
+.cbox{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.6);cursor:move;touch-action:none;
+  background-image:linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.35) 1px,transparent 1px);background-size:33.33% 33.33%;background-position:-1px -1px}
+.cbox .ch{position:absolute;width:30px;height:30px;border:4px solid var(--amber)}
+.ch.nw{left:-6px;top:-6px;border-right:0;border-bottom:0}.ch.ne{right:-6px;top:-6px;border-left:0;border-bottom:0}
+.ch.se{right:-6px;bottom:-6px;border-left:0;border-top:0}.ch.sw{left:-6px;bottom:-6px;border-right:0;border-top:0}
+.cbox .ce{position:absolute;background:transparent}
+.ce.n,.ce.s{left:30px;right:30px;height:24px}.ce.n{top:-12px}.ce.s{bottom:-12px}
+.ce.e,.ce.w{top:30px;bottom:30px;width:24px}.ce.e{right:-12px}.ce.w{left:-12px}
+.cbar{display:flex;align-items:center;gap:8px;padding:12px calc(var(--sr) + 18px) calc(var(--sb) + 14px) calc(var(--sl) + 18px);border-top:1px solid #2a2a2a;flex-wrap:wrap}
 .selmenu{position:absolute;z-index:7;display:flex;gap:2px;background:#11151b;border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto;white-space:nowrap;transform:translateX(-50%)}
 .selmenu button{padding:7px 10px;border-radius:8px;font-size:13px;color:#e8ecf1}
 .selmenu button:active{background:var(--panel2)}
@@ -144,12 +163,48 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .theme-op{border:2px solid var(--line);border-radius:10px;padding:4px;font-size:11px;text-align:center;line-height:1.2}
 .theme-op canvas{width:100%;aspect-ratio:.8;display:block;border-radius:4px;margin-bottom:3px}
 .theme-op.on{border-color:var(--amber);color:var(--amber)}
+/* Pantalla de plantillas */
+#tplWrap{position:fixed;inset:0;z-index:45;background:#000;display:flex}
+.tsheet{flex:1;display:flex;flex-direction:column;min-height:0}
+.thead{display:flex;align-items:center;padding:calc(var(--st) + 10px) calc(var(--sr) + 18px) 12px calc(var(--sl) + 18px);border-bottom:1px solid #2a2a2a}
+.thead h2{flex:1;text-align:center;margin:0;font-size:20px}
+.tlink{color:var(--amber);font-size:17px;padding:6px 4px;min-width:80px;text-align:left}
+.tlink.strong{font-weight:800;text-align:right}
+.tbar{display:flex;align-items:center;gap:12px;padding:14px calc(var(--sr) + 18px) 6px calc(var(--sl) + 18px);flex-wrap:wrap}
+.tbar label{font-weight:800;font-size:17px}
+.tbar select{min-width:150px;font-size:16px;font-weight:700;background:#111;border-color:#444}
+.tori{display:flex;background:#2a2a2a;border-radius:10px;padding:3px;gap:2px}
+.tori button{width:40px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--amber)}
+.tori button.on{background:#000}
+.tbody{flex:1;overflow:auto;padding:4px calc(var(--sr) + 18px) 30px calc(var(--sl) + 18px);-webkit-overflow-scrolling:touch}
+.tbody h3{display:flex;align-items:center;font-size:18px;margin:18px 0 12px}
+.tcats{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;border-bottom:1px solid #2a2a2a;scrollbar-width:none}
+.tcats button{padding:8px 14px;border-radius:20px;color:#bbb;font-size:15px;white-space:nowrap}
+.tcats button.on{background:#262626;color:var(--amber);font-weight:700}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 18px}
+.tcard{display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.tthumb{position:relative;border:2px solid #444;border-radius:3px;overflow:hidden;line-height:0;background:#fff}
+.tthumb canvas{width:100%;height:auto;display:block}
+.tcard.on .tthumb{border:4px solid var(--amber)}
+.tname{font-size:15px}
+.tcard.on .tname{color:var(--amber)}
+.tstar{position:absolute;top:6px;right:6px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--amber);opacity:.85}
+.tstar.on svg{fill:var(--amber)}
+.tmore{position:absolute;right:0;bottom:0;width:34px;height:38px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75);color:var(--amber);border-top-left-radius:10px}
+.tcolors{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tcolors .sw{width:44px;height:44px}
+.tcustom{position:relative;width:36px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--amber)}
+.tcustom input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.tempty{color:var(--mut);font-size:14px}
+.tfoot{display:flex;border-top:1px solid #2a2a2a;padding:6px 0 calc(var(--sb) + 6px)}
+.tfoot button{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;padding:10px;color:#ccc}
+.tfoot button.on{color:var(--amber)}
 #zoomHud{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);background:rgba(0,0,0,.7);color:#fff;font:600 20px var(--mono);padding:10px 18px;border-radius:12px;pointer-events:none;opacity:0;transition:opacity .25s}
 #zoomHud.show{opacity:1}
 
 /* ===== Popover / modal / toast ===== */
-#pop{position:fixed;z-index:40;background:#11151b;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.55);padding:10px;min-width:220px;max-width:min(360px,92vw);max-height:70vh;overflow:auto}
-#popShade{position:fixed;inset:0;z-index:39}
+#pop{position:fixed;z-index:48;background:#11151b;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.55);padding:10px;min-width:220px;max-width:min(360px,92vw);max-height:70vh;overflow:auto}
+#popShade{position:fixed;inset:0;z-index:47}
 .menu-i{display:flex;align-items:center;gap:12px;width:100%;padding:11px 10px;border-radius:9px;text-align:left}
 .menu-i:active{background:var(--panel2)}
 .menu-i.danger{color:#fca5a5}
@@ -157,6 +212,10 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .ph{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin:8px 4px 6px}
 .pal{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:2px}
 .pal .sw{width:36px;height:36px;margin:0}
+.pal8{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;padding:2px}
+.pal8 .sw{width:32px;height:32px;margin:0}
+.huebar{-webkit-appearance:none;appearance:none;height:22px;border-radius:11px;margin:12px 0 6px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.huebar::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid #333;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .row{display:flex;align-items:center;gap:10px;padding:6px 4px}
 .row label{flex:1}
 input[type=range]{accent-color:var(--amber);width:100%}
@@ -251,18 +310,18 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
     <button class="ib" id="btnMore" aria-label="Más"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
   </header>
   <div id="toolbar">
-    <button class="tool" data-tool="pen" aria-label="Pluma"><svg class="i" viewBox="0 0 24 24"><path d="M14.5 3.5l6 6L11 19l-7 1.5L5.5 13.5z"/><path d="M5.5 13.5 11 19M14 9.5l-2.5 2.5"/><circle cx="12.6" cy="11" r="1"/></svg><i class="cb"></i></button>
-    <button class="tool" data-tool="ball" aria-label="Bolígrafo"><svg class="i" viewBox="0 0 24 24"><path d="M17 3l4 4L8 20H4v-4z"/><path d="M14 6l4 4"/></svg><i class="cb"></i></button>
-    <button class="tool" data-tool="pencil" aria-label="Lápiz"><svg class="i" viewBox="0 0 24 24"><path d="M16 3l5 5L9 20l-6 1 1-6z"/><path d="M4 15l5 5M13 6l5 5"/><path d="M3.6 18.6 5.4 20.4" stroke-width="3"/></svg><i class="cb"></i></button>
-    <button class="tool" data-tool="hl" aria-label="Resaltador"><svg class="i" viewBox="0 0 24 24"><path d="M9 14l7-11 4 3-7 11z"/><path d="M9 14l-2 3 2 1.5 2.5-.8L13 17"/><path d="M3 21h9" stroke-width="3"/></svg><i class="cb"></i></button>
-    <button class="tool" data-tool="eraser" aria-label="Borrador"><svg class="i" viewBox="0 0 24 24"><path d="M16 3l5 5-10 10H6l-3-3z"/><path d="M10 9l5 5M6 18h14"/></svg></button>
-    <button class="tool" data-tool="lasso" aria-label="Lazo"><svg class="i" viewBox="0 0 24 24"><path d="M12 4c5 0 8.5 2.2 8.5 5S17 14 12 14s-8.5-2.2-8.5-5S7 4 12 4z" stroke-dasharray="2.6 2.4"/><path d="M6 13c-1.5 2-.5 4 1.5 4s2 2 0 3.5"/></svg></button>
-    <button class="tool" data-tool="text" aria-label="Texto"><svg class="i" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
-    <button class="tool" data-tool="laser" aria-label="Puntero láser"><svg class="i" viewBox="0 0 24 24"><circle cx="17" cy="7" r="2.6" fill="currentColor"/><path d="M3 21l11-11"/><path d="M17 1.5v2M17 10.5v2M22.5 7h-2M13.5 7h-2"/></svg></button>
+    <button class="tool" data-tool="pen" aria-label="Pluma"><svg viewBox="0 0 24 48" class="ins"><path d="M12 1.5 16.5 12h-9z" fill="#d6a531" stroke="#8a6512" stroke-width=".6"/><path d="M12 4v6" stroke="#5c430c" stroke-width=".8"/><circle cx="12" cy="9.2" r="1" fill="#5c430c"/><circle cx="12" cy="2.6" r="1.3" fill="var(--tc)"/><rect x="8" y="12" width="8" height="8" rx="1" fill="#22262d"/><rect x="7" y="20" width="10" height="3" fill="#d6a531"/><rect x="7" y="23" width="10" height="25" rx="2" fill="#2f343c"/><rect x="7" y="27" width="10" height="5" fill="var(--tc)"/></svg><span>Pluma</span></button>
+    <button class="tool" data-tool="ball" aria-label="Bolígrafo"><svg viewBox="0 0 24 48" class="ins"><path d="M9.5 14 12 3.5 14.5 14z" fill="#9aa3ae"/><circle cx="12" cy="4" r="1.3" fill="var(--tc)"/><rect x="9" y="14" width="6" height="34" rx="2.5" fill="#eef0f3" stroke="#aab1bb" stroke-width=".6"/><rect x="9" y="17" width="6" height="7" fill="#cfd5dc"/><rect x="15" y="26" width="2" height="16" rx="1" fill="var(--tc)"/><rect x="9" y="42" width="6" height="6" rx="1.5" fill="var(--tc)"/></svg><span>Bolígrafo</span></button>
+    <button class="tool" data-tool="pencil" aria-label="Lápiz"><svg viewBox="0 0 24 48" class="ins"><path d="M7 16 12 3 17 16z" fill="#f2d2a0"/><path d="M10.1 8.2 12 3l1.9 5.2z" fill="var(--tc)"/><rect x="7" y="16" width="10" height="32" fill="#f7c625"/><rect x="10.3" y="16" width="3.4" height="32" fill="#e0ad10"/><path d="M7 16q2.5 2 5 0t5 0" fill="none" stroke="#e0ad10" stroke-width=".8"/></svg><span>Lápiz</span></button>
+    <button class="tool" data-tool="hl" aria-label="Resaltador"><svg viewBox="0 0 24 48" class="ins"><path d="M8 17V9l8-5v13z" fill="var(--tc)"/><rect x="6" y="17" width="12" height="4" fill="#3b4048"/><rect x="5" y="21" width="14" height="27" rx="2.5" fill="var(--tc)" opacity=".9"/><rect x="5" y="21" width="14" height="27" rx="2.5" fill="url(#hlsh)"/><defs><linearGradient id="hlsh" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".15"/></linearGradient></defs></svg><span>Resaltador</span></button>
+    <button class="tool" data-tool="eraser" aria-label="Borrador"><svg viewBox="0 0 24 48" class="ins"><rect x="5" y="3" width="14" height="15" rx="4" fill="#f4a7c4"/><rect x="5" y="14" width="14" height="34" rx="2.5" fill="#e9edf2" stroke="#aab1bb" stroke-width=".6"/><rect x="5" y="14" width="14" height="4" fill="#5b8def"/></svg><span>Borrador</span></button>
+    <button class="tool" data-tool="lasso" aria-label="Lazo"><svg viewBox="0 0 24 48" class="ins"><ellipse cx="12" cy="9" rx="9" ry="6.5" fill="rgba(6,182,212,.12)" stroke="#06b6d4" stroke-width="1.6" stroke-dasharray="2.6 2"/><path d="M12 15.5v6" stroke="#06b6d4" stroke-width="1.4"/><rect x="8.5" y="21" width="7" height="27" rx="2.5" fill="#3b4048"/><rect x="8.5" y="24" width="7" height="4" fill="#06b6d4"/></svg><span>Lazo</span></button>
+    <button class="tool" data-tool="text" aria-label="Texto"><svg viewBox="0 0 24 48" class="ins"><rect x="3" y="6" width="18" height="42" rx="3" fill="#3b4048"/><text x="12" y="25" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="Helvetica,Arial">Aa</text><rect x="7" y="30" width="10" height="1.4" fill="var(--tc)"/><rect x="7" y="34" width="7" height="1.4" fill="#9aa3ae"/><rect x="7" y="38" width="9" height="1.4" fill="#9aa3ae"/></svg><span>Texto</span></button>
+    <button class="tool" data-tool="laser" aria-label="Puntero láser"><svg viewBox="0 0 24 48" class="ins"><circle cx="12" cy="7" r="6" fill="var(--tc)" opacity=".25"/><circle cx="12" cy="7" r="3" fill="var(--tc)"/><circle cx="12" cy="7" r="1.2" fill="#fff"/><rect x="9" y="13" width="6" height="35" rx="2.5" fill="#4b525c"/><rect x="9" y="20" width="6" height="3" fill="var(--tc)"/></svg><span>Láser</span></button>
     <span class="sep"></span>
     <div id="tbOpts"></div>
     <span class="sep"></span>
-    <button class="tool" id="btnFav" aria-label="Lapiceros favoritos"><svg class="i" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+    <button class="tool" id="btnFav" aria-label="Lapiceros favoritos"><svg class="i" viewBox="0 0 24 24" style="margin-bottom:8px;color:var(--amber)"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Favoritos</span></button>
   </div>
   <div id="recbar" class="hidden"></div>
   <div id="scroller"><div id="pages"></div></div>
@@ -276,6 +335,6 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
 <input type="file" id="fileImg" accept="image/*" class="hidden">
 <input type="file" id="fileBackup" accept=".trazo,.json,application/json" class="hidden">
 <script src="vendor/freehand.js"></script>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

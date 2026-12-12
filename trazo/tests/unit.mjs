@@ -1,4 +1,5 @@
 import * as G from '../geom.js';
+import * as TP from '../templates.js';
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FALLA:', m); } };
 const noisy = (pts, a = 1.2, seed = 3) => { let s = seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * a; return pts.map(([x, y]) => [x + r(), y + r()]); };
@@ -69,5 +70,23 @@ const jitter = G.transformShape(sqPts, [10, 5], [10, 5.2]);
 ok(Math.abs(jitter[1][1]) < 0.01, 'un temblor pequeño no gira la forma');
 const sn = G.snapAngle([0, 0], [100, 9]);
 ok(Math.abs(sn[1]) < 1e-9, 'línea con dedo apoyado se alinea a 15°');
+
+// --- v3: plantillas
+let bad = [];
+for (const t of TP.TEMPLATES) for (const key of Object.keys(TP.PAGE_SIZES)) for (const land of [false, true]) for (const c of ['#ffffff', '#0b0b0c']) {
+  const [w, h] = TP.dimsOf(key, land);
+  const g = TP.paperGeometry(w, h, { t: t.id, c });
+  const nums = [...g.lines.flatMap(l => l.slice(0, 4)), ...g.rects.flatMap(r => r.slice(0, 4)), ...g.texts.flatMap(x => x.slice(0, 2)), ...g.dots.flatMap(d => d.slice(0, 2))];
+  if (nums.some(n => !Number.isFinite(n))) bad.push(`${t.id}/${key}/${land}: NaN`);
+  for (const [x, y, rw, rh] of g.rects) if (x < -1 || y < -1 || x + rw > w + 1 || y + rh > h + 1 || rw < 0 || rh < 0) { bad.push(`${t.id}/${key}/${land}: rect fuera`); break; }
+  for (const [x, y, str, size] of g.texts) if (x < 0 || y < 0 || y > h || x + str.length * size * 0.55 > w + 4) { bad.push(`${t.id}/${key}/${land}: texto fuera "${str}"`); break; }
+  if (t.id !== 'blank' && !(g.lines.length + g.dots.length + g.rects.length)) bad.push(`${t.id}: vacía`);
+}
+ok(bad.length === 0, `${TP.TEMPLATES.length} plantillas × 7 tamaños × 2 orientaciones × 2 colores dentro de la hoja ` + bad.slice(0, 5).join('; '));
+ok(TP.paperGeometry(612, 792, { t: 'ruled', c: '#fff', sp: 18 }).lines.length > TP.paperGeometry(612, 792, { t: 'ruled', c: '#fff', sp: 30 }).lines.length, 'el espaciado estrecho da más renglones');
+ok(TP.paperGeometry(612, 792, { t: 'narrow', c: '#fff' }).lines.length === TP.paperGeometry(612, 792, { t: 'ruled', c: '#fff', sp: 18 }).lines.length, 'compatibilidad con "rayado fino" de v1');
+ok(JSON.stringify(TP.sizeOf(842, 595)) === JSON.stringify({ key: 'a4', land: true }), 'detecta A4 horizontal');
+ok(TP.paperGeometry(612, 792, { t: 'talk', c: '#fff' }).texts.some(t => t[2].includes('CHARLA')), 'formato de charla de 5 minutos con título');
+ok(TP.paperGeometry(612, 792, { t: 'ruled', c: '#0b0b0c' }).lines[0][4][0] === 255, 'en hoja negra las líneas son claras');
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);

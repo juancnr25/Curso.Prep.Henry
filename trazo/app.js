@@ -1,7 +1,8 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
-import * as G from './geom.js?v=2';
+import * as G from './geom.js?v=3';
+import * as TP from './templates.js?v=3';
 
-const VERSION = '2.0.0';
+const VERSION = '3.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -10,14 +11,13 @@ const r2 = n => Math.round(n * 100) / 100;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const now = () => performance.now();
 const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
-const PAGE_SIZES = { letter: [612, 792], a4: [595, 842] };
 const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45; };
 
 // ---------- Ajustes ----------
 const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
-  sort: 'updated', exportPaper: true, paperTex: false, stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
+  sort: 'updated', exportPaper: true, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
@@ -58,13 +58,13 @@ const DB = {
 // ---------- Herramientas ----------
 // 8 niveles de grosor por herramienta, del más fino al más grueso (unidades = puntos PDF)
 const TOOL_DEF = {
-  pen: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.4, 4.8, 7], def: 3, opacity: 1 },
-  ball: { palette: ['#0f172a', '#1e40af', '#b91c1c', '#15803d', '#6d28d9', '#0e7490'], sizes: [0.4, 0.6, 0.9, 1.2, 1.6, 2.2, 3, 4.2], def: 3, opacity: 1 },
-  pencil: { palette: ['#374151', '#6b7280', '#1e3a8a', '#7f1d1d', '#14532d', '#78350f'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.3, 4.6, 6.5], def: 3, opacity: 0.92 },
-  hl: { palette: ['#fde047', '#86efac', '#f9a8d4', '#93c5fd', '#fdba74', '#c4b5fd'], sizes: [4, 6, 9, 12, 16, 21, 28, 36], def: 4, opacity: 0.4 },
+  pen: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c', '#0891b2', '#db2777'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.4, 4.8, 7], def: 3, opacity: 1 },
+  ball: { palette: ['#0f172a', '#1e40af', '#b91c1c', '#15803d', '#6d28d9', '#0e7490', '#a16207', '#be185d'], sizes: [0.4, 0.6, 0.9, 1.2, 1.6, 2.2, 3, 4.2], def: 3, opacity: 1 },
+  pencil: { palette: ['#374151', '#6b7280', '#1e3a8a', '#7f1d1d', '#14532d', '#78350f', '#9d174d', '#4c1d95'], sizes: [0.5, 0.8, 1.2, 1.7, 2.4, 3.3, 4.6, 6.5], def: 3, opacity: 0.92 },
+  hl: { palette: ['#fde047', '#86efac', '#f9a8d4', '#93c5fd', '#fdba74', '#c4b5fd', '#67e8f9', '#fca5a5'], sizes: [4, 6, 9, 12, 16, 21, 28, 36], def: 4, opacity: 0.4 },
   eraser: { sizes: [3, 5, 8, 12, 18, 26, 38, 56], def: 3, mode: 'stroke', hlOnly: false },
   lasso: {},
-  text: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c'], sizes: [9, 11, 13, 16, 20, 24, 32, 44], def: 3 },
+  text: { palette: ['#111827', '#1d4ed8', '#dc2626', '#047857', '#7c3aed', '#ea580c', '#0891b2', '#db2777'], sizes: [9, 11, 13, 16, 20, 24, 32, 44], def: 3 },
   laser: { palette: ['#ef4444', '#22c55e', '#06b6d4', '#f59e0b'] },
 };
 const TOOL_NAME = { pen: 'Pluma', ball: 'Bolígrafo', pencil: 'Lápiz', hl: 'Resaltador', eraser: 'Borrador', lasso: 'Lazo', text: 'Texto', laser: 'Puntero láser' };
@@ -81,6 +81,7 @@ const T = (() => {
       sv.size = d.sizes.reduce((a, b) => (Math.abs(b - old) < Math.abs(a - old) ? b : a));
     }
     if (sv.opacity == null) delete sv.opacity;
+    if (d.palette && sv.palette && sv.palette.length < d.palette.length) sv.palette = sv.palette.concat(d.palette.slice(sv.palette.length));
     o[k] = Object.assign({ palette: d.palette ? d.palette.slice() : null, sizes: d.sizes ? d.sizes.slice() : null,
       color: d.palette ? d.palette[0] : null, size: d.sizes ? d.sizes[d.def] : null, opacity: d.opacity, mode: d.mode, hlOnly: d.hlOnly }, sv);
   }
@@ -209,8 +210,7 @@ const fmtTime = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s 
 // ================================================================
 //  Papel
 // ================================================================
-const PAPERS = [['blank', 'Liso'], ['ruled', 'Rayado'], ['narrow', 'Rayado fino'], ['grid', 'Cuadrícula'], ['dots', 'Puntos'], ['cornell', 'Cornell']];
-const PAPER_COLORS = [['#ffffff', 'Blanco'], ['#fbf6e9', 'Crema'], ['#fff8c5', 'Amarillo'], ['#eef6ff', 'Celeste'], ['#1f2328', 'Pizarra'], ['#0b0b0c', 'Negro']];
+const PAPER_COLORS = [['#ffffff', 'Blanco'], ['#faf6ee', 'Marfil'], ['#fff8c5', 'Amarillo'], ['#2b2b2e', 'Grafito'], ['#e3ebf0', 'Celeste'], ['#e8d9ae', 'Kraft'], ['#0b0b0c', 'Negro'], ['#1f2a24', 'Pizarra verde']];
 // Temas rápidos: color + plantilla + textura
 const PAPER_THEMES = [
   ['Blanco rayado', { t: 'ruled', c: '#ffffff', x: 0 }], ['Blanco cuadriculado', { t: 'grid', c: '#ffffff', x: 0 }],
@@ -271,33 +271,25 @@ function inkFor(c, dark) {
   return v;
 }
 const pageDark = page => !page.pdf && !!page.paper && isDark(page.paper.c);
-function paperGeometry(w, h, paper) {
-  const dark = isDark(paper.c);
-  const line = dark ? [255, 255, 255, 0.16] : [70, 130, 190, 0.34];
-  const soft = dark ? [255, 255, 255, 0.1] : [90, 120, 160, 0.22];
-  const red = dark ? [248, 113, 113, 0.5] : [220, 80, 80, 0.55];
-  const L = [], D = [];
-  const ruled = (sp, top) => { for (let y = top; y < h - 20; y += sp) L.push([0, y, w, y, line, 0.6]); };
-  switch (paper.t) {
-    case 'ruled': ruled(24, 72); break;
-    case 'narrow': ruled(18, 60); break;
-    case 'grid': for (let x = 18; x < w; x += 18) L.push([x, 0, x, h, soft, 0.5]); for (let y = 18; y < h; y += 18) L.push([0, y, w, y, soft, 0.5]); break;
-    case 'dots': for (let y = 18; y < h; y += 18) for (let x = 18; x < w; x += 18) D.push([x, y, 0.85, dark ? [255, 255, 255, 0.3] : [80, 100, 130, 0.45]]); break;
-    case 'cornell': ruled(24, 72); L.push([w * 0.3, 48, w * 0.3, h - 144, red, 0.9]); L.push([0, h - 144, w, h - 144, red, 0.9]); L.push([0, 48, w, 48, red, 0.9]); break;
-  }
-  return { lines: L, dots: D };
-}
-function drawPaper(ctx, w, h, paper) {
-  ctx.fillStyle = paper.c; ctx.fillRect(0, 0, w, h);
-  if (paper.x) drawTexture(ctx, w, h, isDark(paper.c));
-  const g = paperGeometry(w, h, paper);
+const rgba = c => `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;
+function drawPaper(ctx, w, h, paper, onImg) {
+  ctx.fillStyle = paper.c || '#ffffff'; ctx.fillRect(0, 0, w, h);
+  if (paper.t === 'img' && paper.src) { const im = getImg(paper.src, onImg); if (im) ctx.drawImage(im, 0, 0, w, h); }
+  if (paper.x) drawTexture(ctx, w, h, isDark(paper.c || '#ffffff'));
+  const g = TP.paperGeometry(w, h, paper);
+  ctx.lineCap = 'butt';
   for (const [x1, y1, x2, y2, c, lw] of g.lines) {
-    ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; ctx.lineWidth = lw;
+    ctx.strokeStyle = rgba(c); ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
-  for (const [x, y, r, c] of g.dots) {
-    ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  for (const [x, y, r, c] of g.dots) { ctx.fillStyle = rgba(c); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  for (const [x, y, rw, rh, c, lw, fill] of g.rects) {
+    if (fill) { ctx.fillStyle = rgba(fill); ctx.fillRect(x, y, rw, rh); }
+    ctx.strokeStyle = rgba(c); ctx.lineWidth = lw; ctx.strokeRect(x, y, rw, rh);
+  }
+  for (const [x, y, str, size, c, bold] of g.texts) {
+    ctx.fillStyle = rgba(c); ctx.font = `${bold ? '700 ' : ''}${size}px Helvetica, Arial, sans-serif`; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(str, x, y);
   }
 }
 
@@ -410,7 +402,7 @@ function drawContent(ctx, page, k, { exclude = null, onImg = null } = {}) {
   for (const it of page.items) {
     if (it.type !== 'img' || (exclude && exclude.items.has(it.id))) continue;
     const im = getImg(it.src, onImg);
-    if (im) ctx.drawImage(im, it.x, it.y, it.w, it.h);
+    if (im) { ctx.globalAlpha = it.o ?? 1; ctx.drawImage(im, it.x, it.y, it.w, it.h); ctx.globalAlpha = 1; }
     else { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(it.x, it.y, it.w, it.h); }
   }
   const play = ED.play, dark = pageDark(page);
@@ -541,18 +533,26 @@ async function deleteNote(doc) {
   await DB.del('docs', doc.id); await DB.del('meta', doc.id);
 }
 
-function blankPage(paper, size) {
-  const [w, h] = PAGE_SIZES[size || S.pageSize] || PAGE_SIZES.letter;
-  return { id: uid(), w, h, paper: { t: paper?.t || S.paperType, c: paper?.c || S.paperColor, x: paper ? (paper.x ? 1 : 0) : (S.paperTex ? 1 : 0) }, pdf: null, strokes: [], items: [] };
+function defaultPaper() {
+  const p = { t: S.paperType, c: S.paperColor, x: S.paperTex ? 1 : 0 };
+  if (S.paperSp) p.sp = S.paperSp;
+  if (S.paperType === 'img' && S.paperSrc) p.src = S.paperSrc;
+  return p;
 }
+function blankPage(paper, dims) {
+  const [w, h] = dims || TP.dimsOf(S.pageSize, S.pageLand);
+  return { id: uid(), w, h, paper: Object.assign({}, paper || defaultPaper()), pdf: null, strokes: [], items: [] };
+}
+const pageLike = cur => (cur.pdf ? blankPage() : blankPage(cur.paper, [cur.w, cur.h]));
 function metaOf(n) {
   const txt = n.pages.flatMap(p => p.items.filter(i => i.type === 'text').map(i => i.text)).join(' ').slice(0, 3000);
   return { id: n.id, title: n.title, folder: n.folder || null, created: n.created, updated: n.updated, count: n.pages.length, hasPdf: n.pages.some(p => p.pdf), thumb: n._thumb || null, txt };
 }
-async function newNote() {
+function newNote() { openTemplates({ mode: 'new' }); }
+async function createNote(paper, dims) {
   const d = new Date();
   const n = { id: uid(), title: `Nota ${d.toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })} ${d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`,
-    folder: LIB.folder !== 'all' && LIB.folder !== 'none' ? LIB.folder : null, created: Date.now(), updated: Date.now(), pages: [blankPage()], recs: [] };
+    folder: LIB.folder !== 'all' && LIB.folder !== 'none' ? LIB.folder : null, created: Date.now(), updated: Date.now(), pages: [blankPage(paper, dims)], recs: [] };
   await DB.put('docs', n); await DB.put('meta', metaOf(n));
   openNote(n.id, n);
 }
@@ -705,7 +705,7 @@ async function drawBg(el) {
   const c = el._bg, page = el._page, k = el._k;
   const ctx = c.getContext('2d');
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  if (!page.pdf) { drawPaper(ctx, page.w, page.h, page.paper || { t: 'blank', c: '#fff' }); return; }
+  if (!page.pdf) { drawPaper(ctx, page.w, page.h, page.paper || { t: 'blank', c: '#fff' }, () => { if (el._mounted && el._bg === c) drawBg(el); }); return; }
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.w, page.h);
   const tok = el._bgTok = (el._bgTok || 0) + 1;
   el.classList.add('loading');
@@ -852,7 +852,7 @@ function setTool(t) {
   curTool = t; saveT();
   $$('#toolbar .tool[data-tool]').forEach(b => {
     b.classList.toggle('on', b.dataset.tool === t);
-    const cb = $('.cb', b); if (cb) cb.style.background = T[b.dataset.tool].color;
+    const c = T[b.dataset.tool].color; if (c) b.style.setProperty('--tc', c);
   });
   renderToolOpts();
 }
@@ -934,15 +934,68 @@ $('#toolbar').addEventListener('click', e => {
   if (e.target.closest('[data-paste]')) { pasteClip(); return; }
   if (e.target.closest('#btnFav')) favPopover(e.target.closest('#btnFav'));
 });
-const BIG_PALETTE = ['#000000', '#374151', '#6b7280', '#9ca3af', '#ffffff', '#7f1d1d', '#dc2626', '#f97316', '#f59e0b', '#facc15', '#fde047', '#84cc16', '#22c55e', '#047857', '#14b8a6', '#06b6d4', '#0ea5e9', '#1d4ed8', '#1e3a8a', '#6366f1', '#7c3aed', '#a855f7', '#ec4899', '#f9a8d4', '#86efac', '#93c5fd', '#fdba74', '#c4b5fd', '#78350f', '#a16207'];
+function hsl2hex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function hsv2hex(h, s, v) {
+  const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+}
+function hex2hsv(hex) {
+  const [r, g, b] = G.hexToRgb(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx];
+}
+let _bigPal = null;
+function bigPalette() {
+  if (_bigPal) return _bigPal;
+  const rows = [['#000000', '#1f2937', '#374151', '#4b5563', '#6b7280', '#9ca3af', '#d1d5db', '#ffffff']];
+  for (const h of [0, 14, 28, 40, 52, 75, 100, 140, 168, 188, 205, 222, 245, 268, 290, 315, 335]) {
+    const s = h >= 40 && h <= 75 ? 90 : 78;
+    rows.push([18, 28, 38, 48, 58, 68, 79, 89].map(l => hsl2hex(h, s, l)));
+  }
+  rows.push(['#3b2412', '#5c3a1e', '#7c4f2a', '#9c6b3e', '#b98a5a', '#d2ab80', '#e6cba8', '#f4e6d2']);
+  return (_bigPal = rows.flat());
+}
 function colorEditPopover(anchor, idx) {
   const t = T[curTool];
-  const rec = (S.recent || []).filter(c => !BIG_PALETTE.includes(c)).slice(0, 6);
-  popover(anchor, `${rec.length ? `<div class="ph">Recientes</div><div class="pal">${rec.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>` : ''}<div class="ph">Cambiar este color</div><div class="pal">${BIG_PALETTE.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
-    <div class="row"><label>Personalizado</label><input type="color" id="cc" value="${t.palette[idx]}"></div>`, pop => {
+  const rec = (S.recent || []).slice(0, 8);
+  const cur = t.palette[idx];
+  let [hh, ss, vv] = hex2hsv(cur);
+  popover(anchor, `<div class="seg" style="margin-bottom:8px"><button data-ct="pal" class="on">Paleta</button><button data-ct="spec">Espectro</button></div>
+    <div id="cpal">${rec.length ? `<div class="ph">Recientes</div><div class="pal8">${rec.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>` : ''}
+      <div class="ph">120 colores</div><div class="pal8">${bigPalette().map(c => `<button class="sw ${c === cur ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+    <div id="cspec" class="hidden"><canvas id="sv" width="300" height="180" style="width:100%;border-radius:10px;touch-action:none;display:block"></canvas>
+      <input type="range" id="hue" min="0" max="359" value="${Math.round(hh)}" class="huebar">
+      <div class="row"><span class="sw" id="cprev" style="width:38px;height:38px;background:${cur}"></span><input class="field" id="hex" value="${cur}" maxlength="7" style="font-family:var(--mono);width:110px"><span style="flex:1"></span><button class="btn primary" id="cuse">Usar</button></div></div>`, pop => {
+    pop.style.width = '330px';
     const set = c => { t.palette[idx] = c; t.color = c; saveT(); setTool(curTool); };
-    pop.addEventListener('click', e => { const s = e.target.closest('[data-c]'); if (s) { set(s.dataset.c); closePop(); } });
-    $('#cc', pop).addEventListener('input', e => set(e.target.value));
+    const sv = $('#sv', pop), ctx = sv.getContext('2d');
+    const drawSV = () => {
+      const g1 = ctx.createLinearGradient(0, 0, sv.width, 0); g1.addColorStop(0, '#fff'); g1.addColorStop(1, hsv2hex(hh, 1, 1));
+      ctx.fillStyle = g1; ctx.fillRect(0, 0, sv.width, sv.height);
+      const g2 = ctx.createLinearGradient(0, 0, 0, sv.height); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, '#000');
+      ctx.fillStyle = g2; ctx.fillRect(0, 0, sv.width, sv.height);
+      const x = ss * sv.width, y = (1 - vv) * sv.height;
+      ctx.strokeStyle = vv > 0.5 ? '#000' : '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
+    };
+    const upd = () => { const c = hsv2hex(hh, ss, vv); $('#cprev', pop).style.background = c; $('#hex', pop).value = c; drawSV(); return c; };
+    drawSV();
+    pop.addEventListener('click', e => {
+      const tb = e.target.closest('[data-ct]');
+      if (tb) { $$('[data-ct]', pop).forEach(b => b.classList.toggle('on', b === tb)); $('#cpal', pop).classList.toggle('hidden', tb.dataset.ct !== 'pal'); $('#cspec', pop).classList.toggle('hidden', tb.dataset.ct !== 'spec'); drawSV(); return; }
+      const s = e.target.closest('[data-c]'); if (s) { set(s.dataset.c); addRecent(s.dataset.c); closePop(); return; }
+      if (e.target.closest('#cuse')) { const c = $('#hex', pop).value; if (/^#[0-9a-f]{6}$/i.test(c)) { set(c.toLowerCase()); addRecent(c.toLowerCase()); closePop(); } }
+    });
+    const pick = ev => { const r = sv.getBoundingClientRect(); ss = clamp((ev.clientX - r.left) / r.width, 0, 1); vv = clamp(1 - (ev.clientY - r.top) / r.height, 0, 1); set(upd()); };
+    sv.addEventListener('pointerdown', ev => { ev.preventDefault(); try { sv.setPointerCapture(ev.pointerId); } catch (_) {} pick(ev); sv.onpointermove = pick; });
+    sv.addEventListener('pointerup', () => { sv.onpointermove = null; });
+    $('#hue', pop).addEventListener('input', ev => { hh = +ev.target.value; set(upd()); });
+    $('#hex', pop).addEventListener('input', ev => { const c = ev.target.value; if (/^#[0-9a-f]{6}$/i.test(c)) { [hh, ss, vv] = hex2hsv(c); $('#hue', pop).value = Math.round(hh); $('#cprev', pop).style.background = c; drawSV(); } });
   });
 }
 function sizeEditPopover(anchor, idx) {
@@ -1059,7 +1112,14 @@ function onDown(e) {
     ED.penDown = true; cancelGesture();
     if (!S.penSeen) { S.penSeen = true; if (S.fingerDraw) { S.fingerDraw = false; toast('Apple Pencil detectado: ahora el dedo desplaza y el lápiz escribe'); } saveS(); }
   }
-  if (e.pointerType === 'touch' && (!S.fingerDraw || ED.penDown || GS.fingers > 1)) return;
+  // con el dedo también se puede mover y escalar lo seleccionado (imágenes, trazos, texto)
+  let hit = null;
+  if (el && el._mounted && ED.sel && ED.sel.el === el && P.id === null) {
+    const r = el.getBoundingClientRect();
+    hit = selHit(el, (e.clientX - r.left) / el._ppu, (e.clientY - r.top) / el._ppu, el._ppu);
+  }
+  if (e.pointerType === 'touch' && !hit && (!S.fingerDraw || penActive() || GS.fingers > 1)) return;
+  if (e.pointerType === 'touch' && hit && penActive()) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   if (P.id !== null) return;
   if (ED.text) { commitText(); if (curTool !== 'text') return; }
@@ -1069,6 +1129,7 @@ function onDown(e) {
   P = { id: e.pointerId, el, page: el._page, rect: el.getBoundingClientRect(), ppu: el._ppu, ptype: e.pointerType, t0: now(), cx: e.clientX, cy: e.clientY, moved: false };
   const [x, y] = toPage(e);
   P.x0 = x; P.y0 = y;
+  if (hit) { startSelOp(x, y, hit); return; }
   switch (curTool) {
     case 'pen': case 'ball': case 'pencil': case 'hl': startStroke(x, y, e); break;
     case 'eraser': startErase(x, y); break;
@@ -1114,6 +1175,9 @@ function onUp(e) {
   P = { id: null };
 }
 addEventListener('pointerup', e => { if (e.pointerType === 'pen') ED.penDown = false; }, true);
+addEventListener('pointercancel', e => { if (e.pointerType === 'pen') ED.penDown = false; }, true);
+// El lápiz cuenta como apoyado solo mientras dibuja algo: así un pointercancel perdido no bloquea los gestos
+function penActive() { return ED.penDown && P.id !== null && P.ptype === 'pen'; }
 function cancelPointerOp() {
   if (P.id === null) return;
   clearTimeout(P.holdT);
@@ -1348,12 +1412,8 @@ function endErase() {
 
 // ---------- Lazo y selección ----------
 function startLasso(x, y) {
-  const s = ED.sel;
-  if (s && s.el === P.el) {
-    const b = s.bb, hr = 22 / P.ppu;
-    if (Math.hypot(x - b.x1, y - b.y1) < hr) { beginTransform('scale', x, y); return; }
-    if (x > b.x0 - 6 && x < b.x1 + 6 && y > b.y0 - 6 && y < b.y1 + 6) { beginTransform('move', x, y); return; }
-  }
+  const hit = selHit(P.el, x, y, P.ppu);
+  if (hit) { startSelOp(x, y, hit); return; }
   clearSelection();
   P.type = 'lasso'; P.poly = [[x, y]];
   attachLive(P.el); liveFrame();
@@ -1404,32 +1464,56 @@ function selBBox(el, ids, items) {
   for (const it of page.items) if (items.has(it.id)) { const h = it.type === 'text' ? textHeight(el, it) : it.h; x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); x1 = Math.max(x1, it.x + it.w); y1 = Math.max(y1, it.y + h); }
   return { x0, y0, x1, y1 };
 }
+function selCorners(b) { return [['nw', b.x0, b.y0, b.x1, b.y1], ['ne', b.x1, b.y0, b.x0, b.y1], ['se', b.x1, b.y1, b.x0, b.y0], ['sw', b.x0, b.y1, b.x1, b.y0]]; }
+// Toca dentro de la selección (o en una esquina): mover o escalar. Funciona con lápiz o dedo.
+function selHit(el, x, y, ppu) {
+  const s = ED.sel; if (!s || s.el !== el) return null;
+  const b = s.bb, hr = 26 / ppu;
+  for (const [, cx, cy, ax, ay] of selCorners(b)) if (Math.hypot(x - cx, y - cy) < hr) return { kind: 'scale', anchor: [ax, ay], corner: [cx, cy] };
+  if (x > b.x0 - 8 && x < b.x1 + 8 && y > b.y0 - 8 && y < b.y1 + 8) return { kind: 'move' };
+  return null;
+}
+function startSelOp(x, y, hit) {
+  if (hit.kind === 'scale') beginTransform('scale', x, y, hit.anchor, hit.corner);
+  else beginTransform('move', x, y);
+}
 function select(el, ids, items) {
   clearSelection();
   ED.sel = { el, page: el._page, ids, items, bb: null };
   renderItems(el);
   ED.sel.bb = selBBox(el, ids, items);
-  const box = document.createElement('div'); box.className = 'selbox'; box.innerHTML = '<div class="h"></div>';
+  const box = document.createElement('div'); box.className = 'selbox';
+  box.innerHTML = '<div class="h nw"></div><div class="h ne"></div><div class="h se"></div><div class="h sw"></div>';
   const menu = document.createElement('div'); menu.className = 'selmenu';
-  const pal = T.pen.palette.slice(0, 5);
-  menu.innerHTML = pal.map(c => `<button class="sw" data-sc="${c}" style="background:${c}"></button>`).join('') +
-    '<button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="cut">Cortar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
+  const page = el._page;
+  const onlyImg = !ids.size && items.size === 1 && page.items.find(i => items.has(i.id))?.type === 'img';
+  ED.sel.img = onlyImg ? [...items][0] : null;
+  if (onlyImg) {
+    menu.innerHTML = '<button data-sa="crop">✂︎ Recortar</button><button data-sa="rot">↻ Girar</button><button data-sa="op">Opacidad</button><button data-sa="front">Al frente</button><button data-sa="back">Atrás</button><button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
+  } else {
+    const pal = T.pen.palette.slice(0, 6);
+    menu.innerHTML = pal.map(c => `<button class="sw" data-sc="${c}" style="background:${c}"></button>`).join('') +
+      '<button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="cut">Cortar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
+  }
   menu.addEventListener('click', e => {
     const c = e.target.closest('[data-sc]'); if (c) { recolorSel(c.dataset.sc); return; }
-    const a = e.target.closest('[data-sa]')?.dataset.sa;
+    const b = e.target.closest('[data-sa]'), a = b?.dataset.sa;
     if (a === 'dup') dupSel(); if (a === 'copy') { copySel(); toast('Copiado'); } if (a === 'cut') { copySel(); deleteSel(); } if (a === 'del') deleteSel();
+    if (a === 'crop') openCrop(); if (a === 'rot') rotateImage(); if (a === 'op') imgOpacity(b);
+    if (a === 'front' || a === 'back') reorderImg(a === 'front');
   });
   el.append(box, menu);
   ED.sel.box = box; ED.sel.menu = menu;
   repositionSel();
 }
-function repositionSel(dx = 0, dy = 0, f = 1) {
+function repositionSel(dx = 0, dy = 0, f = 1, anchor) {
   const s = ED.sel; if (!s) return;
-  const ppu = s.el._ppu, b = s.bb;
-  const x0 = b.x0 + dx, y0 = b.y0 + dy, w = (b.x1 - b.x0) * f, h = (b.y1 - b.y0) * f;
+  const ppu = s.el._ppu, b = s.bb, [ax, ay] = anchor || [b.x0, b.y0];
+  const xa = ax + (b.x0 - ax) * f + dx, xb = ax + (b.x1 - ax) * f + dx, ya = ay + (b.y0 - ay) * f + dy, yb = ay + (b.y1 - ay) * f + dy;
+  const x0 = Math.min(xa, xb), y0 = Math.min(ya, yb), w = Math.abs(xb - xa), h = Math.abs(yb - ya);
   Object.assign(s.box.style, { left: x0 * ppu - 4 + 'px', top: y0 * ppu - 4 + 'px', width: w * ppu + 8 + 'px', height: h * ppu + 8 + 'px' });
-  const my = y0 * ppu - 52;
-  Object.assign(s.menu.style, { left: clamp((x0 + w / 2) * ppu, 150, s.el.clientWidth - 150) + 'px', top: (my < 4 ? (y0 + h) * ppu + 16 : my) + 'px' });
+  const my = y0 * ppu - 56, half = Math.min(s.menu.offsetWidth / 2 || 160, s.el.clientWidth / 2);
+  Object.assign(s.menu.style, { left: clamp((x0 + w / 2) * ppu, half + 4, s.el.clientWidth - half - 4) + 'px', top: (my < 4 ? (y0 + h) * ppu + 18 : my) + 'px' });
 }
 function clearSelection() {
   const s = ED.sel; if (!s) return;
@@ -1437,14 +1521,15 @@ function clearSelection() {
   s.box.remove(); s.menu.remove(); s.float && s.float.remove();
   if (s.el._mounted) { renderItems(s.el); if (s.floating) renderInk(s.el); }
 }
-function beginTransform(kind, x, y) {
+function beginTransform(kind, x, y, anchor, corner) {
   const s = ED.sel, el = s.el, k = el._k, ppu = el._ppu, m = 4;
-  P.type = kind; P.sx = x; P.sy = y; P.dx = 0; P.dy = 0; P.f = 1;
-  const b = s.bb, w = b.x1 - b.x0 + 2 * m, h = b.y1 - b.y0 + 2 * m;
+  const b = s.bb, [ax, ay] = anchor || [b.x0, b.y0];
+  P.type = kind; P.sx = x; P.sy = y; P.dx = 0; P.dy = 0; P.f = 1; P.ax = ax; P.ay = ay; P.corner = corner || [b.x1, b.y1];
+  const w = b.x1 - b.x0 + 2 * m, h = b.y1 - b.y0 + 2 * m;
   const c = document.createElement('canvas'); c.className = 'float';
   const kk = Math.min(k, Math.sqrt(8e6 / (w * h)));
   c.width = Math.max(1, Math.round(w * kk)); c.height = Math.max(1, Math.round(h * kk));
-  Object.assign(c.style, { left: (b.x0 - m) * ppu + 'px', top: (b.y0 - m) * ppu + 'px', width: w * ppu + 'px', height: h * ppu + 'px', transformOrigin: `${m * ppu}px ${m * ppu}px` });
+  Object.assign(c.style, { left: (b.x0 - m) * ppu + 'px', top: (b.y0 - m) * ppu + 'px', width: w * ppu + 'px', height: h * ppu + 'px', transformOrigin: `${(ax - b.x0 + m) * ppu}px ${(ay - b.y0 + m) * ppu}px` });
   const ctx = c.getContext('2d');
   ctx.setTransform(kk, 0, 0, kk, -(b.x0 - m) * kk, -(b.y0 - m) * kk);
   const page = s.page;
@@ -1454,33 +1539,33 @@ function beginTransform(kind, x, y) {
   s.float = c; s.floating = true;
   renderInk(el);
   s.txEls = [...el.querySelectorAll('.tx')].filter(d => s.items.has(d.dataset.id));
-  s.txEls.forEach(d => { const it = page.items.find(i => i.id === d.dataset.id); d.style.transformOrigin = `${(b.x0 - it.x) * ppu}px ${(b.y0 - it.y) * ppu}px`; });
+  s.txEls.forEach(d => { const it = page.items.find(i => i.id === d.dataset.id); d.style.transformOrigin = `${(ax - it.x) * ppu}px ${(ay - it.y) * ppu}px`; });
   s.menu.style.display = 'none';
 }
+function applyXf() {
+  const s = ED.sel; if (!s || !s.float) return;
+  const ppu = s.el._ppu;
+  const t = `translate(${P.dx * ppu}px,${P.dy * ppu}px) scale(${P.f})`;
+  s.float.style.transform = t; s.txEls.forEach(d => (d.style.transform = t));
+  repositionSel(P.dx, P.dy, P.f, [P.ax, P.ay]);
+}
 function moveSel(x, y) {
-  const s = ED.sel, ppu = s.el._ppu, b = s.bb;
-  if (P.type === 'move') {
-    P.dx = x - P.sx; P.dy = y - P.sy;
-    const t = `translate(${P.dx * ppu}px,${P.dy * ppu}px)`;
-    s.float.style.transform = t; s.txEls.forEach(d => (d.style.transform = t));
-    repositionSel(P.dx, P.dy, 1);
-  } else {
-    const W = b.x1 - b.x0, H = b.y1 - b.y0;
-    const f = clamp(((x - b.x0) * W + (y - b.y0) * H) / (W * W + H * H || 1), 0.1, 10);
-    P.f = f;
-    s.float.style.transform = `scale(${f})`; s.txEls.forEach(d => (d.style.transform = `scale(${f})`));
-    repositionSel(0, 0, f);
+  if (P.type === 'move') { P.dx = x - P.sx; P.dy = y - P.sy; }
+  else {
+    const vx = P.corner[0] - P.ax, vy = P.corner[1] - P.ay;
+    P.f = clamp(((x - P.ax) * vx + (y - P.ay) * vy) / (vx * vx + vy * vy || 1), 0.08, 12);
   }
+  applyXf();
 }
 function endSel(cancel) {
   const s = ED.sel; if (!s) return;
-  const page = s.page, b = s.bb, dx = P.dx || 0, dy = P.dy || 0, f = P.f || 1;
+  const page = s.page, dx = P.dx || 0, dy = P.dy || 0, f = P.f || 1, ax = P.ax ?? s.bb.x0, ay = P.ay ?? s.bb.y0;
   s.float && s.float.remove(); s.float = null; s.floating = false;
   s.txEls && s.txEls.forEach(d => { d.style.transform = ''; });
   s.menu.style.display = '';
   const moved = Math.abs(dx) + Math.abs(dy) > 0.5 || Math.abs(f - 1) > 0.01;
   if (cancel || !moved) { renderInk(s.el); repositionSel(); return; }
-  const fx = x => b.x0 + (x - b.x0) * f + dx, fy = y => b.y0 + (y - b.y0) * f + dy;
+  const fx = x => ax + (x - ax) * f + dx, fy = y => ay + (y - ay) * f + dy;
   const strokes = page.strokes.map(st => {
     if (!s.ids.has(st.id)) return st;
     const sd = strideOf(st), p = st.p.slice();
@@ -1497,6 +1582,43 @@ function endSel(cancel) {
   renderInk(s.el); renderItems(s.el);
   s.bb = selBBox(s.el, s.ids, s.items);
   repositionSel();
+}
+// Pellizco con dos dedos sobre la selección: escala y mueve (sin hacer zoom a la hoja)
+function startSelPinch(f) {
+  const s = ED.sel; if (!s || !s.el._mounted) return false;
+  const [a, b2] = f, el = s.el, r = el.getBoundingClientRect(), ppu = el._ppu;
+  const mx = (a.clientX + b2.clientX) / 2, my = (a.clientY + b2.clientY) / 2;
+  const ux = (mx - r.left) / ppu, uy = (my - r.top) / ppu, b = s.bb, pad = 30 / ppu;
+  if (ux < b.x0 - pad || ux > b.x1 + pad || uy < b.y0 - pad || uy > b.y1 + pad) return false;
+  P = { id: 'pinch', el, page: el._page, rect: r, ppu, ptype: 'touch', t0: now() };
+  beginTransform('scale', ux, uy, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
+  GS.mode = 'selpinch'; GS.d0 = Math.hypot(a.clientX - b2.clientX, a.clientY - b2.clientY) || 1; GS.m0 = [mx, my];
+  return true;
+}
+function moveSelPinch(f) {
+  const [a, b2] = f;
+  const d = Math.hypot(a.clientX - b2.clientX, a.clientY - b2.clientY);
+  const mx = (a.clientX + b2.clientX) / 2, my = (a.clientY + b2.clientY) / 2;
+  P.f = clamp(d / GS.d0, 0.08, 12); P.dx = (mx - GS.m0[0]) / P.ppu; P.dy = (my - GS.m0[1]) / P.ppu;
+  applyXf();
+}
+// Toque con un dedo: selecciona la imagen tocada; fuera de la selección, la quita
+function fingerTap(cx, cy) {
+  for (const el of ED.els.values()) {
+    if (!el._mounted) continue;
+    const r = el.getBoundingClientRect();
+    if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
+    const x = (cx - r.left) / el._ppu, y = (cy - r.top) / el._ppu, page = el._page;
+    for (let i = page.items.length - 1; i >= 0; i--) {
+      const it = page.items[i];
+      if (it.type === 'img' && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h) {
+        if (curTool !== 'lasso') setTool('lasso');
+        select(el, new Set(), new Set([it.id])); buzz(12); return true;
+      }
+    }
+  }
+  if (ED.sel) clearSelection();
+  return false;
 }
 function recolorSel(c) {
   const s = ED.sel, page = s.page;
@@ -1540,6 +1662,144 @@ function pasteClip() {
   clearSelection(); renderInk(el); renderItems(el);
   setTool('lasso');
   select(el, new Set(ns.map(x => x.id)), new Set(ni.map(x => x.id)));
+}
+
+// ---------- Edición de imágenes ----------
+function selImgItem() { const s = ED.sel; return s && s.img ? s.page.items.find(i => i.id === s.img) : null; }
+async function loadImgEl(src) { getImg(src); return IMGS.get(src).p; }
+async function saveCanvasAsImg(canvas, png) {
+  const blob = await new Promise(r => canvas.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.9));
+  const id = uid();
+  await DB.put('blobs', { id, type: blob.type, buf: await blob.arrayBuffer() });
+  return id;
+}
+async function replaceImg(it, patch) {
+  const s = ED.sel, el = s.el, page = s.page;
+  const n = Object.assign({}, it, patch);
+  setContent(page, null, page.items.map(i => (i.id === it.id ? n : i)));
+  renderInk(el);
+  select(el, new Set(), new Set([n.id]));
+}
+// gira la imagen 90° (horario) alrededor de su centro
+async function rotateImage(deg = 90) {
+  const it = selImgItem(); if (!it) return;
+  const im = await loadImgEl(it.src); if (!im) return;
+  const rec = await DB.get('blobs', it.src), png = rec && rec.type === 'image/png';
+  const c = document.createElement('canvas'); c.width = im.naturalHeight; c.height = im.naturalWidth;
+  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2);
+  const src = await saveCanvasAsImg(c, png);
+  const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  await replaceImg(it, { src, w: it.h, h: it.w, x: r2(cx - it.h / 2), y: r2(cy - it.w / 2) });
+}
+function reorderImg(front) {
+  const s = ED.sel, it = selImgItem(); if (!it) return;
+  const page = s.page, rest = page.items.filter(i => i.id !== it.id);
+  setContent(page, null, front ? rest.concat([it]) : [it].concat(rest));
+  renderInk(s.el); toast(front ? 'Imagen al frente' : 'Imagen atrás (debajo de las otras)');
+}
+function imgOpacity(anchor) {
+  const it = selImgItem(); if (!it) return;
+  const v0 = it.o ?? 1;
+  popover(anchor, `<div class="ph">Opacidad de la imagen</div><div class="row"><input type="range" id="io" min="0.1" max="1" step="0.05" value="${v0}"><span class="val" id="iov">${Math.round(v0 * 100)}%</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px">Baja la opacidad para calcar encima de una foto.</div>`, pop => {
+    const inp = $('#io', pop);
+    inp.addEventListener('input', () => { $('#iov', pop).textContent = Math.round(inp.value * 100) + '%'; });
+    inp.addEventListener('change', () => { const cur = selImgItem(); if (cur) replaceImg(cur, { o: +inp.value }); });
+  });
+}
+async function openCrop() {
+  const it = selImgItem(); if (!it) return;
+  const im0 = await loadImgEl(it.src); if (!im0) return;
+  const rec = await DB.get('blobs', it.src), png = rec && rec.type === 'image/png';
+  let src = document.createElement('canvas'); src.width = im0.naturalWidth; src.height = im0.naturalHeight; src.getContext('2d').drawImage(im0, 0, 0);
+  let rot = 0, crop = { x: 0, y: 0, w: 1, h: 1 }, ratio = 0;
+  const w = document.createElement('div'); w.id = 'cropWrap';
+  w.innerHTML = `<header class="thead"><button class="tlink" data-x>Cancelar</button><h2>Recortar imagen</h2><button class="tlink strong" id="cOk">Listo</button></header>
+    <div class="cstage"><div class="cimg"><canvas></canvas><div class="cbox"><i class="ch nw"></i><i class="ch ne"></i><i class="ch se"></i><i class="ch sw"></i><i class="ce n"></i><i class="ce s"></i><i class="ce e"></i><i class="ce w"></i></div></div></div>
+    <div class="cbar"><button class="chip on" data-r="0">Libre</button><button class="chip" data-r="1">1:1</button><button class="chip" data-r="1.3333">4:3</button><button class="chip" data-r="0.75">3:4</button><button class="chip" data-r="1.7778">16:9</button>
+      <span style="flex:1"></span><button class="btn" id="cRot">↻ Girar</button><button class="btn" id="cReset">Restablecer</button></div>`;
+  document.body.append(w);
+  const cv = $('canvas', w), box = $('.cbox', w), wrapImg = $('.cimg', w), stage = $('.cstage', w);
+  function layoutC() {
+    const sw = stage.clientWidth - 40, sh = stage.clientHeight - 40, sc = Math.min(sw / src.width, sh / src.height, 1.5);
+    cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0);
+    wrapImg.style.width = src.width * sc + 'px'; wrapImg.style.height = src.height * sc + 'px';
+    drawBox();
+  }
+  function drawBox() { Object.assign(box.style, { left: crop.x * 100 + '%', top: crop.y * 100 + '%', width: crop.w * 100 + '%', height: crop.h * 100 + '%' }); }
+  function applyRatio() {
+    if (!ratio) return;
+    const W = src.width, H = src.height;
+    let cw = crop.w * W, ch = crop.h * H;
+    if (cw / ch > ratio) cw = ch * ratio; else ch = cw / ratio;
+    const cx = (crop.x + crop.w / 2) * W, cy = (crop.y + crop.h / 2) * H;
+    crop = { x: clamp((cx - cw / 2) / W, 0, 1 - cw / W), y: clamp((cy - ch / 2) / H, 0, 1 - ch / H), w: cw / W, h: ch / H };
+  }
+  layoutC();
+  let drag = null;
+  wrapImg.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const r = wrapImg.getBoundingClientRect(), h = e.target.classList;
+    const mode = h.contains('ch') || h.contains('ce') ? [...h].find(c => ['nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w'].includes(c)) : (e.target === box ? 'move' : null);
+    if (!mode) return;
+    drag = { mode, sx: e.clientX, sy: e.clientY, c0: { ...crop }, r };
+    try { wrapImg.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  wrapImg.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.sx) / drag.r.width, dy = (e.clientY - drag.sy) / drag.r.height, c0 = drag.c0, MIN = 0.04;
+    let { x, y, w: cw, h: ch } = c0;
+    const md = drag.mode;
+    if (md === 'move') { x = clamp(c0.x + dx, 0, 1 - c0.w); y = clamp(c0.y + dy, 0, 1 - c0.h); }
+    else {
+      if (md.includes('w')) { x = clamp(c0.x + dx, 0, c0.x + c0.w - MIN); cw = c0.x + c0.w - x; }
+      if (md.includes('e')) { cw = clamp(c0.w + dx, MIN, 1 - c0.x); }
+      if (md.includes('n')) { y = clamp(c0.y + dy, 0, c0.y + c0.h - MIN); ch = c0.y + c0.h - y; }
+      if (md.includes('s')) { ch = clamp(c0.h + dy, MIN, 1 - c0.y); }
+      if (ratio) {
+        const W = src.width, H = src.height;
+        if (md === 'n' || md === 's') cw = ch * H * ratio / W; else ch = cw * W / ratio / H;
+        if (x + cw > 1) cw = 1 - x; if (y + ch > 1) ch = 1 - y;
+        if (md.includes('n')) y = c0.y + c0.h - ch;
+        if (md.includes('w')) x = c0.x + c0.w - cw;
+      }
+    }
+    crop = { x, y, w: cw, h: ch }; drawBox();
+  });
+  wrapImg.addEventListener('pointerup', () => { drag = null; });
+  w.addEventListener('click', async e => {
+    if (e.target.closest('[data-x]')) { w.remove(); return; }
+    const rb = e.target.closest('[data-r]');
+    if (rb) { ratio = +rb.dataset.r; $$('[data-r]', w).forEach(b => b.classList.toggle('on', b === rb)); applyRatio(); drawBox(); return; }
+    if (e.target.closest('#cRot')) {
+      const n = document.createElement('canvas'); n.width = src.height; n.height = src.width;
+      const x = n.getContext('2d'); x.translate(n.width / 2, n.height / 2); x.rotate(Math.PI / 2); x.drawImage(src, -src.width / 2, -src.height / 2);
+      src = n; rot = (rot + 90) % 360; crop = { x: 0, y: 0, w: 1, h: 1 }; applyRatio(); layoutC(); return;
+    }
+    if (e.target.closest('#cReset')) {
+      src = document.createElement('canvas'); src.width = im0.naturalWidth; src.height = im0.naturalHeight; src.getContext('2d').drawImage(im0, 0, 0);
+      rot = 0; crop = { x: 0, y: 0, w: 1, h: 1 }; ratio = 0; $$('[data-r]', w).forEach(b => b.classList.toggle('on', b.dataset.r === '0')); layoutC(); return;
+    }
+    if (e.target.closest('#cOk')) {
+      const full = crop.x < 0.001 && crop.y < 0.001 && crop.w > 0.999 && crop.h > 0.999;
+      if (full && !rot) { w.remove(); return; }
+      busy('Recortando…');
+      const px = Math.round(crop.x * src.width), py = Math.round(crop.y * src.height);
+      const pw = Math.max(1, Math.round(crop.w * src.width)), ph = Math.max(1, Math.round(crop.h * src.height));
+      const out = document.createElement('canvas'); out.width = pw; out.height = ph;
+      out.getContext('2d').drawImage(src, px, py, pw, ph, 0, 0, pw, ph);
+      const id = await saveCanvasAsImg(out, png);
+      // misma escala en la hoja: unidades por píxel de la imagen original
+      const upp = it.w / im0.naturalWidth;
+      const nw = r2(pw * upp), nh = r2(ph * upp);
+      let nx, ny;
+      if (rot) { nx = r2(it.x + it.w / 2 - nw / 2); ny = r2(it.y + it.h / 2 - nh / 2); }
+      else { nx = r2(it.x + px * upp); ny = r2(it.y + py * upp); }
+      busy(false); w.remove();
+      await replaceImg(it, { src: id, x: nx, y: ny, w: nw, h: nh });
+      toast('Imagen recortada');
+    }
+  });
+  addEventListener('resize', layoutC, { once: true });
 }
 
 // ---------- Texto ----------
@@ -1632,7 +1892,14 @@ scroller.addEventListener('touchstart', e => {
   const f = fingers(e);
   if (f.length === [...e.changedTouches].length) { GS.max = 0; GS.moved = false; GS.t0 = now(); }
   GS.fingers = f.length; GS.max = Math.max(GS.max, f.length);
-  if (ED.penDown) {
+  const selOp = P.id !== null && P.ptype === 'touch' && (P.type === 'move' || P.type === 'scale');
+  if (selOp && f.length === 1) { GS.mode = null; return; }
+  if (f.length === 2 && ED.sel && !penActive() && GS.mode !== 'selpinch') {
+    if (selOp) { endSel(true); P = { id: null }; }
+    if (startSelPinch(f)) return;
+  }
+  if (GS.mode === 'selpinch') return;
+  if (penActive()) {
     // QuickShape: un dedo apoyado mientras el lápiz sostiene la forma = forma perfecta
     if (P.type === 'stroke' && P.shape && !P.shapeAuto && !P.constrain) { P.constrain = true; buzz(10); liveFrame(); }
     GS.mode = null; return;
@@ -1671,7 +1938,8 @@ function startPinch(f) {
 scroller.addEventListener('touchmove', e => {
   if ([...e.changedTouches].some(t => t.touchType === 'stylus')) { if (!e.target.closest('textarea')) e.preventDefault(); return; }
   const f = fingers(e);
-  if (ED.penDown || !GS.mode) return;
+  if (GS.mode === 'selpinch') { e.preventDefault(); if (f.length >= 2) moveSelPinch(f); return; }
+  if (penActive() || !GS.mode) return;
   if (GS.mode === 'pan' && f.length === 1) {
     e.preventDefault();
     const x = f[0].clientX, y = f[0].clientY;
@@ -1733,16 +2001,22 @@ function touchEnd(e) {
   GS.fingers = f.length;
   clearTimeout(GS.lp);
   if ([...e.changedTouches].every(t => t.touchType === 'stylus')) return;
+  if (GS.mode === 'selpinch') {
+    // el pellizco ya se usó: que no cuente como toque de 2 dedos (deshacer)
+    if (f.length < 2) { endSel(); P = { id: null }; GS.moved = true; GS.mode = null; }
+    return;
+  }
   if (f.length > 0) {
     if (GS.mode === 'pinch' && f.length === 1 && !S.fingerDraw) { GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = scroller.scrollLeft; GS.sy = scroller.scrollTop; GS.hist = [[GS.x, GS.y, now()]]; }
     return;
   }
   const dur = now() - GS.t0;
-  if (S.gestures && !GS.moved && !ED.penDown) {
+  if (S.gestures && !GS.moved && !penActive()) {
     if (GS.max === 2 && dur < 320) undo();
     else if (GS.max === 3 && dur < 380) redo();
   }
   if (!GS.moved && GS.max === 4 && dur < 450) toggleFocus();
+  if (!GS.moved && GS.max === 1 && dur < 350 && GS.mode === 'pan' && !penActive()) fingerTap(GS.x, GS.y);
   if (GS.mode === 'pan' && GS.hist && GS.hist.length > 1) {
     const a = GS.hist[0], b = GS.hist[GS.hist.length - 1], dt = b[2] - a[2];
     if (dt > 0 && now() - b[2] < 80) {
@@ -1796,7 +2070,7 @@ $('#btnAdd').onclick = e => {
       const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return;
       closePop();
       const i = currentPageIndex();
-      if (a === 'page') { const cur = ED.note.pages[i]; insertPages(i + 1, [blankPage(cur.pdf ? null : cur.paper, cur.w === 595 ? 'a4' : 'letter')]); }
+      if (a === 'page') insertPages(i + 1, [pageLike(ED.note.pages[i])]);
       if (a === 'dupPage') { const cur = ED.note.pages[i]; insertPages(i + 1, [Object.assign({}, cur, { id: uid(), strokes: cur.strokes.map(s => Object.assign({}, s, { id: uid() })), items: cur.items.map(s => Object.assign({}, s, { id: uid() })) })]); }
       if (a === 'img') insertImage();
       if (a === 'pdf') insertPdfPages();
@@ -1842,7 +2116,7 @@ async function insertImage() {
     busy(false);
     if (!el._mounted) mountPage(el);
     renderInk(el); setTool('lasso'); select(el, new Set(), new Set([it.id]));
-    toast('Arrastra para mover · círculo para redimensionar');
+    toast('Arrastra para mover · esquinas o pellizco para el tamaño · menú para recortar', 3500);
   } catch (e) { busy(false); console.error(e); toast('No se pudo insertar la imagen'); }
 }
 
@@ -1863,7 +2137,7 @@ function openPageManager() {
     const d = t.dataset;
     const before = n.pages.slice();
     if (d.go !== undefined) { closeModal(); scrollToPage(+d.go); return; }
-    if (d.pa === 'add') { closeModal(); const last = n.pages[n.pages.length - 1]; insertPages(n.pages.length, [blankPage(last.pdf ? null : last.paper, last.w === 595 ? 'a4' : 'letter')]); return; }
+    if (d.pa === 'add') { closeModal(); insertPages(n.pages.length, [pageLike(n.pages[n.pages.length - 1])]); return; }
     if (d.pa === 'pdf') { closeModal(); insertPdfPages(); return; }
     let i;
     if (d.up !== undefined && (i = +d.up) > 0) { [n.pages[i - 1], n.pages[i]] = [n.pages[i], n.pages[i - 1]]; }
@@ -1897,55 +2171,176 @@ $('#btnMore').onclick = e => {
       }
       const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return;
       closePop();
-      if (a === 'paper') openPaper();
+      if (a === 'paper') openTemplates({ mode: 'apply' });
       if (a === 'settings') openSettings();
       if (a === 'focus') toggleFocus(true);
     });
   });
 };
-function openPaper() {
-  const i = currentPageIndex(), page = ED.note.pages[i];
-  const cur = page.pdf ? { t: S.paperType, c: S.paperColor, x: S.paperTex ? 1 : 0 } : Object.assign({ x: 0 }, page.paper);
-  let size = page.pdf ? S.pageSize : (page.w === 595 ? 'a4' : 'letter'), scope = 'all';
-  const prev = (cv, paper) => { const x = cv.getContext('2d'); x.setTransform(cv.width / 300, 0, 0, cv.height / 375, 0, 0); drawPaper(x, 300, 375, paper); };
-  const w = modal('Papel y plantilla', `
-    <div class="ph">Temas</div><div class="themes">${PAPER_THEMES.map(([l, p], j) => `<button class="theme-op" data-th="${j}"><canvas width="96" height="120"></canvas>${l}</button>`).join('')}</div>
-    <div class="ph" style="margin-top:14px">Plantilla</div><div class="papers">${PAPERS.map(([t, l]) => `<button class="paper-op" data-t="${t}"><canvas width="120" height="150"></canvas>${l}</button>`).join('')}</div>
-    <div class="ph" style="margin-top:14px">Color</div><div style="display:flex;gap:10px;flex-wrap:wrap">${PAPER_COLORS.map(([c, l]) => `<button class="sw" data-c="${c}" title="${l}" style="width:40px;height:40px;background:${c}"></button>`).join('')}<input type="color" id="pcc" value="${cur.c}" title="Otro color"></div>
-    <div class="tog"><div class="tl">Textura de papel<small>Grano y fibras, como una hoja real</small></div><input type="checkbox" class="sw-t" id="ptx" ${cur.x ? 'checked' : ''}></div>
-    <div class="ph" style="margin-top:14px">Tamaño</div><div class="seg" id="sz"><button data-s="letter">Carta</button><button data-s="a4">A4</button></div>
-    <div class="ph" style="margin-top:14px">Aplicar a</div><div class="seg" id="sc"><button data-sc="page">Esta página</button><button data-sc="all">Todas las páginas</button></div>
-    <div class="tog"><div class="tl">Usar para notas nuevas</div><input type="checkbox" class="sw-t" id="def"></div>
-    <p style="font-size:12px;color:var(--mut)">En papel oscuro la tinta negra se ve blanca, también al exportar. Las páginas de PDF conservan su fondo.</p>`, { footer: '<button class="btn" data-close>Cancelar</button><button class="btn primary" id="apply">Aplicar</button>' });
-  $$('.theme-op', w).forEach(b => prev($('canvas', b), PAPER_THEMES[+b.dataset.th][1]));
-  const sync = () => {
-    $$('.paper-op', w).forEach(b => { b.classList.toggle('on', b.dataset.t === cur.t); prev($('canvas', b), { t: b.dataset.t, c: cur.c, x: cur.x }); });
-    $$('.theme-op', w).forEach(b => { const p = PAPER_THEMES[+b.dataset.th][1]; b.classList.toggle('on', p.t === cur.t && p.c === cur.c && !!p.x === !!cur.x); });
-    $$('[data-c]', w).forEach(b => b.classList.toggle('on', b.dataset.c === cur.c));
-    $$('#sz button', w).forEach(b => b.classList.toggle('on', b.dataset.s === size));
-    $$('#sc button', w).forEach(b => b.classList.toggle('on', b.dataset.sc === scope));
-    $('#ptx', w).checked = !!cur.x;
+// ---------- Pantalla de plantillas (como GoodNotes/Notability) ----------
+function openTemplates({ mode = 'new' } = {}) {
+  closePop(); closeModal();
+  const inEditor = mode === 'apply' && ED.note;
+  const pi = inEditor ? currentPageIndex() : 0, page = inEditor ? ED.note.pages[pi] : null;
+  const base = page && !page.pdf ? page.paper : defaultPaper();
+  const sel = Object.assign({ t: 'ruled', c: '#ffffff', x: 0 }, base);
+  let { key: sizeKey, land } = page && !page.pdf ? TP.sizeOf(page.w, page.h) : { key: S.pageSize in TP.PAGE_SIZES ? S.pageSize : 'letter', land: !!S.pageLand };
+  let tab = 'tpl', cat = (TP.TPL[sel.t] || {}).cat || 'basic', scope = 'all', makeDef = false;
+  const w = document.createElement('div'); w.id = 'tplWrap';
+  document.body.append(w);
+  const dims = () => {
+    let [W, H] = TP.dimsOf(sizeKey, land);
+    if (sel.t === 'img') { const m = (S.myTpl || []).find(t => t.src === sel.src); if (m) H = Math.round(W * m.h / m.w); }
+    return [W, H];
   };
-  sync();
-  w.addEventListener('click', e => {
-    const th = e.target.closest('[data-th]'); if (th) { Object.assign(cur, PAPER_THEMES[+th.dataset.th][1]); sync(); }
-    const t = e.target.closest('[data-t]'); if (t) { cur.t = t.dataset.t; sync(); }
-    const c = e.target.closest('[data-c]'); if (c) { cur.c = c.dataset.c; sync(); }
-    const sz = e.target.closest('[data-s]'); if (sz) { size = sz.dataset.s; sync(); }
-    const sc = e.target.closest('[data-sc]'); if (sc) { scope = sc.dataset.sc; sync(); }
-  });
-  $('#pcc', w).addEventListener('input', e => { cur.c = e.target.value; sync(); });
-  $('#ptx', w).addEventListener('change', e => { cur.x = e.target.checked ? 1 : 0; sync(); });
-  $('#apply', w).onclick = () => {
-    const before = ED.note.pages.slice();
-    const [W, H] = PAGE_SIZES[size];
-    ED.note.pages = ED.note.pages.map((p, j) => {
-      if (p.pdf || (scope === 'page' && j !== i)) return p;
-      return Object.assign({}, p, { paper: { t: cur.t, c: cur.c, x: cur.x ? 1 : 0 }, w: W, h: H });
+  const close = () => w.remove();
+  const preview = (cv, paper) => {
+    const [W, H] = paper.t === 'img' ? (() => { const m = (S.myTpl || []).find(t => t.src === paper.src); return m ? [612, 612 * m.h / m.w] : [612, 792]; })() : TP.dimsOf(sizeKey, land);
+    cv.width = 150; cv.height = Math.round(150 * H / W);
+    const x = cv.getContext('2d'); x.setTransform(150 / W, 0, 0, 150 / W, 0, 0);
+    drawPaper(x, W, H, paper, () => preview(cv, paper));
+  };
+  const card = (id, name, paper, opts = {}) => {
+    const on = sel.t === paper.t && (paper.t !== 'img' || sel.src === paper.src);
+    const fav = (S.favTpl || []).includes(id);
+    return `<div class="tcard ${on ? 'on' : ''}" data-tid="${id}" ${paper.src ? `data-src="${paper.src}"` : ''}>
+      <div class="tthumb"><canvas></canvas>
+        ${opts.star !== false ? `<button class="tstar ${fav ? 'on' : ''}" data-star="${id}" aria-label="Favorita"><svg class="i" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>` : ''}
+        ${opts.more ? `<button class="tmore" data-more="${id}" aria-label="Opciones"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></button>` : ''}
+      </div><div class="tname">${esc(name)}</div></div>`;
+  };
+  const paperFor = id => Object.assign({}, sel, { t: id, sp: sel.t === id ? sel.sp : undefined });
+  function render() {
+    const sizes = Object.entries(TP.PAGE_SIZES).map(([k, v]) => `<option value="${k}" ${k === sizeKey ? 'selected' : ''}>${v.name}</option>`).join('');
+    let body = '';
+    if (tab === 'tpl') {
+      body += `<div class="tcats">${TP.CATS.concat([['themes', 'Temas']]).map(([k, l]) => `<button data-cat="${k}" class="${cat === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      if (cat === 'themes') {
+        body += `<h3>Temas de papel</h3><div class="tgrid">${PAPER_THEMES.map(([l, p], j) => card('theme' + j, l, Object.assign({}, p), { star: false })).join('')}</div>`;
+      } else {
+        const list = TP.TEMPLATES.filter(t => t.cat === cat);
+        body += `<h3>${TP.CATS.find(c => c[0] === cat)[1]}</h3><div class="tgrid">${list.map(t => card(t.id, t.name, paperFor(t.id), { more: !!t.sp })).join('')}</div>`;
+      }
+    } else {
+      const favs = TP.TEMPLATES.filter(t => (S.favTpl || []).includes(t.id));
+      body += `<h3>Favoritas</h3>${favs.length ? `<div class="tgrid">${favs.map(t => card(t.id, t.name, paperFor(t.id), { more: !!t.sp })).join('')}</div>` : '<p class="tempty">Toca la ★ de una plantilla para tenerla aquí.</p>'}`;
+      body += `<h3>Mis plantillas <button class="btn cyan" id="tImp" style="margin-left:10px;font-size:13px;padding:6px 10px">+ Imagen o PDF</button></h3>`;
+      body += (S.myTpl || []).length ? `<div class="tgrid">${S.myTpl.map(m => card('my:' + m.id, m.name, { t: 'img', src: m.src, c: '#ffffff', x: 0 }, { star: false, more: true })).join('')}</div>` : '<p class="tempty">Importa una foto o un PDF (por ejemplo, un formato de tu empresa) y úsalo como fondo de página.</p>';
+    }
+    w.innerHTML = `<div class="tsheet">
+      <header class="thead"><button class="tlink" data-x>Cancelar</button><h2>Plantillas</h2><button class="tlink strong" id="tOk">${mode === 'new' ? 'Crear' : 'Aplicar'}</button></header>
+      <div class="tbar"><label>Tamaño:</label><select id="tSize" class="field" style="width:auto">${sizes}</select>
+        <div class="tori"><button data-or="p" class="${land ? '' : 'on'}" aria-label="Vertical"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="1.5"/></svg></button><button data-or="l" class="${land ? 'on' : ''}" aria-label="Horizontal"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/></svg></button></div>
+        ${inEditor ? `<div class="seg" style="margin-left:auto"><button data-sc="page" class="${scope === 'page' ? 'on' : ''}">Esta página</button><button data-sc="all" class="${scope === 'all' ? 'on' : ''}">Todas</button></div>` : ''}
+      </div>
+      <div class="tbody">${body}
+        <h3>Color de la hoja</h3>
+        <div class="tcolors">${PAPER_COLORS.map(([c, l]) => `<button class="sw ${sel.c === c ? 'on' : ''}" data-pc="${c}" title="${l}" style="background:${c}"></button>`).join('')}
+          <label class="tcustom" title="Otro color"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg><input type="color" id="tCc" value="${/^#[0-9a-f]{6}$/i.test(sel.c) ? sel.c : '#ffffff'}"></label>
+          <button class="chip ${sel.x ? 'on' : ''}" id="tTex" style="margin-left:8px">Textura</button></div>
+        ${inEditor ? `<div class="tog"><div class="tl">Usar también para notas nuevas</div><input type="checkbox" class="sw-t" id="tDef" ${makeDef ? 'checked' : ''}></div>` : ''}
+        ${inEditor && page && page.pdf && scope === 'page' ? '<p class="tempty">Esta página es de un PDF y conserva su fondo.</p>' : ''}
+      </div>
+      <nav class="tfoot"><button data-tab="tpl" class="${tab === 'tpl' ? 'on' : ''}"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Plantillas</button><button data-tab="mine" class="${tab === 'mine' ? 'on' : ''}"><svg class="i" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>Mis plantillas</button></nav>
+    </div>`;
+    $$('.tcard', w).forEach(cdiv => {
+      const id = cdiv.dataset.tid;
+      let paper;
+      if (id.startsWith('theme')) paper = Object.assign({}, PAPER_THEMES[+id.slice(5)][1]);
+      else if (id.startsWith('my:')) paper = { t: 'img', src: cdiv.dataset.src, c: '#ffffff', x: 0 };
+      else paper = paperFor(id);
+      if (id.startsWith('theme')) cdiv.classList.toggle('on', paper.t === sel.t && paper.c === sel.c && !!paper.x === !!sel.x);
+      preview($('canvas', cdiv), paper);
     });
-    if ($('#def', w).checked) { S.paperType = cur.t; S.paperColor = cur.c; S.paperTex = !!cur.x; S.pageSize = size; saveS(); }
-    pushUndo(docEntry(before)); closeModal(); buildPages(); toast('Papel actualizado');
-  };
+  }
+  render();
+  w.addEventListener('click', async e => {
+    const q = s => e.target.closest(s);
+    if (q('[data-x]')) { close(); return; }
+    if (q('#tImp')) { await importTemplate(); render(); return; }
+    const st = q('[data-star]');
+    if (st) { const id = st.dataset.star; S.favTpl = (S.favTpl || []).includes(id) ? S.favTpl.filter(x => x !== id) : (S.favTpl || []).concat([id]); saveS(); render(); return; }
+    const mo = q('[data-more]');
+    if (mo) { tplMore(mo, mo.dataset.more); return; }
+    const c = q('.tcard');
+    if (c) {
+      const id = c.dataset.tid;
+      if (id.startsWith('theme')) Object.assign(sel, PAPER_THEMES[+id.slice(5)][1], { sp: undefined, src: undefined });
+      else if (id.startsWith('my:')) Object.assign(sel, { t: 'img', src: c.dataset.src, x: 0, sp: undefined });
+      else { if (sel.t !== id) sel.sp = undefined; sel.t = id; delete sel.src; }
+      render(); return;
+    }
+    const ct = q('[data-cat]'); if (ct) { cat = ct.dataset.cat; render(); return; }
+    const tb = q('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const pc = q('[data-pc]'); if (pc) { sel.c = pc.dataset.pc; render(); return; }
+    if (q('#tTex')) { sel.x = sel.x ? 0 : 1; render(); return; }
+    const or = q('[data-or]'); if (or) { land = or.dataset.or === 'l'; render(); return; }
+    const sc = q('[data-sc]'); if (sc) { scope = sc.dataset.sc; render(); return; }
+    if (q('#tOk')) {
+      const paper = { t: sel.t, c: sel.c, x: sel.x ? 1 : 0 };
+      if (sel.sp) paper.sp = sel.sp;
+      if (sel.t === 'img') paper.src = sel.src;
+      const [W, H] = dims();
+      const saveDef = () => { S.paperType = paper.t; S.paperColor = paper.c; S.paperTex = !!paper.x; S.paperSp = paper.sp || 0; S.paperSrc = paper.src || null; S.pageSize = sizeKey; S.pageLand = land; saveS(); };
+      if (mode === 'new') { saveDef(); close(); createNote(paper, [W, H]); return; }
+      if (makeDef) saveDef();
+      const before = ED.note.pages.slice();
+      ED.note.pages = ED.note.pages.map((p, j) => (p.pdf || (scope === 'page' && j !== pi)) ? p : Object.assign({}, p, { paper: Object.assign({}, paper), w: W, h: H }));
+      pushUndo(docEntry(before)); close(); buildPages(); toast('Plantilla aplicada');
+    }
+  });
+  w.addEventListener('change', e => {
+    if (e.target.id === 'tSize') { sizeKey = e.target.value; render(); }
+    if (e.target.id === 'tDef') makeDef = e.target.checked;
+  });
+  w.addEventListener('input', e => { if (e.target.id === 'tCc') { sel.c = e.target.value; clearTimeout(w._t); w._t = setTimeout(render, 120); } });
+  function tplMore(anchor, id) {
+    if (id.startsWith('my:')) {
+      const m = S.myTpl.find(t => 'my:' + t.id === id);
+      popover(anchor, '<button class="menu-i" data-a="ren">Renombrar</button><button class="menu-i danger" data-a="del">Quitar de mis plantillas</button>', pop => {
+        pop.onclick = async ev => {
+          const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return; closePop();
+          if (a === 'ren') { const n = await promptDlg('Nombre de la plantilla', m.name); if (n) { m.name = n; saveS(); } }
+          if (a === 'del') { S.myTpl = S.myTpl.filter(t => t !== m); saveS(); }
+          document.body.append(w); render();
+        };
+      });
+      return;
+    }
+    const t = TP.TPL[id];
+    const labels = ['Estrecho', 'Medio', 'Ancho'];
+    const cur = sel.t === id ? (sel.sp || t.sp[1]) : t.sp[1];
+    popover(anchor, `<div class="ph">Espaciado de ${esc(t.name)}</div>${t.sp.map((v, i) => `<button class="menu-i" data-sp="${v}">${labels[i]}<small>${cur === v ? '✓' : v + ' pt'}</small></button>`).join('')}`, pop => {
+      pop.onclick = ev => { const b = ev.target.closest('[data-sp]'); if (!b) return; sel.t = id; delete sel.src; sel.sp = +b.dataset.sp; closePop(); render(); };
+    });
+  }
+}
+async function importTemplate() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf,.pdf';
+  const f = await pickFile(inp); if (!f) return;
+  try {
+    busy('Creando plantilla…');
+    let canvas;
+    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+      const lib = await getPdfjs();
+      const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise;
+      const pg = await doc.getPage(1), vp0 = pg.getViewport({ scale: 1 }), sc = 1400 / vp0.width;
+      canvas = document.createElement('canvas'); canvas.width = 1400; canvas.height = Math.round(vp0.height * sc);
+      const x = canvas.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, canvas.width, canvas.height);
+      await pg.render({ canvasContext: x, viewport: pg.getViewport({ scale: sc }) }).promise; doc.destroy();
+    } else {
+      const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode();
+      const sc = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+      canvas = document.createElement('canvas'); canvas.width = Math.round(im.naturalWidth * sc); canvas.height = Math.round(im.naturalHeight * sc);
+      const x = canvas.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, canvas.width, canvas.height); x.drawImage(im, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+    }
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+    const src = uid();
+    await DB.put('blobs', { id: src, type: 'image/jpeg', buf: await blob.arrayBuffer() });
+    S.myTpl = (S.myTpl || []).concat([{ id: uid(), name: f.name.replace(/\.[^.]+$/, '').slice(0, 40), src, w: canvas.width, h: canvas.height }]); saveS();
+    busy(false); toast('Plantilla guardada en "Mis plantillas"');
+  } catch (err) { busy(false); console.error(err); toast('No se pudo crear la plantilla'); }
 }
 
 $('#btnShare').onclick = e => {
@@ -1995,7 +2390,10 @@ async function renderPageToCanvas(page, widthPx, { paper = true } = {}) {
       await pg.render({ canvasContext: ctx, viewport: pg.getViewport({ scale: c.width / page.w }) }).promise;
       ctx.setTransform(k, 0, 0, k, 0, 0);
     } catch (e) { console.warn(e); }
-  } else if (paper) drawPaper(ctx, page.w, page.h, page.paper);
+  } else if (paper) {
+    if (page.paper && page.paper.src) { getImg(page.paper.src); await IMGS.get(page.paper.src).p; }
+    drawPaper(ctx, page.w, page.h, page.paper);
+  }
   else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.w, page.h); }
   await loadImgs(page.items);
   drawContent(ctx, page, k);
@@ -2021,7 +2419,7 @@ async function buildPdf(note, { paper = true, progress } = {}) {
   const { PDFDocument, rgb, StandardFonts, degrees, BlendMode, LineCapStyle } = PL;
   const out = await PDFDocument.create();
   out.setTitle(note.title || 'Nota'); out.setCreator('Trazo'); out.setProducer('Trazo PWA ' + VERSION);
-  const font = await out.embedFont(StandardFonts.Helvetica);
+  const font = await out.embedFont(StandardFonts.Helvetica), fontB = await out.embedFont(StandardFonts.HelveticaBold);
   const okChar = new Map();
   const clean = s => [...String(s).replace(/\t/g, '    ')].map(ch => {
     if (!okChar.has(ch)) { let ok = true; try { font.widthOfTextAtSize(ch, 10); font.encodeText(ch); } catch (_) { ok = false; } okChar.set(ch, ok); }
@@ -2064,6 +2462,11 @@ async function buildPdf(note, { paper = true, progress } = {}) {
       const pp = page.paper || { t: 'blank', c: '#ffffff' };
       if (paper) {
         if (pp.c.toLowerCase() !== '#ffffff') pg.drawRectangle({ x: 0, y: 0, width: page.w, height: page.h, color: col(pp.c) });
+        if (pp.t === 'img' && pp.src) {
+          let emb = embImgs.get(pp.src);
+          if (!emb) { const rec = await DB.get('blobs', pp.src); if (rec) { emb = rec.type === 'image/png' ? await out.embedPng(rec.buf) : await out.embedJpg(rec.buf); embImgs.set(pp.src, emb); } }
+          if (emb) pg.drawImage(emb, { x: 0, y: 0, width: page.w, height: page.h });
+        }
         if (pp.x) {
           const dk = isDark(pp.c), key = dk ? 'd' : 'l';
           if (!texEmb[key]) {
@@ -2073,9 +2476,15 @@ async function buildPdf(note, { paper = true, progress } = {}) {
           for (let ty = 0; ty < page.h; ty += TEX_UNITS) for (let tx = 0; tx < page.w; tx += TEX_UNITS)
             pg.drawImage(texEmb[key], { x: tx, y: page.h - ty - TEX_UNITS, width: TEX_UNITS, height: TEX_UNITS, blendMode: dk ? BlendMode.Screen : BlendMode.Multiply });
         }
-        const g = paperGeometry(page.w, page.h, pp);
-        for (const [x1, y1, x2, y2, c, lw] of g.lines) pg.drawLine({ start: { x: x1, y: page.h - y1 }, end: { x: x2, y: page.h - y2 }, thickness: lw, color: rgb(c[0] / 255, c[1] / 255, c[2] / 255), opacity: c[3] });
-        for (const [x, y, r, c] of g.dots) pg.drawCircle({ x, y: page.h - y, size: r, color: rgb(c[0] / 255, c[1] / 255, c[2] / 255), opacity: c[3] });
+        const g = TP.paperGeometry(page.w, page.h, pp);
+        const cc = c => rgb(c[0] / 255, c[1] / 255, c[2] / 255);
+        for (const [x1, y1, x2, y2, c, lw] of g.lines) pg.drawLine({ start: { x: x1, y: page.h - y1 }, end: { x: x2, y: page.h - y2 }, thickness: lw, color: cc(c), opacity: c[3] });
+        for (const [x, y, r, c] of g.dots) pg.drawCircle({ x, y: page.h - y, size: r, color: cc(c), opacity: c[3] });
+        for (const [x, y, rw, rh, c, lw, fill] of g.rects) {
+          if (fill) pg.drawRectangle({ x, y: page.h - y - rh, width: rw, height: rh, color: cc(fill), opacity: fill[3] });
+          pg.drawRectangle({ x, y: page.h - y - rh, width: rw, height: rh, borderColor: cc(c), borderWidth: lw, borderOpacity: c[3] });
+        }
+        for (const [x, y, str, size, c, bold] of g.texts) pg.drawText(clean(str), { x, y: page.h - y, size, font: bold ? fontB : font, color: cc(c), opacity: c[3] });
       }
     }
     // imágenes
@@ -2088,7 +2497,7 @@ async function buildPdf(note, { paper = true, progress } = {}) {
         embImgs.set(it.src, emb);
       }
       const [X, Y] = map(it.x, it.y + it.h);
-      pg.drawImage(emb, { x: X, y: Y, width: it.w, height: it.h, rotate: degrees(rot) });
+      pg.drawImage(emb, { x: X, y: Y, width: it.w, height: it.h, rotate: degrees(rot), opacity: it.o ?? 1 });
     }
     // trazos: resaltador primero
     const mp = ([x, y]) => { const [X, Y] = map(x, y); return [X, -Y]; };
@@ -2290,5 +2699,5 @@ function openBackup() {
   try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch (_) {}
   await renderLibrary();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__trazo = { DB, ED, S, T, G, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt };
+  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt };
 })();
