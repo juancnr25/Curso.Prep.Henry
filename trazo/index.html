@@ -67,6 +67,9 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .card .more{position:absolute;right:-6px;bottom:2px}
 .card:active .th{transform:scale(.98)}
 .card .pdfb{position:absolute;top:8px;left:8px;background:var(--cyan);color:#001;font:700 10px var(--mono);padding:2px 6px;border-radius:6px}
+#bkBanner{display:flex;align-items:center;gap:10px;margin:12px calc(var(--sr) + 18px) 0 18px;padding:10px 12px;border:1px solid #4a3a12;background:#1d170a;border-radius:12px;color:#fde68a;font-size:14px}
+#bkBanner span{flex:1}
+#bkBanner.hidden{display:none}
 #empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--mut);text-align:center;padding:30px}
 #empty svg{width:70px;height:70px;stroke:var(--amber)}
 
@@ -290,7 +293,8 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
     <div class="brand"><img src="icons/icon-192.png" alt=""><span>Tra<b>zo</b></span></div>
     <nav id="folders"></nav>
     <button class="side-btn" id="btnNewFolder"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/><path d="M12 12v5M9.5 14.5h5"/></svg>Nueva carpeta</button>
-    <button class="side-btn" id="btnBackup"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg>Respaldo</button>
+    <button class="side-btn" id="btnBackup"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 7v7m0 0-3-3m3 3 3-3"/><path d="M10 18.5h4"/></svg>Guardar en el iPad</button>
+    <button class="side-btn" id="btnOpenIpad"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/><path d="M12 17v-5m0 0-2.5 2.5M12 12l2.5 2.5"/></svg>Abrir desde el iPad</button>
     <button class="side-btn" id="btnSettings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
   </aside>
   <main id="libMain">
@@ -299,9 +303,11 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
       <h1 id="libTitle">Todas las notas</h1>
       <input id="search" type="search" placeholder="Buscar…" autocomplete="off">
       <button class="btn" id="btnSort" aria-label="Ordenar"><svg class="i" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></svg></button>
+      <button class="btn" id="btnIpad" aria-label="Guardar en el iPad"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 7v7m0 0-3-3m3 3 3-3"/><path d="M10 18.5h4"/></svg><span class="lbl-wide">iPad</span></button>
       <button class="btn cyan" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6m-3-3h6"/></svg><span class="lbl-wide">Importar PDF</span></button>
       <button class="btn primary" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nota</button>
     </header>
+    <div id="bkBanner" class="hidden"></div>
     <div id="grid"></div>
     <div id="empty" class="hidden">
       <svg viewBox="0 0 24 24" class="i"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg>
@@ -351,8 +357,8 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
 <div id="toast"></div>
 <input type="file" id="filePdf" accept="application/pdf,.pdf" class="hidden">
 <input type="file" id="fileImg" accept="image/*" class="hidden">
-<input type="file" id="fileBackup" accept=".trazo,.json,application/json" class="hidden">
+<input type="file" id="fileBackup" multiple class="hidden">
 <script src="vendor/freehand.js"></script>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

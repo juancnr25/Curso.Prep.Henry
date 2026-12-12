@@ -2,7 +2,7 @@
 import * as G from './geom.js?v=3';
 import * as TP from './templates.js?v=3';
 
-const VERSION = '4.0.0';
+const VERSION = '5.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -17,7 +17,7 @@ const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0
 const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
-  sort: 'updated', exportPaper: true, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
+  sort: 'updated', exportPaper: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
@@ -193,15 +193,28 @@ function pickFile(input) {
     input.click();
   });
 }
-async function deliver(blob, name) {
-  const file = new File([blob], name, { type: blob.type });
-  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: name }); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
-  }
+// Entrega un archivo: menú Compartir (Guardar en Archivos) o descarga.
+// Si Safari bloquea el menú porque la preparación tardó, ofrece un botón para abrirlo con un toque.
+function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function deliver(blob, name) {
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  const canShare = navigator.canShare && navigator.share && navigator.canShare({ files: [file] });
+  if (!canShare) { download(blob, name); return true; }
+  try { await navigator.share({ files: [file], title: name }); return true; }
+  catch (e) {
+    if (e.name === 'AbortError') return false;
+    return new Promise(res => {
+      const w = modal('Archivo listo', `<p style="margin-top:0"><b>${esc(name)}</b> (${blob.size < 1048576 ? Math.max(1, Math.round(blob.size / 1024)) + ' KB' : (blob.size / 1048576).toFixed(1) + ' MB'})</p><p style="font-size:13px;color:var(--mut)">Toca <b>Guardar en Archivos</b> y elige <b>En mi iPad</b>.</p>`,
+        { footer: '<button class="btn" id="dlD">Descargar</button><button class="btn primary" id="dlS">Guardar en Archivos</button>' });
+      w._onClose = () => res(false);
+      $('#dlS', w).onclick = async () => { try { await navigator.share({ files: [file], title: name }); w._onClose = null; closeModal(); res(true); } catch (er) { if (er.name !== 'AbortError') { download(blob, name); w._onClose = null; closeModal(); res(true); } } };
+      $('#dlD', w).onclick = () => { download(blob, name); w._onClose = null; closeModal(); res(true); };
+    });
+  }
 }
 const safeName = s => (s || 'nota').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 80) || 'nota';
 const fmtDate = t => new Date(t).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -442,6 +455,7 @@ async function renderLibrary() {
       <button class="ib more" data-more="${m.id}" aria-label="Opciones"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
     </div>`).join('');
   $('#empty').classList.toggle('hidden', list.length > 0);
+  backupBanner(metas.length);
   grid.classList.toggle('hidden', list.length === 0);
 }
 
@@ -453,13 +467,14 @@ $('#folders').addEventListener('click', async e => {
 });
 function folderMenu(anchor, id) {
   const f = FOLDERS.find(x => x.id === id); if (!f) return;
-  popover(anchor, `<button class="menu-i" data-a="ren">Renombrar</button><div class="ph">Color</div><div class="pal">${['#f59e0b', '#06b6d4', '#22c55e', '#ef4444', '#a855f7', '#ec4899', '#64748b', '#eab308', '#3b82f6', '#14b8a6', '#f97316', '#e5e7eb'].map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div><button class="menu-i danger" data-a="del">Eliminar carpeta</button>`, pop => {
+  popover(anchor, `<button class="menu-i" data-a="ren">Renombrar</button><button class="menu-i" data-a="ipad">Guardar carpeta en el iPad</button><div class="ph">Color</div><div class="pal">${['#f59e0b', '#06b6d4', '#22c55e', '#ef4444', '#a855f7', '#ec4899', '#64748b', '#eab308', '#3b82f6', '#14b8a6', '#f97316', '#e5e7eb'].map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div><button class="menu-i danger" data-a="del">Eliminar carpeta</button>`, pop => {
     pop.addEventListener('click', async e => {
       const c = e.target.closest('[data-c]');
       if (c) { f.color = c.dataset.c; await DB.put('folders', f); closePop(); renderLibrary(); return; }
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
       closePop();
       if (a === 'ren') { const n = await promptDlg('Renombrar carpeta', f.name); if (n) { f.name = n; await DB.put('folders', f); renderLibrary(); } }
+      if (a === 'ipad') { const ids = (await DB.all('meta')).filter(m => m.folder === id).map(m => m.id); if (!ids.length) toast('La carpeta está vacía'); else saveNotesToIpad(ids, 'Trazo ' + f.name); }
       if (a === 'del' && await confirmDlg(`¿Eliminar la carpeta "${f.name}"? Las notas pasan a "Sin carpeta".`)) {
         for (const m of await DB.all('meta')) if (m.folder === id) { m.folder = null; await DB.put('meta', m); const d = await DB.get('docs', m.id); if (d) { d.folder = null; await DB.put('docs', d); } }
         await DB.del('folders', id); LIB.folder = 'all'; renderLibrary();
@@ -490,9 +505,11 @@ $('#btnNew').onclick = () => newNote();
 $('#btnImport').onclick = () => importPdfAsNote();
 $('#btnSettings').onclick = () => openSettings();
 $('#btnBackup').onclick = () => openBackup();
+$('#btnOpenIpad').onclick = () => openFromIpad();
+$('#btnIpad').onclick = () => openBackup();
 
 function noteMenu(anchor, id) {
-  popover(anchor, `<button class="menu-i" data-a="open">Abrir</button><button class="menu-i" data-a="ren">Renombrar</button><button class="menu-i" data-a="move">Mover a carpeta…</button><button class="menu-i" data-a="dup">Duplicar</button><button class="menu-i" data-a="pdf">Exportar PDF</button><button class="menu-i danger" data-a="del">Eliminar</button>`, pop => {
+  popover(anchor, `<button class="menu-i" data-a="open">Abrir</button><button class="menu-i" data-a="ren">Renombrar</button><button class="menu-i" data-a="move">Mover a carpeta…</button><button class="menu-i" data-a="dup">Duplicar</button><button class="menu-i" data-a="ipad">Guardar en el iPad</button><button class="menu-i" data-a="pdf">Exportar PDF</button><button class="menu-i danger" data-a="del">Eliminar</button>`, pop => {
     pop.addEventListener('click', async e => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
       closePop();
@@ -508,6 +525,7 @@ function noteMenu(anchor, id) {
         renderLibrary(); toast('Nota duplicada');
       }
       if (a === 'pdf') exportPdfFlow(doc);
+      if (a === 'ipad') saveNotesToIpad([id], doc.title);
       if (a === 'del' && await confirmDlg(`¿Eliminar "${doc.title}"? No se puede deshacer.`)) { await deleteNote(doc); renderLibrary(); }
     });
   });
@@ -577,6 +595,9 @@ async function readPdfPages(file) {
 }
 async function importPdfAsNote() {
   const f = await pickFile($('#filePdf')); if (!f) return;
+  await importPdfFile(f, true);
+}
+async function importPdfFile(f, open = false) {
   try {
     busy('Importando PDF…');
     const pages = await readPdfPages(f);
@@ -584,7 +605,7 @@ async function importPdfAsNote() {
       created: Date.now(), updated: Date.now(), pages, recs: [] };
     await DB.put('docs', n); await DB.put('meta', metaOf(n));
     busy(false);
-    openNote(n.id, n);
+    if (open) openNote(n.id, n);
   } catch (e) { busy(false); console.error(e); toast('No se pudo abrir el PDF: ' + (e.message || e)); }
 }
 
@@ -2422,7 +2443,8 @@ async function importTemplate() {
 }
 
 $('#btnShare').onclick = e => {
-  popover(e.currentTarget, `<button class="menu-i" data-a="pdf"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>Exportar PDF<small>${ED.note.pages.length} pág.</small></button>
+  popover(e.currentTarget, `<button class="menu-i" data-a="ipad"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 7v7m0 0-3-3m3 3 3-3"/><path d="M10 18.5h4"/></svg>Guardar en el iPad<small>.trazo</small></button>
+    <button class="menu-i" data-a="pdf"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>Exportar PDF<small>${ED.note.pages.length} pág.</small></button>
     <button class="menu-i" data-a="png"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>Página actual como imagen</button>
     <div class="tog" style="padding:10px 6px"><div class="tl">Incluir fondo de papel<small>Líneas, cuadrícula y color</small></div><input type="checkbox" class="sw-t" id="ep" ${S.exportPaper ? 'checked' : ''}></div>`, pop => {
     $('#ep', pop).addEventListener('change', ev => { S.exportPaper = ev.target.checked; saveS(); });
@@ -2431,6 +2453,7 @@ $('#btnShare').onclick = e => {
       closePop();
       if (ED.text) commitText();
       if (a === 'pdf') { await saveNow(); exportPdfFlow(ED.note); }
+      if (a === 'ipad') saveNotesToIpad([ED.note.id], ED.note.title);
       if (a === 'png') {
         busy('Generando imagen…');
         try {
@@ -2739,35 +2762,136 @@ async function openSettings() {
   $('#sPg', w).addEventListener('input', e => { S.pressureGamma = +e.target.value; saveS(); });
   $('#sPe', w)?.addEventListener('click', async () => { const ok = await navigator.storage.persist?.(); toast(ok ? 'Almacenamiento protegido' : 'Safari lo protege al instalar la app en Inicio'); });
 }
+// ================================================================
+//  Guardar en el iPad (Archivos) y abrir desde el iPad
+// ================================================================
 const b64 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-function openBackup() {
-  const w = modal('Respaldo', `<p style="margin-top:0">Guarda todas tus notas, PDF, imágenes y audios en un archivo <b>.trazo</b>. Puedes guardarlo en Archivos o iCloud y restaurarlo en otro dispositivo.</p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="bExp">Crear respaldo</button><button class="btn cyan" id="bImp">Restaurar respaldo</button></div>`);
-  $('#bExp', w).onclick = async () => {
-    closeModal(); busy('Creando respaldo…');
-    try {
-      const data = { app: 'trazo', v: 1, at: Date.now() };
-      for (const s of ['meta', 'docs', 'folders']) data[s] = await DB.all(s);
-      for (const s of ['pdfs', 'blobs', 'audio']) data[s] = (await DB.all(s)).map(r => Object.assign({}, r, { buf: b64(r.buf) }));
-      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-      busy(false);
-      await deliver(blob, `Trazo respaldo ${new Date().toISOString().slice(0, 10)}.trazo`);
-    } catch (e) { busy(false); toast('Error: ' + e.message); }
-  };
-  $('#bImp', w).onclick = async () => {
-    closeModal();
-    const f = await pickFile($('#fileBackup')); if (!f) return;
-    busy('Restaurando…');
-    try {
-      const data = JSON.parse(await f.text());
-      if (data.app !== 'trazo') throw new Error('No es un respaldo de Trazo');
-      for (const s of ['meta', 'docs', 'folders']) for (const r of data[s] || []) await DB.put(s, r);
-      for (const s of ['pdfs', 'blobs', 'audio']) for (const r of data[s] || []) await DB.put(s, Object.assign({}, r, { buf: unb64(r.buf) }));
-      busy(false); toast(`Restauradas ${(data.docs || []).length} notas`); renderLibrary();
-    } catch (e) { busy(false); toast('Error al restaurar: ' + e.message); }
+// Empaqueta cuadernos con todo lo que usan (PDF, imágenes, fondos propios, audio)
+async function packNotes(ids, kind = 'notes') {
+  const docs = [], metas = [], pdfIds = new Set(), blobIds = new Set(), audioIds = new Set(), folderIds = new Set();
+  for (const id of ids) {
+    const d = await DB.get('docs', id); if (!d) continue;
+    docs.push(d);
+    const m = await DB.get('meta', id); if (m) metas.push(m);
+    if (d.folder) folderIds.add(d.folder);
+    for (const p of d.pages) {
+      if (p.pdf) pdfIds.add(p.pdf.id);
+      if (p.paper && p.paper.src) blobIds.add(p.paper.src);
+      for (const it of p.items) if (it.type === 'img') blobIds.add(it.src);
+    }
+    for (const r of d.recs || []) audioIds.add(r.id);
+  }
+  if (kind === 'backup') for (const t of S.myTpl || []) blobIds.add(t.src);
+  const grab = async (store, set) => { const out = []; for (const id of set) { const r = await DB.get(store, id); if (r) out.push(Object.assign({}, r, { buf: b64(r.buf) })); } return out; };
+  return {
+    app: 'trazo', v: 2, kind, at: Date.now(), docs, meta: metas,
+    folders: (await DB.all('folders')).filter(f => kind === 'backup' || folderIds.has(f.id)),
+    pdfs: await grab('pdfs', pdfIds), blobs: await grab('blobs', blobIds), audio: await grab('audio', audioIds),
+    myTpl: kind === 'backup' ? (S.myTpl || []) : [],
   };
 }
+// Importa un archivo .trazo (un cuaderno, varios o un respaldo completo) sin borrar nada de lo que ya tienes
+async function importPack(data) {
+  if (!data || data.app !== 'trazo') throw new Error('El archivo no es de Trazo');
+  const res = { added: 0, updated: 0, copies: 0, skipped: 0 };
+  for (const s of ['pdfs', 'blobs', 'audio']) for (const r of data[s] || []) if (!(await DB.get(s, r.id))) await DB.put(s, Object.assign({}, r, { buf: unb64(r.buf) }));
+  const folderMap = {}, existingF = await DB.all('folders');
+  for (const f of data.folders || []) {
+    const same = existingF.find(x => x.id === f.id) || existingF.find(x => x.name.toLowerCase() === f.name.toLowerCase());
+    if (same) folderMap[f.id] = same.id; else { await DB.put('folders', f); folderMap[f.id] = f.id; }
+  }
+  const metaById = Object.fromEntries((data.meta || []).map(m => [m.id, m]));
+  for (const d0 of data.docs || []) {
+    const d = Object.assign({}, d0, { folder: d0.folder ? (folderMap[d0.folder] || null) : null });
+    const cur = await DB.get('docs', d.id);
+    let meta = Object.assign({}, metaById[d.id] || metaOf(d), { folder: d.folder });
+    if (!cur) res.added++;
+    else if (cur.updated === d.updated) { res.skipped++; continue; }
+    else if (data.kind === 'backup' && d.updated > cur.updated) res.updated++;
+    else if (data.kind === 'backup') { res.skipped++; continue; }
+    else { // ya existe y es distinto: se importa como copia, no se pisa tu versión
+      d.id = uid(); d.title = (d.title || 'Nota') + ' (del iPad)'; d.pages = d.pages.map(p => Object.assign({}, p, { id: uid() }));
+      meta = Object.assign({}, meta, { id: d.id, title: d.title }); res.copies++;
+    }
+    await DB.put('docs', d); await DB.put('meta', Object.assign(meta, { count: d.pages.length }));
+  }
+  if (data.myTpl && data.myTpl.length) {
+    const have = new Set((S.myTpl || []).map(t => t.src));
+    S.myTpl = (S.myTpl || []).concat(data.myTpl.filter(t => !have.has(t.src))); saveS();
+  }
+  return res;
+}
+const packName = (label) => `${safeName(label)} ${new Date().toISOString().slice(0, 10)}.trazo`;
+async function saveNotesToIpad(ids, label, kind = 'notes') {
+  if (ED.note && ids.includes(ED.note.id)) { if (ED.text) commitText(); await saveNow(); }
+  busy(kind === 'backup' ? 'Preparando todos tus cuadernos…' : 'Preparando el cuaderno…');
+  try {
+    const data = await packNotes(ids, kind);
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    busy(false);
+    const ok = await deliver(blob, packName(label), { hint: true });
+    if (ok && kind === 'backup') { S.lastBackup = Date.now(); saveS(); if (!ED.note) renderLibrary(); }
+    if (ok) toast(kind === 'backup' ? 'Respaldo listo · elige "Guardar en Archivos" → En mi iPad' : 'Elige "Guardar en Archivos" → En mi iPad', 3500);
+  } catch (e) { busy(false); console.error(e); toast('Error al preparar: ' + e.message); }
+}
+async function openFromIpad() {
+  const inp = $('#fileBackup'); inp.value = '';
+  const files = await new Promise(res => { inp.onchange = () => res([...(inp.files || [])]); inp.click(); });
+  if (!files.length) return;
+  busy('Abriendo desde el iPad…');
+  const tot = { added: 0, updated: 0, copies: 0, skipped: 0 };
+  let bad = 0;
+  for (const f of files) {
+    try {
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { busy(false); await importPdfFile(f); continue; }
+      const r = await importPack(JSON.parse(await f.text()));
+      for (const k in tot) tot[k] += r[k];
+    } catch (e) { console.error(e); bad++; }
+  }
+  busy(false);
+  const parts = [];
+  if (tot.added) parts.push(`${tot.added} nuevo${tot.added > 1 ? 's' : ''}`);
+  if (tot.updated) parts.push(`${tot.updated} actualizado${tot.updated > 1 ? 's' : ''}`);
+  if (tot.copies) parts.push(`${tot.copies} como copia`);
+  if (tot.skipped) parts.push(`${tot.skipped} ya estaba${tot.skipped > 1 ? 'n' : ''}`);
+  toast((parts.length ? 'Cuadernos: ' + parts.join(' · ') : 'Nada que importar') + (bad ? ` · ${bad} archivo(s) no válidos` : ''), 3500);
+  renderLibrary();
+}
+function openBackup() {
+  const last = S.lastBackup ? `Último respaldo completo: ${fmtDate(S.lastBackup)}` : 'Aún no has guardado un respaldo completo.';
+  const w = modal('Guardar en el iPad', `
+    <p style="margin-top:0">Tus cuadernos viven dentro de Trazo. Para tenerlos también como archivos en <b>Archivos → En mi iPad</b> (o iCloud Drive), guárdalos aquí. Cada archivo <b>.trazo</b> incluye páginas, PDF, imágenes y audios.</p>
+    <div style="display:grid;gap:10px">
+      <button class="btn primary" id="bAll" style="justify-content:center">Guardar todos los cuadernos</button>
+      ${LIB.folder !== 'all' && LIB.folder !== 'none' ? '<button class="btn" id="bFolder" style="justify-content:center">Guardar los cuadernos de esta carpeta</button>' : ''}
+      <button class="btn cyan" id="bImp" style="justify-content:center">Abrir cuadernos desde el iPad</button>
+    </div>
+    <p style="font-size:12px;color:var(--mut)">${last}<br>En el menú que aparece elige <b>Guardar en Archivos</b>, luego <b>En mi iPad</b> y la carpeta que quieras (puedes crear una llamada Trazo). Al abrir un archivo no se borra nada: lo que ya tienes se conserva y lo distinto entra como copia.</p>`);
+  $('#bAll', w).onclick = async () => { closeModal(); const ids = (await DB.all('meta')).map(m => m.id); if (!ids.length) { toast('Aún no hay cuadernos'); return; } saveNotesToIpad(ids, 'Trazo todos los cuadernos', 'backup'); };
+  $('#bFolder', w)?.addEventListener('click', async () => {
+    closeModal();
+    const f = FOLDERS.find(x => x.id === LIB.folder);
+    const ids = (await DB.all('meta')).filter(m => m.folder === LIB.folder).map(m => m.id);
+    if (!ids.length) { toast('La carpeta está vacía'); return; }
+    saveNotesToIpad(ids, 'Trazo ' + (f ? f.name : 'carpeta'));
+  });
+  $('#bImp', w).onclick = () => { closeModal(); openFromIpad(); };
+}
+// Aviso suave en la biblioteca si hace más de 7 días que no guardas un respaldo
+function backupBanner(count) {
+  const el = $('#bkBanner');
+  const due = count > 0 && (!S.lastBackup || Date.now() - S.lastBackup > 7 * 864e5) && (S.bkSnooze || 0) < Date.now();
+  el.classList.toggle('hidden', !due);
+  if (!due) return;
+  const days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
+  el.innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><span>${days === null ? 'Aún no guardas tus cuadernos en el iPad.' : `Tu último respaldo fue hace ${days} días.`}</span><button class="btn primary" data-bk="save">Guardar en el iPad</button><button class="ib" data-bk="later" aria-label="Más tarde"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+}
+$('#bkBanner').addEventListener('click', e => {
+  const a = e.target.closest('[data-bk]')?.dataset.bk;
+  if (a === 'save') openBackup();
+  if (a === 'later') { S.bkSnooze = Date.now() + 3 * 864e5; saveS(); $('#bkBanner').classList.add('hidden'); }
+});
 
 // ================================================================
 //  Inicio

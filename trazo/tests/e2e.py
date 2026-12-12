@@ -323,6 +323,8 @@ def run(page, ctx, errors):
     check(ok_pdf, 'sin conexión renderiza el PDF (pdf.js en caché)')
     ctx.set_offline(False)
 
+    v5_tests(page)
+
     real = [e for e in errors if 'favicon' not in e]
     check(not real, 'sin errores de JavaScript en consola', '; '.join(real[:3]))
 
@@ -596,6 +598,66 @@ def v4_tests(page):
     page.click('.tcard[data-tid="grid"]')
     check(page.evaluate("document.querySelector('#tplWrap h3:has(#tSpV)').textContent").startswith('Tamaño del cuadro'), 'para cuadrícula se ajusta el tamaño del cuadro')
     page.click('[data-x]')
+
+def v5_tests(page):
+    print('— v5 · Guardar en el iPad / abrir desde el iPad')
+    if page.is_visible('#btnBack'): page.click('#btnBack')
+    page.wait_for_selector('.card')
+    check(page.is_visible('#bkBanner'), 'aviso de respaldo en la biblioteca cuando nunca se guardó')
+    shot(page, '28-aviso-respaldo')
+    metas = page.evaluate("__trazo.DB.all('meta').then(m => m.map(x => [x.id, x.title, x.count]))")
+    nid, ntitle, ncount = metas[0]
+    # guardar un cuaderno
+    page.click(f'.card[data-id="{nid}"] [data-more]')
+    with page.expect_download(timeout=30000) as dl:
+        page.click('#pop [data-a="ipad"]')
+    one = os.path.join(OUT, 'cuaderno.trazo'); dl.value.save_as(one)
+    check(dl.value.suggested_filename.endswith('.trazo'), 'el cuaderno se guarda como archivo .trazo', dl.value.suggested_filename)
+    data = json.load(open(one))
+    check(len(data['docs']) == 1 and data['docs'][0]['id'] == nid, 'el archivo trae el cuaderno completo', f"{len(data['docs'][0]['pages'])} páginas")
+    check(len(data['blobs']) >= 1, 'incluye sus imágenes', len(data['blobs']))
+    # guardar todos
+    page.click('#btnIpad'); page.wait_for_selector('#bAll')
+    shot(page, '29-guardar-en-ipad')
+    with page.expect_download(timeout=30000) as dl:
+        page.click('#bAll')
+    allp = os.path.join(OUT, 'todos.trazo'); dl.value.save_as(allp)
+    alld = json.load(open(allp))
+    check(alld['kind'] == 'backup' and len(alld['docs']) == len(metas) and len(alld['pdfs']) >= 1, 'respaldo con todos los cuadernos y sus PDF', f"{len(alld['docs'])} cuadernos, {len(alld['pdfs'])} PDF")
+    page.wait_for_timeout(300)
+    check(not page.is_visible('#bkBanner'), 'tras guardar, el aviso desaparece')
+    # borrar y recuperar
+    page.evaluate(f"(async () => {{ const T = __trazo; const d = await T.DB.get('docs', '{nid}'); await T.DB.del('docs', d.id); await T.DB.del('meta', d.id); }})()")
+    page.reload(); page.wait_for_function('window.__trazo'); page.wait_for_selector('#grid')
+    check(page.evaluate(f"!document.querySelector('.card[data-id=\"{nid}\"]')"), 'cuaderno borrado de la app')
+    page.click('#btnIpad'); page.wait_for_selector('#bImp')
+    with page.expect_file_chooser() as fc:
+        page.click('#bImp')
+    fc.value.set_files(one)
+    page.wait_for_selector(f'.card[data-id="{nid}"]', timeout=10000)
+    check(True, 'abrir desde el iPad recupera el cuaderno borrado')
+    page.click(f'.card[data-id="{nid}"]'); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+    page.wait_for_timeout(500)
+    st = page.evaluate("__note().pages.reduce((a, p) => a + p.strokes.length, 0)")
+    check(st > 5 and page.evaluate("__note().pages.length") == ncount, 'trazos y páginas intactos', f'{st} trazos')
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    n0 = page.evaluate("document.querySelectorAll('.card').length")
+    page.evaluate("document.querySelector('#toast').classList.remove('show')")
+    page.click('#btnIpad'); page.wait_for_selector('#bImp')
+    with page.expect_file_chooser() as fc:
+        page.click('#bImp')
+    fc.value.set_files(allp)
+    page.wait_for_selector('#toast.show'); txt = page.evaluate("document.querySelector('#toast').textContent")
+    check(page.evaluate("document.querySelectorAll('.card').length") == n0 and 'nuevo' not in txt, 'reabrir el respaldo no duplica cuadernos', txt)
+    # bloqueo del menú compartir: botón para abrirlo con un toque
+    page.evaluate("(() => { navigator.canShare = () => true; navigator.share = () => Promise.reject(new DOMException('gesto', 'NotAllowedError')); })()")
+    page.click(f'.card[data-id="{nid}"] [data-more]'); page.click('#pop [data-a="ipad"]')
+    page.wait_for_selector('#dlS')
+    check(page.is_visible('#dlS') and page.is_visible('#dlD'), 'si Safari bloquea el menú, aparece "Guardar en Archivos" para tocar')
+    shot(page, '30-archivo-listo')
+    with page.expect_download(timeout=30000) as dl:
+        page.click('#dlD')
+    check(dl.value.suggested_filename.endswith('.trazo'), 'y se puede descargar igual')
 
 def export_pdf(page, name):
     page.click('#btnShare')
