@@ -26,8 +26,8 @@ export function dimsOf(key, land) {
 // sp: opciones de espaciado [estrecho, medio, ancho]
 export const TEMPLATES = [
   { id: 'blank', cat: 'basic', name: 'Sencillo' },
-  { id: 'ruled', cat: 'basic', name: 'Regla', sp: [18, 24, 30] },
-  { id: 'margin', cat: 'basic', name: 'Escolar con margen', sp: [18, 24, 30] },
+  { id: 'ruled', cat: 'basic', name: 'Regla', sp: [22, 29, 36] },
+  { id: 'margin', cat: 'basic', name: 'Escolar con margen', sp: [22, 29, 36] },
   { id: 'grid', cat: 'basic', name: 'Cuadrícula', sp: [12, 18, 24] },
   { id: 'dots', cat: 'basic', name: 'Punto', sp: [12, 18, 24] },
   { id: 'iso', cat: 'basic', name: 'Isométrica', sp: [14, 20, 28] },
@@ -65,7 +65,7 @@ export function paperGeometry(w, h, paperIn) {
   if (ALIAS[paper.t]) paper = Object.assign({}, paper, ALIAS[paper.t]);
   const dark = isDarkPaper(paper.c);
   const C = dark
-    ? { line: [255, 255, 255, 0.16], soft: [255, 255, 255, 0.1], red: [248, 113, 113, 0.5], ink: [229, 231, 235, 0.85], box: [255, 255, 255, 0.32], fill: [255, 255, 255, 0.05], dot: [255, 255, 255, 0.3] }
+    ? { line: [255, 255, 255, 0.2], soft: [255, 255, 255, 0.1], red: [248, 113, 113, 0.5], ink: [229, 231, 235, 0.85], box: [255, 255, 255, 0.32], fill: [255, 255, 255, 0.05], dot: [255, 255, 255, 0.3] }
     : { line: [70, 130, 190, 0.34], soft: [90, 120, 160, 0.22], red: [220, 80, 80, 0.55], ink: [55, 65, 81, 0.9], box: [80, 100, 130, 0.55], fill: [70, 130, 190, 0.08], dot: [80, 100, 130, 0.45] };
   const g = { lines: [], dots: [], rects: [], texts: [] };
   const L = (x1, y1, x2, y2, c = C.line, lw = 0.6) => g.lines.push([x1, y1, x2, y2, c, lw]);
@@ -95,7 +95,14 @@ export function paperGeometry(w, h, paperIn) {
   };
 
   switch (paper.t) {
-    case 'ruled': ruled(0, w, Math.max(60, sp * 3), h - 20); break;
+    case 'ruled': {
+      // Estilo Notability: renglones con margen a los lados y el primero a un renglón del borde.
+      // Las hojas antiguas sin espaciado guardado conservan su diseño (24 pt desde 72 pt) para no desalinear lo escrito.
+      if (!paper.sp) { ruled(0, w, 72, h - 20, 24); break; }
+      const mx = Math.round(w * 0.06);
+      ruled(mx, w - mx, sp, h - sp * 0.5);
+      break;
+    }
     case 'margin': {
       ruled(0, w, Math.max(60, sp * 3), h - 20);
       L(M * 1.6, 0, M * 1.6, h, C.red, 0.9);

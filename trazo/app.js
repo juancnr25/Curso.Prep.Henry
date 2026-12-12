@@ -1,8 +1,8 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
 import * as G from './geom.js?v=4';
-import * as TP from './templates.js?v=3';
+import * as TP from './templates.js?v=4';
 
-const VERSION = '6.0.0';
+const VERSION = '6.1.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -17,7 +17,7 @@ const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0
 const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
-  sort: 'updated', exportPaper: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
+  sort: 'updated', exportPaper: true, fullWidth: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
@@ -542,7 +542,8 @@ async function deleteNote(doc) {
 
 function defaultPaper() {
   const p = { t: S.paperType, c: S.paperColor, x: S.paperTex ? 1 : 0 };
-  if (S.paperSp) p.sp = S.paperSp;
+  const def = TP.TPL[S.paperType];
+  if (S.paperSp) p.sp = S.paperSp; else if (def && def.sp) p.sp = def.sp[1];
   if (S.paperType === 'img' && S.paperSrc) p.src = S.paperSrc;
   return p;
 }
@@ -664,15 +665,19 @@ function buildPages() {
 function railShown() { return S.railSide !== 'off' && !S.hideTools && !S.railCol && !!T[curTool].sizes && !$('#editor').classList.contains('focus'); }
 function layout() {
   if (!ED.note) return;
-  const rw = railShown() ? 54 : 0;
-  pagesEl.style.paddingLeft = (12 + (S.railSide === 'left' ? rw : 0)) + 'px';
-  pagesEl.style.paddingRight = (12 + (S.railSide === 'right' ? rw : 0)) + 'px';
-  const avail = Math.max(200, scroller.clientWidth - 24 - rw);
+  // Hoja a todo el ancho (como Notability): sin márgenes y con la barra de grosor flotando encima
+  const full = !!S.fullWidth, pad = full ? 0 : 12;
+  const rw = !full && railShown() ? 54 : 0;
+  $('#editor').classList.toggle('fullw', full);
+  pagesEl.style.paddingLeft = (pad + (S.railSide === 'left' ? rw : 0)) + 'px';
+  pagesEl.style.paddingRight = (pad + (S.railSide === 'right' ? rw : 0)) + 'px';
+  const avail = Math.max(200, scroller.clientWidth - pad * 2 - rw);
   const maxW = Math.max(...ED.note.pages.map(p => p.w));
   ED.fit = avail / maxW;
-  const ppu = ED.fit * ED.zoom;
   for (const el of ED.els.values()) {
     const p = el._page;
+    // a todo el ancho, cada página (vertical u horizontal) ocupa el ancho de la pantalla
+    const ppu = (full ? avail / p.w : ED.fit) * ED.zoom;
     el.style.width = p.w * ppu + 'px'; el.style.height = p.h * ppu + 'px';
     el.style.setProperty('--ppu', ppu); el._ppu = ppu;
   }
@@ -680,7 +685,7 @@ function layout() {
 function backingScale(el) {
   const p = el._page;
   let k = el._ppu * DPR();
-  const maxArea = 12e6;
+  const maxArea = 6e6;
   if (p.w * k * p.h * k > maxArea) k = Math.sqrt(maxArea / (p.w * p.h));
   return k;
 }
@@ -706,13 +711,23 @@ function unmountPage(el) {
   el._bg = el._ink = null; el.classList.remove('loading');
   if (ED.L && ED.L.wrap.parentNode === el) ED.L.wrap.remove();
 }
+// Reescala los lienzos sin desmontar la página y empieza por la que está a la vista
+let rescaleTok = 0;
 function rescaleMounted() {
-  for (const el of ED.els.values()) {
-    if (!el._mounted) continue;
-    const k = backingScale(el);
-    if (Math.abs(k - el._k) / el._k < 0.02) continue;
-    unmountPage(el); mountPage(el);
-  }
+  const tok = ++rescaleTok, mid = scroller.scrollTop + scroller.clientHeight / 2;
+  const list = [...ED.els.values()].filter(el => el._mounted && Math.abs(backingScale(el) - el._k) / el._k >= 0.02)
+    .sort((a, b) => Math.abs(a.offsetTop + a.offsetHeight / 2 - mid) - Math.abs(b.offsetTop + b.offsetHeight / 2 - mid));
+  const step = i => {
+    if (tok !== rescaleTok || i >= list.length) return;
+    const el = list[i];
+    if (el._mounted) {
+      const k = el._k = backingScale(el), W = Math.round(el._page.w * k), H = Math.round(el._page.h * k);
+      for (const c of [el._bg, el._ink]) { c.width = W; c.height = H; }
+      drawBg(el); renderInk(el);
+    }
+    setTimeout(() => step(i + 1), 16);
+  };
+  step(0);
 }
 async function drawBg(el) {
   const c = el._bg, page = el._page, k = el._k;
@@ -761,10 +776,17 @@ function updateDetail() {
     const r = el.getBoundingClientRect(), page = el._page, pad = 60;
     const x0 = Math.max(r.left, sr.left - pad), y0 = Math.max(r.top, sr.top - pad), x1 = Math.min(r.right, sr.right + pad), y1 = Math.min(r.bottom, sr.bottom + pad);
     if (x1 <= x0 || y1 <= y0) { dropDetail(el); continue; }
-    const ux0 = (x0 - r.left) / el._ppu, uy0 = (y0 - r.top) / el._ppu, uw = (x1 - x0) / el._ppu, uh = (y1 - y0) / el._ppu;
+    const nx0 = (x0 - r.left) / el._ppu, ny0 = (y0 - r.top) / el._ppu, nx1 = (x1 - r.left) / el._ppu, ny1 = (y1 - r.top) / el._ppu;
+    const D = el._det;
+    if (D && Math.abs(D.kw - kw) / kw < 0.02 && D.ux0 <= nx0 + 0.5 && D.uy0 <= ny0 + 0.5 && D.ux0 + D.uw >= nx1 - 0.5 && D.uy0 + D.uh >= ny1 - 0.5) continue;
+    // margen extra alrededor de lo visible para no redibujar con cada pequeño desplazamiento
+    const mxu = (nx1 - nx0) * 0.35, myu = (ny1 - ny0) * 0.35, budget = 5e6;
+    let ux0 = Math.max(0, nx0 - mxu), uy0 = Math.max(0, ny0 - myu), ux1 = Math.min(page.w, nx1 + mxu), uy1 = Math.min(page.h, ny1 + myu);
+    if ((ux1 - ux0) * (uy1 - uy0) * kw * kw > budget) { ux0 = nx0; uy0 = ny0; ux1 = nx1; uy1 = ny1; }
+    const uw = ux1 - ux0, uh = uy1 - uy0;
     let k = kw;
-    if (uw * k * uh * k > 7e6) k = Math.sqrt(7e6 / (uw * uh));
-    el._det = { ux0, uy0, uw, uh, k };
+    if (uw * k * uh * k > budget) k = Math.sqrt(budget / (uw * uh));
+    el._det = { ux0, uy0, uw, uh, k, kw };
     for (const key of ['_detBg', '_detInk']) {
       let c = el[key];
       if (!c) { c = el[key] = document.createElement('canvas'); c.className = 'det'; el.insertBefore(c, $('.items', el)); }
@@ -920,7 +942,9 @@ function setTool(t) {
   setTimeout(updatePill, 0);
   $$('#toolbar .tool[data-tool]').forEach(b => {
     b.classList.toggle('on', b.dataset.tool === t);
-    const c = T[b.dataset.tool].color; if (c) b.style.setProperty('--tc', c);
+    const c = T[b.dataset.tool].color;
+    // el ícono activo toma el color de la tinta; si es muy oscuro para la barra, se aclara
+    if (c) { b.style.setProperty('--ink', c); b.style.setProperty('--tc', isDark(c) && G.hexToRgb(c).reduce((x, y) => x + y, 0) < 200 ? '#e8ecf1' : c); }
   });
   renderToolOpts();
 }
@@ -2006,7 +2030,7 @@ function laserLoop() {
 const GS = { mode: null, fingers: 0, max: 0, moved: false, t0: 0, vx: 0, vy: 0, mom: 0 };
 const fingers = e => [...e.touches].filter(t => t.touchType !== 'stylus');
 function stopMomentum() { if (GS.mom) cancelAnimationFrame(GS.mom); GS.mom = 0; }
-function cancelGesture() { stopMomentum(); GS.mode = null; }
+function cancelGesture() { stopMomentum(); if (pagesEl.style.transform) commitPinch(); GS.mode = null; }
 scroller.addEventListener('touchstart', e => {
   if ([...e.changedTouches].some(t => t.touchType === 'stylus')) {
     if (!e.target.closest('textarea,.selmenu,button,input')) e.preventDefault();
@@ -2058,6 +2082,22 @@ function startPinch(f) {
   }
   if (best) { const er = best.getBoundingClientRect(); GS.anchor = { el: best, ux: (GS.m0[0] - er.left) / best._ppu, uy: (GS.m0[1] - er.top) / best._ppu }; }
   GS.r = r;
+  GS.pr0 = pagesEl.getBoundingClientRect(); GS.zp = ED.zoom; GS.mp = GS.m0;
+}
+// durante el gesto solo se escala por GPU; al soltar se confirma el zoom y se redibuja nítido
+function pinchPreview(z, m) {
+  GS.zp = clamp(z, 0.5, 4); GS.mp = m;
+  const s = GS.zp / GS.z0, pr = GS.pr0;
+  const cx = GS.m0[0] - pr.left, cy = GS.m0[1] - pr.top;
+  const tx = m[0] - pr.left - cx * s, ty = m[1] - pr.top - cy * s;
+  pagesEl.style.willChange = 'transform';
+  pagesEl.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
+  const hud = $('#zoomHud'); hud.textContent = Math.round(GS.zp * 100) + '%'; hud.classList.add('show');
+}
+function commitPinch() {
+  if (!pagesEl.style.transform) return;
+  pagesEl.style.transform = ''; pagesEl.style.willChange = '';
+  zoomAt(GS.zp, GS.mp, GS.anchor, 40);
 }
 scroller.addEventListener('touchmove', e => {
   if ([...e.changedTouches].some(t => t.touchType === 'stylus')) { if (!e.target.closest('textarea')) e.preventDefault(); return; }
@@ -2078,7 +2118,7 @@ scroller.addEventListener('touchmove', e => {
     const m = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
     if (Math.abs(d - GS.d0) > 12 || Math.hypot(m[0] - GS.m0[0], m[1] - GS.m0[1]) > 12) GS.moved = true;
     if (!GS.moved) return;
-    zoomAt(GS.z0 * d / GS.d0, m, GS.anchor);
+    pinchPreview(GS.z0 * d / GS.d0, m);
   } else if (GS.mode === 'multi') { GS.moved = GS.moved || false; }
 }, { passive: false });
 // ================================================================
@@ -2226,7 +2266,7 @@ function toggleFocus(on) {
   if (v) toast('Pantalla limpia · toca con 4 dedos o la esquina para salir');
 }
 $('#exitFocus').onclick = () => toggleFocus(false);
-function zoomAt(z, m, anchor) {
+function zoomAt(z, m, anchor, delay = 160) {
   ED.zoom = clamp(z, 0.5, 4);
   layout();
   if (anchor) {
@@ -2237,7 +2277,7 @@ function zoomAt(z, m, anchor) {
   repositionSel();
   const hud = $('#zoomHud'); hud.textContent = Math.round(ED.zoom * 100) + '%'; hud.classList.add('show');
   clearTimeout(hud._t); hud._t = setTimeout(() => hud.classList.remove('show'), 700);
-  clearTimeout(GS.rt); GS.rt = setTimeout(() => { rescaleMounted(); updateVisible(); scheduleDetail(30); }, 160);
+  clearTimeout(GS.rt); GS.rt = setTimeout(() => { updateVisible(); rescaleMounted(); scheduleDetail(60); }, delay);
 }
 function touchEnd(e) {
   const f = fingers(e);
@@ -2251,9 +2291,11 @@ function touchEnd(e) {
     return;
   }
   if (f.length > 0) {
+    if (GS.mode === 'pinch') commitPinch();
     if (GS.mode === 'pinch' && f.length === 1 && !S.fingerDraw) { GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = scroller.scrollLeft; GS.sy = scroller.scrollTop; GS.hist = [[GS.x, GS.y, now()]]; }
     return;
   }
+  if (GS.mode === 'pinch') commitPinch();
   const dur = now() - GS.t0;
   if (S.gestures && !GS.moved && !penActive()) {
     if (GS.max === 2 && dur < 320) undo();
@@ -2574,7 +2616,7 @@ function openTemplates({ mode = 'new' } = {}) {
         ${opts.more ? `<button class="tmore" data-more="${id}" aria-label="Opciones"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></button>` : ''}
       </div><div class="tname">${esc(name)}</div></div>`;
   };
-  const paperFor = id => Object.assign({}, sel, { t: id, sp: sel.t === id ? sel.sp : undefined });
+  const paperFor = id => Object.assign({}, sel, { t: id, sp: (sel.t === id && sel.sp) || (TP.TPL[id] && TP.TPL[id].sp ? TP.TPL[id].sp[1] : undefined) });
   function render() {
     const sizes = Object.entries(TP.PAGE_SIZES).map(([k, v]) => `<option value="${k}" ${k === sizeKey ? 'selected' : ''}>${v.name}</option>`).join('');
     let body = '';
@@ -2651,7 +2693,7 @@ function openTemplates({ mode = 'new' } = {}) {
     const sc = q('[data-sc]'); if (sc) { scope = sc.dataset.sc; render(); return; }
     if (q('#tOk')) {
       const paper = { t: sel.t, c: sel.c, x: sel.x ? 1 : 0 };
-      if (sel.sp) paper.sp = sel.sp;
+      if (sel.sp) paper.sp = sel.sp; else if (TP.TPL[sel.t] && TP.TPL[sel.t].sp) paper.sp = TP.TPL[sel.t].sp[1];
       if (sel.t === 'img') paper.src = sel.src;
       const [W, H] = dims();
       const saveDef = () => { S.paperType = paper.t; S.paperColor = paper.c; S.paperTex = !!paper.x; S.paperSp = paper.sp || 0; S.paperSrc = paper.src || null; S.pageSize = sizeKey; S.pageLand = land; saveS(); };
@@ -3022,6 +3064,7 @@ async function openSettings() {
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
   const tg = (id, label, sub, on) => `<div class="tog"><div class="tl">${label}<small>${sub}</small></div><input type="checkbox" class="sw-t" id="${id}" ${on ? 'checked' : ''}></div>`;
   const w = modal('Ajustes', `
+    ${tg('sFw', 'Hoja a todo el ancho', 'Sin márgenes alrededor de la hoja; la barra de grosor flota encima', S.fullWidth)}
     ${tg('sFd', 'Dibujar con el dedo', 'Apagado: rechazo de palma, solo el Apple Pencil escribe', S.fingerDraw)}
     ${tg('sGe', 'Gestos de deshacer', 'Toque con 2 dedos deshace · con 3 dedos rehace', S.gestures)}
     ${`<div class="ph">Formas geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div><div style="font-size:12px;color:var(--mut);padding:6px 4px">Automático: las figuras grandes se ajustan al soltar. Al mantener: deja quieto el lápiz al final; luego arrástralo para escalar y girar, y apoya un dedo para una forma perfecta.</div>
@@ -3034,6 +3077,7 @@ async function openSettings() {
     <p style="font-size:12px;color:var(--mut);margin-top:14px">Trazo ${VERSION} · Todo se guarda en este dispositivo, sin conexión.<br>Gestos: 2 dedos deshacer · 3 dedos rehacer · 4 dedos pantalla limpia · mantener un dedo = cuentagotas.<br>Teclado: P pluma, B bolígrafo, L lápiz, H resaltador, E borrador, S lazo, T texto, X láser, F pantalla limpia.</p>`);
   const bind = (id, key) => $('#' + id, w).addEventListener('change', e => { S[key] = e.target.checked; saveS(); });
   bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sHa', 'haptics');
+  $('#sFw', w).addEventListener('change', e => { S.fullWidth = e.target.checked; saveS(); if (ED.note) setTimeout(relayoutKeep, 0); });
   bindShapeCtl(w);
   w.querySelectorAll('[data-rside]').forEach(b => b.addEventListener('click', () => {
     S.railSide = b.dataset.rside; saveS();

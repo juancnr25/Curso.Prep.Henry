@@ -233,7 +233,7 @@ def run(page, ctx, errors):
     w = page.evaluate("document.querySelector('.page').offsetWidth")
     check(w > 1300, 'zoom 200% agranda la página', w)
     k = page.evaluate("__trazo.ED.els.get(__note().pages[0].id)._k")
-    check(k > 4, 'al hacer zoom se re-renderiza con más resolución', round(k, 2))
+    check(3.3 < k < 3.8, 'el lienzo base se limita para ahorrar memoria del iPad', round(k, 2))
     page.evaluate("__trazo.zoomAt(3.5, [384, 500], null)"); page.wait_for_timeout(700)
     det = page.evaluate("""(() => { for (const el of __trazo.ED.els.values()) if (el._det) return [el._det.k, el._ppu * 2, el._k]; return null; })()""")
     check(det and abs(det[0] - det[1]) < 0.01 and det[0] > det[2] * 1.5, 'con zoom alto la zona visible se dibuja a resolución completa (vectorial)', det and f'{det[0]:.1f} vs base {det[2]:.1f}')
@@ -458,7 +458,7 @@ def v3_tests(page):
     check(page.evaluate("document.querySelectorAll('#toolbar .tool span').length") == 0, 'sin textos bajo los lápices')
     page.evaluate("__trazo.setTool('pen')")
     check(page.evaluate("document.querySelectorAll('#tbOpts .sw').length") == 8, '8 colores rápidos por lapicero')
-    tip = page.evaluate("getComputedStyle(document.querySelector('.tool[data-tool=pen]')).getPropertyValue('--tc').trim()")
+    tip = page.evaluate("getComputedStyle(document.querySelector('.tool[data-tool=pen]')).getPropertyValue('--ink').trim()")
     check(tip.lower() == page.evaluate('__trazo.T.pen.color').lower(), 'la punta del ícono muestra el color activo', tip)
     page.click('#tbOpts .sw.on'); page.wait_for_selector('#pop .pal8')
     n = page.evaluate("document.querySelectorAll('#pop .pal8 .sw').length")
@@ -483,9 +483,9 @@ def v3_tests(page):
     cats = page.evaluate("[...document.querySelectorAll('.tcats button')].map(b=>b.textContent)")
     check(cats == ['Básicas', 'Cuadernos', 'Planificadores', 'Trabajo', 'Temas'], 'categorías de plantillas', cats)
     page.click('[data-cat="basic"]')
-    page.click('.tmore[data-more="ruled"]'); page.click('#pop [data-sp="18"]')
+    page.click('.tmore[data-more="ruled"]'); page.click('#pop [data-sp="22"]')
     page.click('[data-sc="page"]'); page.click('#tOk'); page.wait_for_timeout(200)
-    pi = page.evaluate('__trazo.ED.note.pages.findIndex(p => p.paper && p.paper.t === "ruled" && p.paper.sp === 18)')
+    pi = page.evaluate('__trazo.ED.note.pages.findIndex(p => p.paper && p.paper.t === "ruled" && p.paper.sp === 22)')
     check(pi >= 0, 'espaciado estrecho en el menú ⋮ de la plantilla')
     page.click('#btnMore'); page.click('#pop [data-a="paper"]'); page.wait_for_selector('#tplWrap .tcard')
     page.click('[data-cat="work"]')
@@ -577,12 +577,16 @@ def v3_tests(page):
 def v4_tests(page):
     print('— v4 · Más espacio: ocultar lápices y barra de grosor')
     page.evaluate("__trazo.setTool('pen')"); page.wait_for_timeout(200)
+    fw = page.evaluate("(() => { const el = document.querySelector('.page'); return [el.offsetWidth, document.querySelector('#scroller').clientWidth, getComputedStyle(el).boxShadow]; })()")
+    check(abs(fw[0] - fw[1]) <= 1 and fw[2] == 'none', 'la hoja va a todo el ancho, sin márgenes ni sombra', fw[:2])
+    page.click('#btnMore'); page.click('#pop [data-a="settings"]'); page.wait_for_selector('#sFw')
+    page.evaluate("document.querySelector('#sFw').click()"); page.click('[data-close]'); page.wait_for_timeout(300)
     w0 = page.evaluate("document.querySelector('.page').offsetWidth")
     page.click('#btnTools'); page.wait_for_timeout(300)
     check(not page.is_visible('#toolbar') and page.is_visible('#toolPill') and not page.is_visible('#rail'), 'ocultar lápices deja solo una píldora flotante')
     w1 = page.evaluate("document.querySelector('.page').offsetWidth")
     top = page.evaluate("document.querySelector('#scroller').getBoundingClientRect().top")
-    check(w1 > w0 + 30 and top < 70, 'la hoja gana espacio a lo ancho y a lo alto', f'ancho {w0}→{w1}, la hoja empieza en y={top:.0f}')
+    check(w1 > w0 + 30 and top < 70, 'con márgenes: ocultar lápices da más ancho y alto', f'ancho {w0}→{w1}, la hoja empieza en y={top:.0f}')
     shot(page, '24-sin-lapices')
     page.evaluate("__pen(0, __line(100, 300, 300, 330, 20))")
     check(page.evaluate("__note().pages[0].strokes.at(-1).k") == 'pen', 'con la barra oculta se sigue escribiendo con el lápiz elegido')
@@ -594,6 +598,28 @@ def v4_tests(page):
     shot(page, '25-grosor-plegado')
     page.click('#rail [data-rcol]'); page.wait_for_timeout(300)
     check(not page.evaluate("document.querySelector('#rail').classList.contains('col')"), 'la barra de grosor se despliega de nuevo')
+    page.click('#btnMore'); page.click('#pop [data-a="settings"]'); page.wait_for_selector('#sFw')
+    page.evaluate("document.querySelector('#sFw').click()"); page.click('[data-close]'); page.wait_for_timeout(300)
+    check(page.evaluate("__trazo.S.fullWidth"), 'se puede volver a la hoja a todo el ancho')
+    print('— v6.1 · Zoom fluido con dos dedos')
+    page.evaluate("__trazo.ED.els.get(__note().pages[0].id).scrollIntoView({block:'center'})"); page.wait_for_timeout(200)
+    w0 = page.evaluate("document.querySelector('.page').offsetWidth")
+    page.evaluate("""(() => { const sc = document.querySelector('#scroller');
+      const mk = (id, x, y) => new Touch({identifier: id, target: sc, clientX: x, clientY: y});
+      let a = mk(41, 300, 500), b = mk(42, 460, 500);
+      sc.dispatchEvent(new TouchEvent('touchstart', {touches:[a], changedTouches:[a], bubbles:true, cancelable:true}));
+      sc.dispatchEvent(new TouchEvent('touchstart', {touches:[a,b], changedTouches:[b], bubbles:true, cancelable:true}));
+      a = mk(41, 220, 500); b = mk(42, 540, 500);
+      sc.dispatchEvent(new TouchEvent('touchmove', {touches:[a,b], changedTouches:[a,b], bubbles:true, cancelable:true}));
+      window.__mid = [document.querySelector('#pages').style.transform, document.querySelector('.page').offsetWidth];
+      sc.dispatchEvent(new TouchEvent('touchend', {touches:[a], changedTouches:[b], bubbles:true, cancelable:true}));
+      sc.dispatchEvent(new TouchEvent('touchend', {touches:[], changedTouches:[a], bubbles:true, cancelable:true})); })()""")
+    mid = page.evaluate('window.__mid')
+    check('scale(2)' in mid[0] and mid[1] == w0, 'durante el pellizco solo se escala por GPU (sin recalcular la hoja)', mid[0])
+    page.wait_for_timeout(500)
+    w1 = page.evaluate("document.querySelector('.page').offsetWidth")
+    check(abs(w1 / w0 - 2) < 0.02 and page.evaluate("document.querySelector('#pages').style.transform") == '', 'al soltar, el zoom queda aplicado y nítido', f'{w0}→{w1}')
+    page.evaluate("__trazo.zoomAt(1, [384, 500], null)"); page.wait_for_timeout(400)
 
     print('— v4 · Tamaño de renglones y cuadros')
     page.click('#btnMore'); page.click('#pop [data-a="paper"]'); page.wait_for_selector('#tplWrap .tcard')
