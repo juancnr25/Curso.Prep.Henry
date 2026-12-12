@@ -2,7 +2,7 @@
 import * as G from './geom.js?v=3';
 import * as TP from './templates.js?v=3';
 
-const VERSION = '5.1.0';
+const VERSION = '5.2.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -2248,6 +2248,7 @@ $('#btnAdd').onclick = e => {
     <button class="menu-i" data-a="dupPage"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="1"/><path d="M16 8V4H4v13h4"/></svg>Duplicar página</button>
     <button class="menu-i" data-a="img"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>Imagen o foto</button>
     <button class="menu-i" data-a="pdf"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 14h6M9 17h4"/></svg>Insertar páginas de PDF</button>
+    <button class="menu-i" data-a="sysPaste"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="1"/><path d="M9 4V2h6v2M12 9v7m-3-3h6"/></svg>Pegar desde otra app</button>
     ${ED.clip ? '<button class="menu-i" data-a="paste"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="1"/><path d="M9 4V2h6v2"/></svg>Pegar</button>' : ''}`, pop => {
     pop.addEventListener('click', async ev => {
       const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return;
@@ -2258,6 +2259,7 @@ $('#btnAdd').onclick = e => {
       if (a === 'img') insertImage();
       if (a === 'pdf') insertPdfPages();
       if (a === 'paste') pasteClip();
+      if (a === 'sysPaste') pasteFromSystem();
     });
   });
 };
@@ -2274,33 +2276,128 @@ async function insertPdfPages() {
   try { busy('Importando PDF…'); const pages = await readPdfPages(f); busy(false); insertPages(currentPageIndex() + 1, pages); }
   catch (e) { busy(false); toast('No se pudo abrir el PDF'); console.error(e); }
 }
+// ---------- Imágenes: guardar y colocar ----------
+async function storeImageFile(f) {
+  const url = URL.createObjectURL(f);
+  const im = new Image(); im.src = url; await im.decode();
+  const max = 2000, sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+  const w = Math.round(im.naturalWidth * sc), h = Math.round(im.naturalHeight * sc);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const png = f.type === 'image/png';
+  if (!png) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
+  ctx.drawImage(im, 0, 0, w, h);
+  URL.revokeObjectURL(url);
+  const blob = await new Promise(r => c.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.88));
+  const id = uid();
+  await DB.put('blobs', { id, type: blob.type, buf: await blob.arrayBuffer() });
+  return { src: id, w, h };
+}
+// coloca una imagen en la página; (ux, uy) = centro deseado en unidades de página
+async function placeImageFile(f, page, ux, uy, select_ = true) {
+  const { src, w, h } = await storeImageFile(f);
+  const el = ED.els.get(page.id);
+  const iw = Math.min(page.w * 0.6, w / 2), ih = iw * h / w;
+  const it = { id: uid(), type: 'img', src, x: r2(clamp(ux - iw / 2, 4, page.w - iw - 4)), y: r2(clamp(uy - ih / 2, 4, Math.max(4, page.h - ih - 4))), w: r2(iw), h: r2(ih) };
+  setContent(page, null, page.items.concat([it]));
+  if (el) {
+    if (!el._mounted) mountPage(el);
+    renderInk(el);
+    if (select_) { setTool('lasso'); select(el, new Set(), new Set([it.id])); }
+  }
+  return it;
+}
 async function insertImage() {
   const f = await pickFile($('#fileImg')); if (!f) return;
   try {
     busy('Insertando imagen…');
-    const url = URL.createObjectURL(f);
-    const im = new Image(); im.src = url; await im.decode();
-    const max = 2000, sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
-    const w = Math.round(im.naturalWidth * sc), h = Math.round(im.naturalHeight * sc);
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const ctx = c.getContext('2d');
-    const png = f.type === 'image/png';
-    if (!png) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
-    ctx.drawImage(im, 0, 0, w, h);
-    URL.revokeObjectURL(url);
-    const blob = await new Promise(r => c.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.88));
-    const id = uid();
-    await DB.put('blobs', { id, type: blob.type, buf: await blob.arrayBuffer() });
     const page = ED.note.pages[currentPageIndex()], el = ED.els.get(page.id);
-    const iw = Math.min(page.w * 0.6, w / 2), ih = iw * h / w;
     const vis = (scroller.scrollTop + scroller.clientHeight / 2 - el.offsetTop) / el._ppu;
-    const it = { id: uid(), type: 'img', src: id, x: r2((page.w - iw) / 2), y: r2(clamp(vis - ih / 2, 10, page.h - ih - 10)), w: r2(iw), h: r2(ih) };
-    setContent(page, null, page.items.concat([it]));
+    await placeImageFile(f, page, page.w / 2, vis);
     busy(false);
-    if (!el._mounted) mountPage(el);
-    renderInk(el); setTool('lasso'); select(el, new Set(), new Set([it.id]));
     toast('Arrastra para mover · esquinas o pellizco para el tamaño · menú para recortar', 3500);
   } catch (e) { busy(false); console.error(e); toast('No se pudo insertar la imagen'); }
+}
+// nota nueva con una foto (desde la biblioteca)
+async function imageAsNote(f) {
+  const { src, w, h } = await storeImageFile(f);
+  const page = blankPage();
+  const iw = Math.min(page.w - 60, w), ih = iw * h / w;
+  const fitH = Math.min(ih, page.h - 60), fw = fitH * w / h;
+  page.items.push({ id: uid(), type: 'img', src, x: r2((page.w - fw) / 2), y: 30, w: r2(fw), h: r2(fitH) });
+  const n = { id: uid(), title: (f.name || 'Foto').replace(/\.[^.]+$/, '').slice(0, 60) || 'Foto', folder: LIB.folder !== 'all' && LIB.folder !== 'none' ? LIB.folder : null,
+    created: Date.now(), updated: Date.now(), pages: [page], recs: [] };
+  await DB.put('docs', n); await DB.put('meta', metaOf(n));
+  return n;
+}
+// ================================================================
+//  Archivos que llegan desde otras apps: arrastrar y soltar, pegar
+// ================================================================
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(f.name || '');
+const isTrazo = f => /\.(trazo|json)$/i.test(f.name || '') || f.type === 'application/json';
+async function handleIncoming(files, at) {
+  files = [...files].filter(f => f && f.size !== 0);
+  if (!files.length) return;
+  const inEditor = !!ED.note && !$('#editor').classList.contains('hidden');
+  let done = 0, last = null;
+  try {
+    for (const f of files) {
+      if (isTrazo(f)) { busy('Abriendo cuaderno…'); await importPack(JSON.parse(await f.text())); done++; continue; }
+      if (isPdf(f)) {
+        busy('Abriendo PDF…');
+        if (inEditor) { const pages = await readPdfPages(f); busy(false); insertPages(currentPageIndex() + 1, pages); }
+        else { await importPdfFile(f, false); }
+        done++; continue;
+      }
+      if (isImg(f)) {
+        busy('Insertando imagen…');
+        if (inEditor) {
+          let page = ED.note.pages[currentPageIndex()], ux = page.w / 2, uy = page.h / 3;
+          const hit = at && pageElAt(at[0], at[1]);
+          if (hit) { page = hit.el._page; ux = (at[0] - hit.r.left) / hit.el._ppu; uy = (at[1] - hit.r.top) / hit.el._ppu; }
+          else { const el = ED.els.get(page.id); uy = (scroller.scrollTop + scroller.clientHeight / 2 - el.offsetTop) / el._ppu; }
+          await placeImageFile(f, page, ux, uy, files.length === 1);
+        } else last = await imageAsNote(f);
+        done++; continue;
+      }
+    }
+  } catch (e) { console.error(e); toast('No se pudo abrir: ' + (e.message || e)); }
+  busy(false);
+  if (!done) { toast('Ese tipo de archivo no se puede abrir en Trazo'); return; }
+  if (!inEditor) { renderLibrary(); if (files.length === 1 && last) openNote(last.id); else toast(`${done} archivo${done > 1 ? 's' : ''} abierto${done > 1 ? 's' : ''} en Trazo`); }
+  else toast(done > 1 ? `${done} archivos agregados` : 'Agregado a la nota');
+}
+// arrastrar y soltar (Split View / Slide Over en el iPad, o el escritorio)
+let dragDepth = 0;
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('#dropHint').classList.remove('hidden'); });
+document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+document.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropHint').classList.add('hidden'); });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('#dropHint').classList.add('hidden');
+  handleIncoming(e.dataTransfer.files, [e.clientX, e.clientY]);
+});
+// pegar con teclado (⌘V) o desde el menú de edición
+document.addEventListener('paste', e => {
+  if (e.target.matches && e.target.matches('input,textarea')) return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); handleIncoming(files); }
+});
+// botón "Pegar desde otra app": lee el portapapeles (Safari pide confirmar con "Pegar")
+async function pasteFromSystem() {
+  closePop();
+  if (!navigator.clipboard || !navigator.clipboard.read) { toast('Usa ⌘V o mantén pulsado y elige Pegar'); return; }
+  try {
+    const items = await navigator.clipboard.read(), files = [];
+    for (const it of items) {
+      const type = it.types.find(t => t.startsWith('image/') || t === 'application/pdf');
+      if (type) { const b = await it.getType(type); files.push(new File([b], type === 'application/pdf' ? 'pegado.pdf' : 'Imagen pegada.' + type.split('/')[1], { type })); }
+    }
+    if (!files.length) { toast('El portapapeles no tiene una imagen o un PDF'); return; }
+    handleIncoming(files);
+  } catch (e) { console.warn(e); toast('No se pudo leer el portapapeles'); }
 }
 
 $('#btnPages').onclick = () => openPageManager();
@@ -2968,7 +3065,8 @@ async function openFromIpad() {
   let bad = 0;
   for (const f of files) {
     try {
-      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { busy(false); await importPdfFile(f); continue; }
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { busy(false); await importPdfFile(f); tot.added++; continue; }
+      if (isImg(f)) { await imageAsNote(f); tot.added++; continue; }
       const r = await importPack(JSON.parse(await f.text()));
       for (const k in tot) tot[k] += r[k];
     } catch (e) { console.error(e); bad++; }
@@ -2989,9 +3087,10 @@ function openBackup() {
     <div style="display:grid;gap:10px">
       <button class="btn primary" id="bAll" style="justify-content:center">Guardar todos los cuadernos</button>
       ${LIB.folder !== 'all' && LIB.folder !== 'none' ? '<button class="btn" id="bFolder" style="justify-content:center">Guardar los cuadernos de esta carpeta</button>' : ''}
-      <button class="btn cyan" id="bImp" style="justify-content:center">Abrir cuadernos desde el iPad</button>
+      <button class="btn cyan" id="bImp" style="justify-content:center">Abrir desde el iPad (cuadernos, PDF o fotos)</button>
     </div>
-    <p style="font-size:12px;color:var(--mut)">${last}<br>En el menú que aparece elige <b>Guardar en Archivos</b>, luego <b>En mi iPad</b> y la carpeta que quieras (puedes crear una llamada Trazo). Al abrir un archivo no se borra nada: lo que ya tienes se conserva y lo distinto entra como copia.</p>`);
+    <p style="font-size:12px;color:var(--mut)">${last}<br>En el menú que aparece elige <b>Guardar en Archivos</b>, luego <b>En mi iPad</b> y la carpeta que quieras (puedes crear una llamada Trazo). Al abrir un archivo no se borra nada: lo que ya tienes se conserva y lo distinto entra como copia.</p>
+    <p style="font-size:12px;color:var(--mut)"><b>Desde otra app:</b> el iPad no deja que una app web aparezca en «Abrir con». Haz esto: en la otra app toca Compartir → Guardar en Archivos, y aquí usa «Abrir desde el iPad». También puedes arrastrar el archivo a Trazo en Split View, o copiar una foto y usar «Pegar desde otra app» en el menú +.</p>`);
   $('#bAll', w).onclick = async () => { closeModal(); const ids = (await DB.all('meta')).map(m => m.id); if (!ids.length) { toast('Aún no hay cuadernos'); return; } saveNotesToIpad(ids, 'Trazo todos los cuadernos', 'backup'); };
   $('#bFolder', w)?.addEventListener('click', async () => {
     closeModal();

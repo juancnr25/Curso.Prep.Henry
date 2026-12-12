@@ -5,6 +5,10 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v5.2
+- Archivos desde otras apps: arrastra un PDF, una foto o un `.trazo` y suéltalo en Trazo (Split View / Slide Over); en la hoja se inserta donde cae, en la biblioteca crea una nota. "Pegar desde otra app" (menú +) y ⌘V para fotos copiadas. "Abrir desde el iPad" también acepta fotos.
+- Nota: iPadOS no permite que una app web aparezca en "Abrir con" ni como destino de Compartir (Safari no soporta Web Share Target ni File Handling). Para eso haría falta una app nativa.
+
 ## Novedades v5.1
 - Cuentagotas con lupa (como Procreate): botón junto a los colores, o mantén un dedo sobre la hoja. Clona cualquier color de una foto insertada, un PDF, la tinta o el papel; la lupa muestra arriba el color nuevo y abajo el actual.
 - "De una foto": toma un color de cualquier imagen del iPad sin insertarla en la nota (desde el selector de color).
@@ -47,6 +51,6 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 ## Pruebas
 ```bash
 node trazo/tests/unit.mjs           # geometría y reconocimiento de formas
-python3 trazo/tests/e2e.py          # 135 pruebas de navegador en viewport iPad mini 5
+python3 trazo/tests/e2e.py          # 141 pruebas de navegador en viewport iPad mini 5
 ```
 Cada despliegue: sube `VERSION` en `sw.js`.

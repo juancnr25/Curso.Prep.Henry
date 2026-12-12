@@ -227,6 +227,7 @@ def run(page, ctx, errors):
     v3_tests(page)
     v4_tests(page)
     v51_tests(page)
+    v52_tests(page)
 
     print('— Exportar PDF (nota en blanco)')
     pdf1 = export_pdf(page, 'nota.pdf')
@@ -701,6 +702,48 @@ def v51_tests(page):
     check(page.evaluate('__trazo.T.pen.color') == '#148c5a', 'clonar un color de una foto del iPad', page.evaluate('__trazo.T.pen.color'))
     page.evaluate("__pen(0, __line(120, 700, 400, 720, 20))") if pidx != 0 else None
     page.evaluate("__trazo.T.pen.color = '#111827'; __trazo.T.pen.palette[0] = '#111827'; __trazo.setTool('pen')")
+
+def v52_tests(page):
+    print('— v5.2 · Abrir archivos que llegan de otras apps')
+    np0 = page.evaluate("__note().pages.length")
+    img_b64 = page.evaluate("""(() => { const c = document.createElement('canvas'); c.width = 120; c.height = 80; const x = c.getContext('2d'); x.fillStyle = '#d946ef'; x.fillRect(0, 0, 120, 80); return c.toDataURL('image/png').split(',')[1]; })()""")
+    pdf_b64 = base64.b64encode(open(make_pdf(page), 'rb').read()).decode()
+    page.evaluate(f"""(() => {{ window.__mk = (b64, name, type) => {{ const b = atob(b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new File([u], name, {{ type }}); }};
+      window.__drop = (files, x, y) => {{ const dt = new DataTransfer(); files.forEach(f => dt.items.add(f));
+        document.dispatchEvent(new DragEvent('dragenter', {{ dataTransfer: dt, bubbles: true, cancelable: true }}));
+        const hint = !document.querySelector('#dropHint').classList.contains('hidden');
+        document.elementFromPoint(x, y).dispatchEvent(new DragEvent('drop', {{ dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }})); return hint; }}; }})()""")
+    el_xy = page.evaluate("(() => { const el = __trazo.ED.els.get(__note().pages[__trazo.ED.note.pages.length - 1].id); el.scrollIntoView({block:'center'}); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+    page.wait_for_timeout(300)
+    n_img0 = page.evaluate("__note().pages.reduce((a, p) => a + p.items.filter(i => i.type === 'img').length, 0)")
+    hint = page.evaluate(f"__drop([__mk('{img_b64}', 'foto.png', 'image/png')], {el_xy[0]}, {el_xy[1]})")
+    check(hint, 'al arrastrar un archivo aparece "Suelta para abrir en Trazo"')
+    page.wait_for_function(f"__note().pages.reduce((a, p) => a + p.items.filter(i => i.type === 'img').length, 0) > {n_img0}", timeout=10000)
+    check(True, 'soltar una foto en la hoja la inserta donde cae')
+    page.evaluate(f"__drop([__mk('{pdf_b64}', 'otro.pdf', 'application/pdf')], {el_xy[0]}, {el_xy[1]})")
+    page.wait_for_function(f"__note().pages.length === {np0} + 3", timeout=15000)
+    check(True, 'soltar un PDF agrega sus páginas a la nota')
+    n_img1 = page.evaluate("__note().pages.reduce((a, p) => a + p.items.filter(i => i.type === 'img').length, 0)")
+    page.evaluate(f"""(() => {{ const dt = new DataTransfer(); dt.items.add(__mk('{img_b64}', 'pegada.png', 'image/png'));
+      document.dispatchEvent(new ClipboardEvent('paste', {{ clipboardData: dt, bubbles: true, cancelable: true }})); }})()""")
+    page.wait_for_function(f"__note().pages.reduce((a, p) => a + p.items.filter(i => i.type === 'img').length, 0) > {n_img1}", timeout=10000)
+    check(True, 'pegar (⌘V) una foto copiada en otra app')
+    page.click('#btnAdd')
+    check(page.is_visible('#pop [data-a="sysPaste"]'), 'opción "Pegar desde otra app" en el menú +')
+    page.mouse.click(5, 1010)
+    page.click('#btnUndo'); page.click('#btnUndo'); page.click('#btnUndo')
+    # en la biblioteca: una foto soltada crea una nota nueva
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    nc = page.evaluate("document.querySelectorAll('.card').length")
+    page.evaluate(f"__drop([__mk('{img_b64}', 'Pizarra reunión.png', 'image/png')], 400, 600)")
+    page.wait_for_selector('#editor:not(.hidden) .page canvas.ink', timeout=10000)
+    check(page.evaluate("__note().title") == 'Pizarra reunión' and page.evaluate("__note().pages[0].items[0].type") == 'img', 'soltar una foto en la biblioteca crea una nota con ella')
+    shot(page, '33-foto-como-nota')
+    nid = page.evaluate("__note().id")
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    page.evaluate(f"(async () => {{ await __trazo.DB.del('docs', '{nid}'); await __trazo.DB.del('meta', '{nid}'); }})()")
+    page.reload(); page.wait_for_function('window.__trazo'); page.wait_for_selector('.card')
+    page.locator('.card').first.click(); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
 
 def export_pdf(page, name):
     page.click('#btnShare')

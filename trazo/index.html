@@ -231,6 +231,11 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 #loupe canvas{width:120px;height:120px}
 #loupe span{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);font:600 11px var(--mono);color:#fff;background:rgba(0,0,0,.7);padding:2px 6px;border-radius:6px}
 #photoPick{position:fixed;inset:0;z-index:52;background:#000;display:flex;flex-direction:column}
+#dropHint{position:fixed;inset:0;z-index:90;background:rgba(13,15,18,.72);display:flex;align-items:center;justify-content:center;pointer-events:none}
+#dropHint.hidden{display:none}
+#dropHint div{display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px 40px;border:3px dashed var(--amber);border-radius:20px;color:#fff;font-size:18px}
+#dropHint svg{width:48px;height:48px;color:var(--amber)}
+#dropHint span{color:var(--mut);font-size:14px}
 #zoomHud{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);background:rgba(0,0,0,.7);color:#fff;font:600 20px var(--mono);padding:10px 18px;border-radius:12px;pointer-events:none;opacity:0;transition:opacity .25s}
 #zoomHud.show{opacity:1}
 
@@ -368,10 +373,11 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
 </section>
 
 <div id="toast"></div>
+<div id="dropHint" class="hidden"><div><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><b>Suelta para abrir en Trazo</b><span>PDF, fotos o cuadernos .trazo</span></div></div>
 <input type="file" id="filePdf" accept="application/pdf,.pdf" class="hidden">
 <input type="file" id="fileImg" accept="image/*" class="hidden">
 <input type="file" id="fileBackup" multiple class="hidden">
 <script src="vendor/freehand.js"></script>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
