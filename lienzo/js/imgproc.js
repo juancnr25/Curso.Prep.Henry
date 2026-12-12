@@ -334,3 +334,210 @@ export function hsv2rgb(h, s, v) {
   const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
   return [f(5) * 255, f(3) * 255, f(1) * 255];
 }
+
+/* ---------- limpieza de firmas: líneas de formulario y ediciones ---------- */
+// Detecta líneas rectas largas (renglones, bordes de tabla) y las quita.
+// o.minLen: fracción del ancho/alto (0.1–0.9); o.bridge: reconstruye trazos que cruzan la línea.
+export function removeLines(alpha, w, h, o = {}) {
+  const minLen = o.minLen ?? 0.3, bridge = o.bridge ?? true, thr = 96, gap = 3;
+  const n = w * h, B = new Uint8Array(n), L = new Uint8Array(n); // L: bit 1 = horizontal, bit 2 = vertical
+  for (let i = 0; i < n; i++) B[i] = alpha[i] >= thr ? 1 : 0;
+  const minH = Math.max(24, Math.round(w * minLen)), minV = Math.max(24, Math.round(h * minLen));
+  const maxT = Math.max(4, Math.round(Math.min(w, h) * 0.03));
+  // 1) corridas largas con tolerancia de ±1 fila/columna (líneas algo torcidas) y huecos cortos
+  for (let y = 0; y < h; y++) {
+    let start = -1, last = -1;
+    for (let x = 0; x <= w; x++) {
+      const v = x < w && (B[y * w + x] || (y > 0 && B[(y - 1) * w + x]) || (y < h - 1 && B[(y + 1) * w + x]));
+      if (v) { if (start < 0) start = x; last = x; continue; }
+      if (start >= 0 && (x >= w || x - last > gap)) { if (last - start + 1 >= minH) for (let k = start; k <= last; k++) if (B[y * w + k]) L[y * w + k] |= 1; start = -1; }
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let start = -1, last = -1;
+    for (let y = 0; y <= h; y++) {
+      const v = y < h && (B[y * w + x] || (x > 0 && B[y * w + x - 1]) || (x < w - 1 && B[y * w + x + 1]));
+      if (v) { if (start < 0) start = y; last = y; continue; }
+      if (start >= 0 && (y >= h || y - last > gap)) { if (last - start + 1 >= minV) for (let k = start; k <= last; k++) if (B[k * w + x]) L[k * w + x] |= 2; start = -1; }
+    }
+  }
+  // 2) completar el grosor: las filas del borde de una línea torcida forman corridas cortas
+  for (let it = 0; it < 3; it++) {
+    const add = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (!B[i]) continue;
+      let m = 0;
+      if (!(L[i] & 1) && ((y > 0 && (L[i - w] & 1)) || (y < h - 1 && (L[i + w] & 1)))) m |= 1;
+      if (!(L[i] & 2) && ((x > 0 && (L[i - 1] & 2)) || (x < w - 1 && (L[i + 1] & 2)))) m |= 2;
+      if (m) add.push(i, m);
+    }
+    for (let k = 0; k < add.length; k += 2) L[add[k]] |= add[k + 1];
+  }
+  // 3) reparar cruces: une la entrada del trazo por un lado de la línea con su salida por el otro
+  const R = new Uint8Array(n);
+  if (bridge) {
+    const kept = new Uint8Array(n), bh = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { kept[i] = B[i] && !L[i] ? 1 : 0; bh[i] = L[i] & 1; }
+    bridgeBands(kept, bh, w, h, maxT, R);
+    const kT = transpose(kept, w, h), bT = new Uint8Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) bT[x * h + y] = (L[y * w + x] & 2) ? 1 : 0;
+    const rT = new Uint8Array(n); bridgeBands(kT, bT, h, w, maxT, rT);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rT[x * h + y]) R[y * w + x] = 1;
+  }
+  // 4) quitar la línea y su borde suave (si está cerca de la línea y lejos de la firma)
+  const dil = (m, it) => { let a = m; for (let k = 0; k < it; k++) { const b = new Uint8Array(n); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (a[i] || (x > 0 && a[i - 1]) || (x < w - 1 && a[i + 1]) || (y > 0 && a[i - w]) || (y < h - 1 && a[i + w])) b[i] = 1; } a = b; } return a; };
+  const lineM = new Uint8Array(n), keptM = new Uint8Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i++) { if (L[i] && !R[i]) { lineM[i] = 1; count++; } else if (B[i]) keptM[i] = 1; }
+  const nearLine = dil(lineM, 2), nearKept = dil(keptM, 1);
+  const out = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) out[i] = lineM[i] ? (R[i] ? alpha[i] : 0) : (alpha[i] < thr && nearLine[i] && !nearKept[i]) ? 0 : (R[i] ? Math.max(alpha[i], 255) : alpha[i]);
+  return { alpha: out, count };
+}
+function transpose(a, w, h) { const t = new Uint8Array(a.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t[x * h + y] = a[y * w + x]; return t; }
+// Bandas horizontales (band=1). Para cada línea busca tramos de firma que tocan arriba y abajo
+// y rellena la banda interpolando de uno a otro (sirve para trazos diagonales).
+function bridgeBands(kept, band, w, h, maxT, R) {
+  const lab = new Int32Array(w * h), stack = [];
+  let id = 0;
+  for (let s = 0; s < band.length; s++) {
+    if (!band[s] || lab[s]) continue;
+    id++; lab[s] = id; stack.push(s);
+    const y0 = new Int32Array(w).fill(-1), y1 = new Int32Array(w).fill(-1);
+    let minX = w, maxX = -1;
+    while (stack.length) {
+      const i = stack.pop(), x = i % w, y = (i - x) / w;
+      if (y0[x] < 0 || y < y0[x]) y0[x] = y; if (y > y1[x]) y1[x] = y;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && band[j] && !lab[j]) { lab[j] = id; stack.push(j); }
+    }
+    if (maxX - minX < 8) continue;
+    const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h && kept[y * w + x];
+    const runs = (hit) => { const r = []; let a = -1, last = -2; for (let x = minX; x <= maxX + 1; x++) { const v = x <= maxX && hit(x); if (v) { if (a < 0 || x - last > 2) { if (a >= 0) r.push([a, last]); a = x; } last = x; } } if (a >= 0) r.push([a, last]); return r; };
+    const ok = (x) => y0[x] >= 0 && y1[x] - y0[x] + 1 <= maxT * 2;
+    const top = runs((x) => ok(x) && (at(x, y0[x] - 1) || at(x, y0[x] - 2)));
+    const bot = runs((x) => ok(x) && (at(x, y1[x] + 1) || at(x, y1[x] + 2)));
+    for (const [a0, a1] of top) {
+      let best = null, bd = Infinity;
+      for (const [b0, b1] of bot) { const d = Math.abs((a0 + a1) / 2 - (b0 + b1) / 2); if (d < bd && d <= maxT * 2.5 + Math.max(a1 - a0, b1 - b0)) { bd = d; best = [b0, b1]; } }
+      if (!best) continue;
+      const [b0, b1] = best;
+      for (let x = Math.max(minX, Math.min(a0, b0) - 1); x <= Math.min(maxX, Math.max(a1, b1) + 1); x++) {
+        if (y0[x] < 0) continue;
+        const th = y1[x] - y0[x] + 1;
+        for (let y = y0[x]; y <= y1[x]; y++) {
+          const t = (y - y0[x] + 0.5) / th, lo = a0 + (b0 - a0) * t, hi = a1 + (b1 - a1) * t;
+          if (x >= lo - 1.5 && x <= hi + 1.5 && band[y * w + x]) R[y * w + x] = 1;
+        }
+      }
+    }
+  }
+}
+
+// Pinta una cápsula (segmento con radio r): 'erase' pone alfa 0, 'restore' copia de base. Devuelve la caja tocada.
+export function paintCapsule(alpha, base, w, h, x0, y0, x1, y1, r, mode) {
+  const bx0 = Math.max(0, Math.floor(Math.min(x0, x1) - r)), by0 = Math.max(0, Math.floor(Math.min(y0, y1) - r));
+  const bx1 = Math.min(w - 1, Math.ceil(Math.max(x0, x1) + r)), by1 = Math.min(h - 1, Math.ceil(Math.max(y0, y1) + r));
+  const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1e-9, r2 = r * r;
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+    const t = clamp(((x + 0.5 - x0) * dx + (y + 0.5 - y0) * dy) / L2, 0, 1);
+    const ex = x0 + dx * t - x - 0.5, ey = y0 + dy * t - y - 0.5;
+    if (ex * ex + ey * ey > r2) continue;
+    const i = y * w + x; alpha[i] = mode === 'erase' ? 0 : base[i];
+  }
+  return { x: bx0, y: by0, w: bx1 - bx0 + 1, h: by1 - by0 + 1 };
+}
+
+// Máscara de polígono (regla par-impar) por barrido de filas
+export function polygonMask(w, h, pts) {
+  const m = new Uint8Array(w * h), n = pts.length;
+  if (n < 3) return m;
+  const xs = [];
+  for (let y = 0; y < h; y++) {
+    const cy = y + 0.5; xs.length = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > cy) !== (yj > cy)) xs.push(xi + (cy - yi) / (yj - yi) * (xj - xi));
+    }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const a = Math.max(0, Math.ceil(xs[k] - 0.5)), b = Math.min(w - 1, Math.floor(xs[k + 1] - 0.5));
+      for (let x = a; x <= b; x++) m[y * w + x] = 1;
+    }
+  }
+  return m;
+}
+
+// Borra el trozo de tinta conectado más cercano al punto (letras, sellos, manchas). Devuelve píxeles borrados.
+export function removeComponentAt(alpha, w, h, px, py, searchR = 10) {
+  px = Math.round(px); py = Math.round(py);
+  let seed = -1, best = Infinity;
+  for (let y = Math.max(0, py - searchR); y <= Math.min(h - 1, py + searchR); y++) for (let x = Math.max(0, px - searchR); x <= Math.min(w - 1, px + searchR); x++) {
+    const d = (x - px) ** 2 + (y - py) ** 2;
+    if (alpha[y * w + x] >= 64 && d < best && d <= searchR * searchR) { best = d; seed = y * w + x; }
+  }
+  if (seed < 0) return 0;
+  const comp = new Uint8Array(w * h), stack = [seed]; comp[seed] = 1;
+  let count = 0;
+  while (stack.length) {
+    const i = stack.pop(); count++;
+    const x = i % w, y = (i - x) / w;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = yy * w + xx; if (!comp[j] && alpha[j] >= 64) { comp[j] = 1; stack.push(j); }
+    }
+  }
+  // incluir el borde suave (2 px) que rodea al trozo
+  for (let it = 0; it < 2; it++) {
+    const add = [];
+    for (let i = 0; i < comp.length; i++) if (!comp[i] && alpha[i]) { const x = i % w; if ((x > 0 && comp[i - 1]) || (x < w - 1 && comp[i + 1]) || comp[i - w] || comp[i + w]) add.push(i); }
+    for (const i of add) comp[i] = 1;
+  }
+  for (let i = 0; i < comp.length; i++) if (comp[i]) alpha[i] = 0;
+  return count;
+}
+
+// Tampón sobre la máscara de tinta: copia un disco de radio r desde (sx,sy) hacia (cx,cy).
+// snap es la copia tomada al empezar el trazo (así lo copiado no se vuelve a copiar). Devuelve la caja tocada.
+export function cloneDab(alpha, snap, w, h, cx, cy, sx, sy, r, hard = 0.5) {
+  const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(w - 1, Math.ceil(cx + r)), y1 = Math.min(h - 1, Math.ceil(cy + r));
+  const inner = r * clamp(hard, 0, 0.98), dx = Math.round(sx - cx), dy = Math.round(sy - cy);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (d > r) continue;
+    const wgt = d <= inner ? 1 : 1 - (d - inner) / (r - inner);
+    const qx = x + dx, qy = y + dy, v = qx >= 0 && qy >= 0 && qx < w && qy < h ? snap[qy * w + qx] : 0, i = y * w + x;
+    alpha[i] = alpha[i] + (v - alpha[i]) * wgt;
+  }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+// Recorre un trazo de tampón. op: {r, hard, pts, off:[dx,dy]} (sigue al lápiz) o {fix:[sx,sy]} (origen fijo)
+export function cloneStroke(alpha, w, h, op, scale = 1) {
+  const snap = Uint8ClampedArray.from(alpha), r = Math.max(1, op.r * scale), sp = Math.max(1, r * 0.25);
+  const at = (x, y) => op.fix ? cloneDab(alpha, snap, w, h, x, y, op.fix[0] * scale, op.fix[1] * scale, r, op.hard)
+    : cloneDab(alpha, snap, w, h, x, y, x + op.off[0] * scale, y + op.off[1] * scale, r, op.hard);
+  const p = op.pts.map(([x, y]) => [x * scale, y * scale]);
+  at(p[0][0], p[0][1]);
+  let rem = sp;
+  for (let i = 1; i < p.length; i++) {
+    const [ax, ay] = p[i - 1], [bx, by] = p[i], L = Math.hypot(bx - ax, by - ay);
+    let t = rem; while (t <= L) { at(ax + (bx - ax) * t / L, ay + (by - ay) * t / L); t += sp; }
+    rem = t - L;
+  }
+  return alpha;
+}
+
+// Repite las ediciones manuales (guardadas en coordenadas del recorte) a cualquier resolución.
+// op: {t:'erase'|'restore', r, pts:[[x,y]...]} | {t:'lasso'|'keep', pts} | {t:'blob', x, y}
+export function applyOps(alpha, base, w, h, ops, scale = 1) {
+  for (const op of ops) {
+    if (op.t === 'erase' || op.t === 'restore') {
+      const r = Math.max(0.75, op.r * scale), p = op.pts;
+      for (let i = 0; i < p.length; i++) { const a = p[Math.max(0, i - 1)], b = p[i]; paintCapsule(alpha, base, w, h, a[0] * scale, a[1] * scale, b[0] * scale, b[1] * scale, r, op.t); }
+    } else if (op.t === 'lasso' || op.t === 'keep') {
+      const m = polygonMask(w, h, op.pts.map(([x, y]) => [x * scale, y * scale])), inside = op.t === 'lasso';
+      for (let i = 0; i < m.length; i++) if (!!m[i] === inside) alpha[i] = 0;
+    } else if (op.t === 'clone') cloneStroke(alpha, w, h, op, scale);
+    else if (op.t === 'blob') removeComponentAt(alpha, w, h, op.x * scale, op.y * scale, Math.max(3, Math.round((op.sr ?? 12) * scale)));
+  }
+  return alpha;
+}

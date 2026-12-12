@@ -49,10 +49,30 @@ def make_signature_photo(path):
     im = im.filter(ImageFilter.GaussianBlur(1.2))
     im.save(path, quality=92)
 
+def make_registro_photo(path):
+    """Hoja de registro con tabla, dos firmas en celdas distintas y texto impreso."""
+    w, h = 2400, 1700
+    im = Image.new('RGB', (w, h), (238, 236, 230))
+    d = ImageDraw.Draw(im)
+    for y in (300, 650, 1000, 1350): d.line([(80, y), (2320, y + 6)], fill=(30, 30, 40), width=5)   # renglones algo torcidos
+    for x in (150, 1200, 2250): d.line([(x, 250), (x + 4, 1400)], fill=(30, 30, 40), width=5)
+    # firma A (celda izquierda) que cruza el renglón de y≈1000
+    pts = [(300 + 700 * t / 300, 820 + 110 * math.sin(t / 300 * 12) + 260 * (t / 300) ** 3) for t in range(301)]
+    d.line(pts, fill=(28, 40, 120), width=8, joint='curve')
+    d.line([(420, 700), (380, 960)], fill=(28, 40, 120), width=7)
+    # firma B (celda derecha)
+    pts = [(1350 + 700 * t / 300, 480 + 90 * math.cos(t / 300 * 10)) for t in range(301)]
+    d.line(pts, fill=(28, 40, 120), width=8, joint='curve')
+    # texto impreso junto a la firma A
+    for i in range(6): d.rectangle([200 + i * 26, 690, 216 + i * 26, 722], fill=(20, 20, 20))
+    im = im.filter(ImageFilter.GaussianBlur(1.0))
+    im.save(path, quality=92)
+
 def main():
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8766', '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.8)
     sig = os.path.join(OUT, 'firma.jpg'); make_signature_photo(sig)
+    regp = os.path.join(OUT, 'registro.jpg'); make_registro_photo(regp)
     errors = []
     try:
         with sync_playwright() as pw:
@@ -141,6 +161,12 @@ def main():
             page.evaluate("() => __edStroke(__line(800, 650, 820, 660, 10))")
             pc = page.evaluate('__px(0, 805, 652)')
             check(pc[0] > 180 and pc[1] < 120, 'tampón copia el rojo al destino', pc)
+            # tampón con origen fijo: todo el trazo copia del mismo punto (rojo), aunque el lápiz se aleje
+            page.evaluate("() => { const b = [...document.querySelectorAll('.ed-opts .seg button')].find(x => x.textContent === 'Origen fijo'); b.click(); }")
+            page.evaluate("() => __edStroke(__line(820, 760, 1150, 760, 40))")
+            pf = page.evaluate('__px(0, 1140, 761)')
+            check(pf[0] > 180 and pf[1] < 120, 'tampón con origen fijo copia siempre del mismo punto', pf)
+            page.evaluate("() => { const b = [...document.querySelectorAll('.ed-opts .seg button')].find(x => x.textContent === 'Sigue al lápiz'); b.click(); }")
             # corrector, desenfocar, dedo: sin errores y modifican píxeles
             before = page.evaluate('__px(0, 300, 220)')
             page.evaluate("() => { __ed().setTool('blur'); }")
@@ -247,6 +273,95 @@ def main():
             page.evaluate("__clickText('.sg-panel .btn', 'Al editor')"); page.wait_for_timeout(700)
             check(page.evaluate("document.querySelector('.tabs .on').dataset.tab") == 'editor' and page.evaluate('__ed().doc.layers[0].name') == 'Firma', 'firma enviada al editor como capa')
             page.screenshot(path=f'{OUT}/08-firma-en-editor.png')
+
+            # ---------- firmas desde un registro: zoom, recortar lo visible, quitar líneas, herramientas ----------
+            page.click('.tabs [data-tab=firmas]'); page.wait_for_timeout(150)
+            page.click('#bMenu'); 
+            with page.expect_file_chooser() as fc:
+                page.evaluate("__clickText('.pop button', 'Nueva firma desde foto')")
+            fc.value.set_files(regp); page.wait_for_function("window.__lienzo.firmas._test.step === 'crop'"); page.wait_for_timeout(250)
+            F = "window.__lienzo.firmas._test"
+            fw = page.evaluate(f"{F}.frame.w")
+            check(fw == 2400, 'registro: hoja completa a resolución alta', fw)
+            page.screenshot(path=f'{OUT}/16-registro-hoja.png')
+            # pellizco con dos dedos: acerca
+            s0 = page.evaluate(f"{F}.Z.s")
+            page.evaluate("""async () => { const cv = document.querySelector('.sg-cv'), r = cv.getBoundingClientRect(), cx = r.left + r.width * 0.3, cy = r.top + r.height * 0.5;
+              const ev = (t, id, x, y) => new PointerEvent(t, {bubbles:true, pointerId:id, pointerType:'touch', clientX:x, clientY:y, buttons: t==='pointerup'?0:1});
+              cv.dispatchEvent(ev('pointerdown', 31, cx - 40, cy)); cv.dispatchEvent(ev('pointerdown', 32, cx + 40, cy));
+              for (let k = 1; k <= 10; k++) { cv.dispatchEvent(ev('pointermove', 31, cx - 40 - k * 12, cy)); cv.dispatchEvent(ev('pointermove', 32, cx + 40 + k * 12, cy)); await new Promise(r => requestAnimationFrame(r)); }
+              cv.dispatchEvent(ev('pointerup', 31, cx - 160, cy)); cv.dispatchEvent(ev('pointerup', 32, cx + 160, cy)); }""")
+            s1 = page.evaluate(f"{F}.Z.s")
+            check(s1 > s0 * 2, 'registro: pellizco hace zoom', f'{s0:.3f}→{s1:.3f}')
+            # encuadrar la celda de la firma A y "Recortar lo visible"
+            page.evaluate(f"""() => {{ const Z = {F}.Z, r = document.querySelector('.sg-stage').getBoundingClientRect();
+              const x0 = 140, y0 = 640, x1 = 1210, y1 = 1100; Z.s = Math.min(r.width / (x1 - x0), r.height / (y1 - y0));
+              Z.ox = -x0 * Z.s + (r.width - (x1 - x0) * Z.s) / 2; Z.oy = -y0 * Z.s + (r.height - (y1 - y0) * Z.s) / 2; Z.fitted = false; }}""")
+            page.click('.sg-cropvis'); page.wait_for_timeout(100)
+            cr = page.evaluate(f"{F}.cropR")
+            check(cr['x'] < 160 and cr['x'] > 60 and cr['w'] < 1300, 'registro: recortar lo visible', {k: round(v) for k, v in cr.items()})
+            page.screenshot(path=f'{OUT}/17-registro-zoom.png')
+            page.evaluate("__clickText('.sg-panel .btn', 'Continuar')"); page.wait_for_timeout(500)
+            check(page.locator('.hintbox').count() == 1, 'registro: detecta líneas de formulario y sugiere quitarlas')
+            page.screenshot(path=f'{OUT}/18-registro-antes.png')
+            page.click('.hintbox .btn'); page.wait_for_timeout(500)
+            check(page.evaluate(f"{F}.S.lines"), 'registro: quitar líneas activado')
+            page.screenshot(path=f'{OUT}/19-registro-sin-lineas.png')
+            # comprobar el PNG final: sin filas ni columnas largas de tinta (líneas), con la firma completa
+            info = page.evaluate(f"""() => {{ const c = {F}.renderFinal(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height;
+              let maxRow = 0, maxCol = 0, ink = 0;
+              for (let y = 0; y < h; y++) {{ let n = 0; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 128) n++; maxRow = Math.max(maxRow, n / w); ink += n; }}
+              for (let x = 0; x < w; x++) {{ let n = 0; for (let y = 0; y < h; y++) if (d[(y * w + x) * 4 + 3] > 128) n++; maxCol = Math.max(maxCol, n / h); }}
+              return {{ w, h, maxRow, maxCol, ink }}; }}""")
+            check(info['maxRow'] < 0.5 and info['maxCol'] < 0.6, 'registro: el PNG ya no tiene renglones ni bordes', {k: round(v, 2) for k, v in info.items()})
+            # quitar trozo: tocar el texto impreso
+            page.click('.sg-tools [data-tool=blob]')
+            pos = page.evaluate(f"""() => {{ const T = {F}, k = T.work.width / T.cropR.w, ks = T.ks, Z = T.Z, r = document.querySelector('.sg-cv').getBoundingClientRect();
+              const fx = 200 + 2 * 26 + 8, fy = 706, px = (fx - T.cropR.x) * k * ks, py = (fy - T.cropR.y) * k * ks;
+              return {{ x: r.left + Z.ox + px * Z.s, y: r.top + Z.oy + py * Z.s, px, py, before: T.pv.alpha[Math.round(py) * T.pv.w + Math.round(px)] }}; }}""")
+            page.evaluate("(p) => __ptr(document.querySelector('.sg-cv'), [[p.x, p.y, .5]])", pos)
+            after = page.evaluate(f"(p) => {F}.pv.alpha[Math.round(p.py) * {F}.pv.w + Math.round(p.px)]", pos)
+            check(pos['before'] > 128 and after == 0 and page.evaluate(f"{F}.ops.length") == 1, 'herramientas: quitar trozo borra la letra impresa', f"{pos['before']}→{after}")
+            # borrador y deshacer
+            page.click('.sg-tools [data-tool=erase]')
+            page.evaluate("""() => { const r = document.querySelector('.sg-cv').getBoundingClientRect(); return __ptr(document.querySelector('.sg-cv'), __line(r.left + r.width * 0.3, r.top + r.height * 0.3, r.left + r.width * 0.5, r.top + r.height * 0.7, 20)); }""")
+            check(page.evaluate(f"{F}.ops.length") == 2, 'herramientas: trazo de borrador registrado')
+            page.click('.sg-undo'); page.wait_for_timeout(100)
+            check(page.evaluate(f"{F}.ops.length") == 1, 'herramientas: deshacer edición')
+            page.click('.sg-redo'); page.wait_for_timeout(100)
+            check(page.evaluate(f"{F}.ops.length") == 2, 'herramientas: rehacer edición')
+            # conservar área alrededor de la firma: todo lo de afuera se borra
+            page.click('.sg-tools [data-tool=keep]')
+            page.evaluate("""() => { const r = document.querySelector('.sg-cv').getBoundingClientRect(), L = r.left, T = r.top, W = r.width, H = r.height;
+               return __ptr(document.querySelector('.sg-cv'), [[L+W*.15,T+H*.12,.5],[L+W*.8,T+H*.12,.5],[L+W*.8,T+H*.92,.5],[L+W*.15,T+H*.92,.5],[L+W*.15,T+H*.13,.5]]); }""")
+            check(page.evaluate(f"{F}.ops.length") == 3 and page.evaluate(f"{F}.ops[2].t") == 'keep', 'herramientas: conservar área')
+            page.screenshot(path=f'{OUT}/20-registro-editado.png')
+            # recorte de salida: el PNG sale solo con lo marcado
+            full = page.evaluate(f"{F}.renderFinal().width")
+            page.click('.sg-tools [data-tool=crop]')
+            page.evaluate("""() => { const r = document.querySelector('.sg-cv').getBoundingClientRect();
+               return __ptr(document.querySelector('.sg-cv'), __line(r.left + r.width * 0.3, r.top + r.height * 0.35, r.left + r.width * 0.62, r.top + r.height * 0.85, 12)); }""")
+            orr = page.evaluate(f"{F}.outRect")
+            cut = page.evaluate(f"{F}.renderFinal().width")
+            check(orr and cut < full * 0.8, 'firmas: recortar en el paso 2 limita el PNG a lo marcado', f'{full}→{cut}')
+            page.screenshot(path=f'{OUT}/21-firmas-recorte-salida.png')
+            # tampón en firmas con origen fijo en papel limpio: borra la tinta por donde pasa
+            page.click('.sg-tools [data-tool=clone]')
+            page.evaluate("() => { const b = [...document.querySelectorAll('.sg-tools .seg button')].find(x => x.textContent === 'Fijo'); b.click(); }")
+            page.click('.sg-origin')
+            page.evaluate("() => { const r = document.querySelector('.sg-cv').getBoundingClientRect(); return __ptr(document.querySelector('.sg-cv'), [[r.left + r.width * 0.5, r.top + r.height * 0.15, .5]]); }")
+            check(page.evaluate(f"!!{F}.cloneSrc"), 'firmas: origen del tampón fijado')
+            before = page.evaluate(f"{F}.pv.alpha.reduce((s, v) => s + (v > 128), 0)")
+            page.evaluate("""() => { const r = document.querySelector('.sg-cv').getBoundingClientRect();
+               return __ptr(document.querySelector('.sg-cv'), __line(r.left + r.width * 0.25, r.top + r.height * 0.55, r.left + r.width * 0.75, r.top + r.height * 0.55, 30)); }""")
+            after = page.evaluate(f"{F}.pv.alpha.reduce((s, v) => s + (v > 128), 0)")
+            lastop = page.evaluate(f"{F}.ops.at(-1)")
+            check(lastop['t'] == 'clone' and 'fix' in lastop and after < before, 'firmas: tampón fijo limpia con papel', f'{before}→{after}')
+            page.screenshot(path=f'{OUT}/22-firmas-tampon.png')
+            same = page.evaluate(f"""() => {{ const c = {F}.renderFinal(); return c ? c.width : 0; }}""")
+            check(same > 0, 'firmas: exporta tras tampón y recorte', same)
+            n_ink = page.evaluate(f"{F}.pv.alpha.reduce((s, v) => s + (v > 128), 0)")
+            check(n_ink > 2000, 'herramientas: la firma sigue presente tras editar', n_ink)
 
             # ---------- animación ----------
             page.click('.tabs [data-tab=anim]'); page.wait_for_timeout(150)
