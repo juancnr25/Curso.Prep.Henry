@@ -1,0 +1,82 @@
+package com.jc.bolsillo;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.webkit.WebView;
+import com.getcapacitor.BridgeActivity;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+
+/** Recibe vouchers desde "Compartir" (Yape, Plin, Galería) y los accesos directos del ícono. */
+public class MainActivity extends BridgeActivity {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        handle(getIntent(), true);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handle(intent, false);
+    }
+
+    private void handle(Intent intent, boolean coldStart) {
+        if (intent == null) return;
+        String js = null;
+        String type = intent.getType();
+        if (Intent.ACTION_SEND.equals(intent.getAction()) && type != null && type.startsWith("image/")) {
+            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            String b64 = uri == null ? null : encode(uri);
+            if (b64 != null) js = "window.__bolsilloShare&&(window.__bolsilloShare('" + b64 + "'),'ok')";
+        } else if (intent.getStringExtra("go") != null) {
+            String go = intent.getStringExtra("go").replaceAll("[^a-z]", "");
+            js = "window.__bolsilloGo&&(window.__bolsilloGo('" + go + "'),'ok')";
+        }
+        if (js != null) send(js, coldStart ? 900 : 200, 0);
+    }
+
+    /** Reintenta hasta que la app web termine de cargar. */
+    private void send(final String js, long delay, final int tries) {
+        handler.postDelayed(() -> {
+            WebView w = getBridge() == null ? null : getBridge().getWebView();
+            if (w == null) {
+                if (tries < 20) send(js, 500, tries + 1);
+                return;
+            }
+            w.evaluateJavascript(js, r -> {
+                if (!"\"ok\"".equals(r) && tries < 20) send(js, 500, tries + 1);
+            });
+        }, delay);
+    }
+
+    /** Reduce la imagen a 1600 px como máximo y la devuelve en JPEG base64. */
+    private String encode(Uri uri) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream s = getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(s, null, bounds); }
+            int max = Math.max(bounds.outWidth, bounds.outHeight), k = 1;
+            while (max / (k * 2) >= 1600) k *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = k;
+            Bitmap bmp;
+            try (InputStream s = getContentResolver().openInputStream(uri)) { bmp = BitmapFactory.decodeStream(s, null, opts); }
+            if (bmp == null) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

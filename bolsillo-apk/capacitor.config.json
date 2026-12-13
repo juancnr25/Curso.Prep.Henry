@@ -1,0 +1,7 @@
+{
+  "appId": "com.jc.bolsillo",
+  "appName": "Bolsillo",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#000000" }
+}

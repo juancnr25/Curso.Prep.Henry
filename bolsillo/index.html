@@ -457,7 +457,9 @@ const AI=ENV==="artifact"?ArtAI():ApiAI();
 
 /* ---------- utilidades UI ---------- */
 let tt;function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",3800)}
-const buzz=n=>{if(vib)try{navigator.vibrate&&navigator.vibrate(n)}catch{}};
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+const CP=n=>NATIVE&&window.Capacitor.Plugins?window.Capacitor.Plugins[n]:null;
+const buzz=n=>{if(!vib)return;const H=CP("Haptics");try{if(H){(n>6?H.impact({style:"LIGHT"}):H.vibrate({duration:6})).catch(()=>{})}else if(navigator.vibrate)navigator.vibrate(n)}catch{}};
 document.addEventListener("click",e=>{if(e.target.closest("button,label.drop,.tog"))buzz(8)});
 document.addEventListener("input",e=>{if(e.target.matches("input,textarea"))buzz(4)});
 const opts=(a,sel)=>a.map(([v,n])=>`<option value="${v}"${v===sel?" selected":""}>${esc(n)}</option>`).join("");
@@ -645,18 +647,23 @@ $("#af").onsubmit=async e=>{e.preventDefault();vib=$("#a_vib").checked;try{local
  try{await Store.saveCfg(readCfg());cfgDirty=false;toast("Ajustes guardados")}catch(er){toast("No se pudo guardar: "+(er.message||er))}};
 $("#ptest").onclick=async()=>{const old=cfg;cfg={...cfg,...readCfg()};const r=$("#ptres");r.textContent="Probando…";
  try{const t=await AI.ask([{role:"user",content:"Responde solo con la palabra OK."}]);r.textContent="Conectado: "+t.trim().slice(0,40)}catch(er){r.textContent="Falló: "+er.message}finally{cfg=old}};
-$("#bexp").onclick=async()=>{try{const d=await Store.dump(),b=new Blob([JSON.stringify(d)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`bolsillo-respaldo-${ymd(today())}.json`;document.body.append(a);a.click();a.remove();toast("Respaldo exportado (sin tu API key)")}catch(er){toast("No pude exportar: "+er.message)}};
+$("#bexp").onclick=async()=>{try{const d=await Store.dump();
+ if(CP("Filesystem")&&CP("Share")){const r=await CP("Filesystem").writeFile({path:`bolsillo-respaldo-${ymd(today())}.json`,data:JSON.stringify(d),directory:"CACHE",encoding:"utf8"});await CP("Share").share({title:"Respaldo de Bolsillo",files:[r.uri]});return}
+ const b=new Blob([JSON.stringify(d)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`bolsillo-respaldo-${ymd(today())}.json`;document.body.append(a);a.click();a.remove();toast("Respaldo exportado (sin tu API key)")}catch(er){toast("No pude exportar: "+er.message)}};
 $("#bimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await Store.load(JSON.parse(await f.text()));cfgDirty=false;fillCfg();toast("Respaldo importado")}catch(er){toast("No pude importar: "+er.message)}e.target.value=""};
 
 /* ---------- arranque ---------- */
 resetF();
+function goTo(g){if(g==="voucher"){show("reg");setModo("v")}else if(g==="manual"){show("reg");setModo("m");$("#fmed").value="efectivo"}else if(g==="comprar"){show("reg");setModo("c")}}
 if(ENV!=="artifact"){$("#camL").hidden=false;addEventListener("hashchange",()=>{const h=location.hash.slice(1)||"res";if(h!==tab&&$("#t-"+h))show(h,true)})}
 (async()=>{await Promise.all([Store.init().catch(e=>status("No pude cargar tus datos: "+(e&&e.message||e))),AI.init().catch(()=>{})]);fillCfg();render();
  if(ENV!=="artifact"){const go=new URLSearchParams(location.search).get("go");if(go)history.replaceState(null,"",location.pathname);
   if(go==="shared"){try{const c=await caches.open("bolsillo-share"),r=await c.match("./shared-voucher");if(r){const b=await r.blob();await c.delete("./shared-voucher");handleFile(b)}}catch{toast("No pude abrir la imagen compartida")}}
-  else if(go==="voucher"){show("reg");setModo("v")}else if(go==="manual"){show("reg");setModo("m");$("#fmed").value="efectivo"}else if(go==="comprar"){show("reg");setModo("c")}
-  else{const h=location.hash.slice(1);if(h&&$("#t-"+h))show(h,true)}}
- if(ENV!=="artifact"&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})})();
+  else if(go)goTo(go);
+  else{const h=location.hash.slice(1);if(h&&$("#t-"+h))show(h,true)}
+  window.__bolsilloGo=goTo;
+  window.__bolsilloShare=b64s=>{try{const bin=atob(b64s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);handleFile(new Blob([u],{type:"image/jpeg"}))}catch{toast("No pude abrir la imagen compartida")}}}
+ if(ENV!=="artifact"&&!NATIVE&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})})();
 }
 </script>
 </body>
