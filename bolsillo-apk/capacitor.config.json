@@ -1,0 +1,11 @@
+{
+  "appId": "com.jc.bolsillo",
+  "appName": "Bolsillo",
+  "webDir": "www",
+  "server": {
+    "url": "https://juancnr25.github.io/Curso.Prep.Henry/bolsillo/",
+    "errorPath": "index.html",
+    "androidScheme": "https"
+  },
+  "android": { "backgroundColor": "#000000" }
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="voucher" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_voucher" android:shortcutLongLabel="@string/sc_voucher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.bolsillo" android:targetClass="com.jc.bolsillo.MainActivity">
+            <extra android:name="go" android:value="voucher" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="manual" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_efectivo" android:shortcutLongLabel="@string/sc_efectivo">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.bolsillo" android:targetClass="com.jc.bolsillo.MainActivity">
+            <extra android:name="go" android:value="manual" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="comprar" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_comprar" android:shortcutLongLabel="@string/sc_comprar">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.bolsillo" android:targetClass="com.jc.bolsillo.MainActivity">
+            <extra android:name="go" android:value="comprar" />
+        </intent>
+    </shortcut>
+</shortcuts>
