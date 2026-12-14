@@ -273,6 +273,8 @@ legend{font-weight:700;padding:0 6px}
   <fieldset id="apiF" hidden><legend>Inteligencia artificial (API)</legend>
    <label>Proveedor principal<select id="a_prov"></select></label>
    <p class="hint">Puedes guardar keys de varios proveedores. Si el principal falla o llega a su límite, la app prueba con los demás.</p>
+   <label>Conexión con la IA<select id="a_via"><option value="auto">Automática: directa y, si falla, por tu Supabase</option><option value="supabase">Siempre por tu Supabase</option><option value="directo">Solo directa</option></select></label>
+   <p class="hint">El puente de Supabase llama a la IA desde los servidores de tu proyecto. Sirve cuando un proveedor bloquea tu red, tu VPN o el navegador. Necesita que hayas entrado en Sincronizar.</p>
    <div id="provs"></div>
   </fieldset>
   <fieldset><legend>Esta app</legend><div class="grid2">
@@ -305,7 +307,7 @@ nav button.on{color:var(--am);font-weight:700}
 <script src="vendor/supabase.js"></script>
 <script>
 {
-const ENV="pwa",APP_VERSION="1.1.0";
+const ENV="pwa",APP_VERSION="1.1.1";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const use=n=>{try{return window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null)}catch{return Promise.resolve(null)}};
@@ -317,11 +319,11 @@ const FIJAS=["vivienda","servicios","deudas"],NOIMP=["vivienda","servicios","deu
 const MEDIOS=[["yape","Yape"],["plin","Plin"],["debito","Débito"],["efectivo","Efectivo"],["transferencia","Transferencia"],["otro","Otro"]];
 const MEDN=Object.fromEntries(MEDIOS);
 const PROV={
- anthropic:{n:"Anthropic (Claude)",m:["claude-sonnet-5-5","claude-haiku-5-5","claude-opus-5-5"],h:"Key en console.anthropic.com. Lee vouchers muy bien."},
- gemini:{n:"Google Gemini",m:["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-pro-preview","gemini-3-flash-preview"],h:"Key en aistudio.google.com. Tiene capa gratuita con límites."},
- groq:{n:"Groq",m:["qwen/qwen3.8-27b","openai/gpt-oss-120b","openai/gpt-oss-20b","meta-models/muse-spark-open"],h:"Key en console.groq.com. Gratis con límites y muy rápido. Los modelos gpt-oss no leen imágenes: para vouchers la app usa qwen/qwen3.8-27b.",noVision:/gpt-oss|compound|llama-3|kimi/,vision:"qwen/qwen3.8-27b"},
- openai:{n:"OpenAI",m:["gpt-5-mini","gpt-5"],h:"Key en platform.openai.com. Toca Cargar modelos para ver los vigentes."}};
-const DEF={fijo:0,diaCobro:1,ahorroPct:20,varAhorro:true,tc:3.75,topes:{},hormiga:15,hormigaPct:5,impulso:150,nocheDesde:22,regimen:true,refCampo:"2026-10-07",diasCampo:21,diasDesc:21,contexto:"",evitado:0,prov:"anthropic",keys:{},models:{},modelsX:{},lists:{}};
+ anthropic:{n:"Anthropic (Claude)",m:["claude-sonnet-5-5","claude-haiku-5-5","claude-opus-5-5"],h:"Key en console.anthropic.com. Lee vouchers muy bien.",kp:/^sk-ant-/,kh:"sk-ant-"},
+ gemini:{n:"Google Gemini",m:["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-pro-preview","gemini-3-flash-preview"],h:"Key en aistudio.google.com. Tiene capa gratuita con límites.",kp:/^AIza/,kh:"AIza"},
+ groq:{n:"Groq",m:["qwen/qwen3.8-27b","openai/gpt-oss-120b","openai/gpt-oss-20b","meta-models/muse-spark-open"],h:"Key en console.groq.com. Gratis con límites y muy rápido. Los modelos gpt-oss no leen imágenes: para vouchers la app usa qwen/qwen3.8-27b.",noVision:/gpt-oss|compound|llama-3|kimi/,vision:"qwen/qwen3.8-27b",kp:/^gsk_/,kh:"gsk_"},
+ openai:{n:"OpenAI",m:["gpt-5-mini","gpt-5"],h:"Key en platform.openai.com. Toca Cargar modelos para ver los vigentes.",kp:/^sk-/,kh:"sk-"}};
+const DEF={fijo:0,diaCobro:1,ahorroPct:20,varAhorro:true,tc:3.75,topes:{},hormiga:15,hormigaPct:5,impulso:150,nocheDesde:22,regimen:true,refCampo:"2026-10-07",diasCampo:21,diasDesc:21,contexto:"",evitado:0,prov:"anthropic",keys:{},models:{},modelsX:{},lists:{},iaVia:"auto"};
 const MES=["ene","feb","mar","abr","may","jun","jul","ago","set","oct","nov","dic"];
 
 let cfg={...DEF};const store={gastos:[],ingresos:[],espera:[]};
@@ -482,31 +484,40 @@ function ArtAI(){let s=null,img=false;return{
   try{const r=await s(msgs,p);return r.text}catch(e){throw new Error(e&&e.code==="rate_limited"?"Demasiadas consultas seguidas. Espera un minuto.":e&&e.code==="not_granted"?"No diste permiso para usar Claude en esta app.":(e&&e.message)||"Error de IA")}}}}
 
 const PCHAT={anthropic:"https://api.anthropic.com/v1/messages",openai:"https://api.openai.com/v1/chat/completions",groq:"https://api.groq.com/openai/v1/chat/completions"};
-const keyOf=p=>((cfg.keys||{})[p]||"").trim();
+const cleanKey=v=>String(v||"").replace(/[\s\u200B-\u200D\uFEFF"']/g,"");
+const keyOf=p=>cleanKey((cfg.keys||{})[p]);
 const modelOf=p=>(((cfg.modelsX||{})[p]||"").trim())||(cfg.models||{})[p]||PROV[p].m[0];
 const listOf=p=>{const l=(cfg.lists||{})[p];return l&&l.length?l:PROV[p].m};
 const hdr=(p,k)=>p==="anthropic"?{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}:p==="gemini"?{"content-type":"application/json","x-goog-api-key":k}:{"content-type":"application/json",Authorization:"Bearer "+k};
-const errOf=async r=>{let j={};try{j=await r.json()}catch{}const m=j.error?.message||j.error||("HTTP "+r.status);return new Error(r.status===429?"Límite de uso alcanzado ("+PROV_N()+")":r.status===401||r.status===403?"API key inválida o sin permiso":String(m))};
+const errOf=async r=>{let j={},t="";try{t=await r.text();j=JSON.parse(t)}catch{}const m=String(j.error?.message||j.error?.status||j.message||(t&&t.length<200?t:"")||"sin detalle").slice(0,220),st=r.status;
+ const lead=st===401?"API key rechazada (401)":st===403?`${PROV_N()} negó el acceso (403)`:st===404?"Modelo no encontrado (404)":st===429?`Límite de uso de ${PROV_N()} (429)`:`Error ${st}`;
+ const tip=st===403&&curP==="groq"?". Groq bloquea VPN y algunas redes: apaga la VPN o entra a tu Supabase para que la app use el puente.":st===401?". Revisa que pegaste la key completa del proveedor correcto.":"";
+ return new Error(`${lead}: ${m}${tip}`)};
+let lastVia="";
+async function xfetch(url,init={}){const via=cfg.iaVia||"auto",canP=Sync.on();
+ if(via==="supabase"){if(!canP)throw new Error("Para usar el puente de Supabase primero entra a tu cuenta en Sincronizar");lastVia="por Supabase";return Sync.invoke(url,init)}
+ try{const r=await fetch(url,init);if(via==="auto"&&canP&&(r.status===401||r.status===403)){lastVia="por Supabase";return await Sync.invoke(url,init)}lastVia="directo";return r}
+ catch(e){if(via==="auto"&&canP){lastVia="por Supabase";return Sync.invoke(url,init)}throw e}}
 let curP="";const PROV_N=()=>PROV[curP]?.n||"";
 async function callProv(p,msgs,imgs){const k=keyOf(p);if(!k)throw new Error("Falta la API key de "+PROV[p].n);curP=p;
  let m=modelOf(p);if(imgs.length&&PROV[p].noVision&&PROV[p].noVision.test(m))m=PROV[p].vision;
  const last=msgs.length-1;let r,j;
  try{
  if(p==="anthropic"){
-  r=await fetch(PCHAT.anthropic,{method:"POST",headers:hdr(p,k),body:JSON.stringify({model:m,max_tokens:1500,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[...imgs.map(b=>({type:"image",source:{type:"base64",media_type:b.type,data:b.data}})),{type:"text",text:x.content}]:x.content}))})});
+  r=await xfetch(PCHAT.anthropic,{method:"POST",headers:hdr(p,k),body:JSON.stringify({model:m,max_tokens:1500,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[...imgs.map(b=>({type:"image",source:{type:"base64",media_type:b.type,data:b.data}})),{type:"text",text:x.content}]:x.content}))})});
   if(!r.ok)throw await errOf(r);j=await r.json();return(j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("")}
  if(p==="openai"||p==="groq"){
-  r=await fetch(PCHAT[p],{method:"POST",headers:hdr(p,k),body:JSON.stringify({model:m,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[{type:"text",text:x.content},...imgs.map(b=>({type:"image_url",image_url:{url:`data:${b.type};base64,${b.data}`}}))]:x.content}))})});
+  r=await xfetch(PCHAT[p],{method:"POST",headers:hdr(p,k),body:JSON.stringify({model:m,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[{type:"text",text:x.content},...imgs.map(b=>({type:"image_url",image_url:{url:`data:${b.type};base64,${b.data}`}}))]:x.content}))})});
   if(!r.ok)throw await errOf(r);j=await r.json();return String(j.choices?.[0]?.message?.content||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim()}
- r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:"POST",headers:hdr(p,k),
+ r=await xfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:"POST",headers:hdr(p,k),
   body:JSON.stringify({contents:msgs.map((x,i)=>({role:x.role==="assistant"?"model":"user",parts:[{text:x.content},...(i===last?imgs.map(b=>({inline_data:{mime_type:b.type,data:b.data}})):[])]}))})});
  if(!r.ok)throw await errOf(r);j=await r.json();return(j.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||"").join("")
  }catch(e){throw new Error(e.message==="Failed to fetch"?"Sin conexión con "+PROV[p].n:e.message)}}
 async function listModels(p,k){let r,j,ids=[];
- if(p==="gemini"){r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:hdr(p,k)});if(!r.ok)throw await errOf(r);j=await r.json();
+ if(p==="gemini"){r=await xfetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:hdr(p,k)});if(!r.ok)throw await errOf(r);j=await r.json();
   ids=(j.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")).map(x=>x.name.replace("models/","")).filter(x=>/^gemini/.test(x)&&!/tts|image|live|embed|audio|robotics|computer/.test(x))}
  else{const u={anthropic:"https://api.anthropic.com/v1/models?limit=100",openai:"https://api.openai.com/v1/models",groq:"https://api.groq.com/openai/v1/models"}[p];
-  r=await fetch(u,{headers:hdr(p,k)});if(!r.ok)throw await errOf(r);j=await r.json();ids=(j.data||[]).map(x=>x.id);
+  r=await xfetch(u,{headers:hdr(p,k)});if(!r.ok)throw await errOf(r);j=await r.json();ids=(j.data||[]).map(x=>x.id);
   if(p==="openai")ids=ids.filter(x=>/^(gpt|o\d|chatgpt)/.test(x)&&!/audio|realtime|tts|transcribe|image|search|embedding/.test(x));
   if(p==="groq")ids=ids.filter(x=>!/whisper|tts|orpheus|guard|safeguard|playai|distil/.test(x))}
  ids=[...new Set(ids)].sort((a,b)=>a.localeCompare(b));if(!ids.length)throw new Error("El proveedor no devolvió modelos");return ids}
@@ -593,6 +604,8 @@ const Sync=(()=>{let sb=null,user=null,chan=null,busy=false,again=false,kt=null,
    if(!r.data.session){set("off","Revisa tu correo y confirma la cuenta. Luego toca Entrar.");return}user=r.data.session.user;await linked()},
   async logout(){try{if(chan)sb.removeChannel(chan);await sb?.auth.signOut()}catch{}user=null;chan=null;set("off","Sesión cerrada. Tus datos siguen en este celular.")},
   now,kick(){if(!sb||!user)return;clearTimeout(kt);kt=setTimeout(now,700)},
+  async invoke(url,init){if(!sb||!user)throw new Error("Sin sesión de Supabase");const{data}=await sb.auth.getSession();const tk=data.session?.access_token;if(!tk)throw new Error("Tu sesión de Supabase venció: vuelve a entrar");
+   return fetch(g("url")+"/functions/v1/ia-proxy",{method:"POST",headers:{"content-type":"application/json",apikey:g("key"),Authorization:"Bearer "+tk},body:JSON.stringify({url,method:init.method||"GET",headers:init.headers||{},body:init.body??null})})},
   async getImg(id){try{const{data,error}=await sb.storage.from(B).download(`${user.id}/${id}.jpg`);return error?null:data}catch{return null}},
   on:()=>!!(sb&&user),conf:()=>({url:g("url"),key:g("key"),email:user?.email||""}),state:()=>st}})();
 
@@ -777,26 +790,26 @@ function provCard(p){const v=PROV[p],k=keyOf(p),cur=modelOf(p),l=listOf(p),x=((c
  <div class="row w" style="margin:0"><button type="button" data-a="load">Cargar modelos</button><button type="button" data-a="test">Probar</button></div>
  <p class="hint" data-f="res">${esc(v.h)}</p></div></details>`}
 function fillProvs(){$("#a_prov").innerHTML=Object.entries(PROV).map(([k,v])=>`<option value="${k}"${k===cfg.prov?" selected":""}>${esc(v.n)}</option>`).join("");$("#provs").innerHTML=Object.keys(PROV).map(provCard).join("")}
-$("#provs").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b)return;const d=b.closest(".pv"),p=d.dataset.p,res=d.querySelector('[data-f="res"]'),k=d.querySelector('[data-f="key"]').value.trim();
+$("#provs").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b)return;const d=b.closest(".pv"),p=d.dataset.p,res=d.querySelector('[data-f="res"]'),k=cleanKey(d.querySelector('[data-f="key"]').value);
  if(!k){res.textContent="Primero pega la API key.";return}b.disabled=true;
  if(b.dataset.a==="load"){res.textContent="Consultando modelos…";try{const ids=await listModels(p,k),sel=d.querySelector('[data-f="mod"]'),cur=sel.value;cfg.lists={...(cfg.lists||{}),[p]:ids};
    sel.innerHTML=(ids.includes(cur)?ids:[cur,...ids]).map(m=>`<option${m===cur?" selected":""}>${esc(m)}</option>`).join("");cfgDirty=true;res.textContent=`${ids.length} modelos disponibles. Elige uno y toca Guardar ajustes.`}catch(er){res.textContent="Falló: "+er.message}}
- else{res.textContent="Probando…";const old=cfg;cfg={...cfg,...readCfg()};try{const t=await callProv(p,[{role:"user",content:"Responde solo con la palabra OK."}],[]);res.textContent=`Conectado con ${modelOf(p)}: ${t.trim().slice(0,30)}`}catch(er){res.textContent="Falló: "+er.message}finally{cfg=old}}
+ else{res.textContent="Probando…";const old=cfg;cfg={...cfg,...readCfg()};try{if(PROV[p].kp&&!PROV[p].kp.test(k))res.textContent=`Ojo: las keys de ${PROV[p].n} suelen empezar con ${PROV[p].kh}. Probando igual…`;const t=await callProv(p,[{role:"user",content:"Responde solo con la palabra OK."}],[]);res.textContent=`Conectado con ${modelOf(p)} (${lastVia}): ${t.trim().slice(0,30)}`}catch(er){res.textContent="Falló: "+er.message}finally{cfg=old}}
  b.disabled=false});
 function fillCfg(){const c=cfg,v=(id,x)=>$(id).value=x;
  v("#a_fijo",+c.fijo||"");v("#a_dia",+c.diaCobro);v("#a_aho",+c.ahorroPct);v("#a_tc",+c.tc);$("#a_var").checked=!!c.varAhorro;
  $("#a_reg").checked=!!c.regimen;v("#a_ref",c.refCampo||"");v("#a_dc",+c.diasCampo);v("#a_dd",+c.diasDesc);
  v("#a_hor",+c.hormiga);v("#a_horp",+c.hormigaPct);v("#a_imp",+c.impulso);v("#a_noc",+c.nocheDesde);v("#a_ctx",c.contexto||"");
  fillTopes(c.topes);$("#a_vib").checked=vib;$("#where").textContent=Store.where;
- if(ENV!=="artifact"){$("#apiF").hidden=false;$("#bk").hidden=false;$("#syncF").hidden=false;fillProvs();const sc=Sync.conf();v("#s_url",sc.url);v("#s_key",sc.key);if(sc.email)v("#s_mail",sc.email);$("#a_synk").checked=!!c.syncKeys;$("#syncSt").textContent=Sync.state()[1];$("#s_sql").value=SQL}
+ if(ENV!=="artifact"){$("#apiF").hidden=false;$("#bk").hidden=false;$("#syncF").hidden=false;fillProvs();v("#a_via",c.iaVia||"auto");const sc=Sync.conf();v("#s_url",sc.url);v("#s_key",sc.key);if(sc.email)v("#s_mail",sc.email);$("#a_synk").checked=!!c.syncKeys;$("#syncSt").textContent=Sync.state()[1];$("#s_sql").value=SQL}
  $("#where").textContent=Store.where+" Versión "+APP_VERSION+"."}
 $("#af").addEventListener("input",e=>{if(!e.target.closest("#syncF"))cfgDirty=true});
 $("#sug").onclick=()=>{fillTopes(sugTopes({fijo:num($("#a_fijo").value),ahorroPct:num($("#a_aho").value)}));cfgDirty=true;toast("Topes sugeridos. Ajusta y guarda.")};
 function readCfg(){const n=(id,d)=>{const x=num($(id).value);return isFinite(x)?x:d},t={};$$("#tps input").forEach(i=>{const x=num(i.value);if(x>0)t[i.dataset.k]=x});
  const c={...cfg,fijo:n("#a_fijo",0),diaCobro:Math.min(31,Math.max(1,n("#a_dia",1))),ahorroPct:n("#a_aho",20),tc:n("#a_tc",3.75),varAhorro:$("#a_var").checked,
   regimen:$("#a_reg").checked,refCampo:$("#a_ref").value,diasCampo:n("#a_dc",21),diasDesc:n("#a_dd",21),hormiga:n("#a_hor",15),hormigaPct:n("#a_horp",5),impulso:n("#a_imp",150),nocheDesde:n("#a_noc",22),contexto:$("#a_ctx").value.trim(),topes:t};
- if(ENV!=="artifact"){c.syncKeys=$("#a_synk").checked;c.prov=$("#a_prov").value;c.keys={};c.models={};c.modelsX={};c.lists={...(cfg.lists||{})};
-  $$("#provs .pv").forEach(d=>{const p=d.dataset.p,g=f=>d.querySelector(`[data-f="${f}"]`).value.trim();if(g("key"))c.keys[p]=g("key");c.models[p]=g("mod");if(g("modx"))c.modelsX[p]=g("modx")})}return c}
+ if(ENV!=="artifact"){c.iaVia=$("#a_via").value;c.syncKeys=$("#a_synk").checked;c.prov=$("#a_prov").value;c.keys={};c.models={};c.modelsX={};c.lists={...(cfg.lists||{})};
+  $$("#provs .pv").forEach(d=>{const p=d.dataset.p,g=f=>d.querySelector(`[data-f="${f}"]`).value.trim();if(cleanKey(g("key")))c.keys[p]=cleanKey(g("key"));c.models[p]=g("mod");if(g("modx"))c.modelsX[p]=g("modx")})}return c}
 $("#af").onsubmit=async e=>{e.preventDefault();vib=$("#a_vib").checked;try{localStorage.setItem("bolsillo.vib",vib?"1":"0")}catch{}
  try{await Store.saveCfg(readCfg());cfgDirty=false;$$("#provs .pv").forEach(d=>{const k=keyOf(d.dataset.p),st=d.querySelector(".st");st.textContent=k?"con key":"sin key";st.classList.toggle("on",!!k)});toast("Ajustes guardados")}catch(er){toast("No se pudo guardar: "+(er.message||er))}};
 
