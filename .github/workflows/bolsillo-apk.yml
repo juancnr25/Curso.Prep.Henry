@@ -2,7 +2,7 @@ name: Compilar APK de Bolsillo
 
 on:
   push:
-    branches: [master, bolsillo]
+    branches: [master, 'bolsillo**']
     paths:
       - 'bolsillo/**'
       - 'bolsillo-apk/**'

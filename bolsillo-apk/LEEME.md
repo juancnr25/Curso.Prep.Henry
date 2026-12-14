@@ -9,4 +9,7 @@ Proyecto Capacitor de la PWA `bolsillo/`, optimizada para Xiaomi 12.
 - Cada compilación publica una Release `bolsillo-apk-vN` con `Bolsillo.apk`.
 - Firma fija (`signing/debug.keystore`): cada APK nueva se instala encima de la anterior y conservas tus gastos.
 - IA: Anthropic, Google Gemini (serie 3.x), Groq y OpenAI, con key por proveedor, lista de modelos en vivo y respaldo automático si el principal falla.
+- Lee las notificaciones de Yape, Plin y bancos (con tu permiso en Ajustes → Avisos y bloqueo) y te propone registrar cada pago.
+- Recordatorios locales: efectivo a las 21:00, inicio de descanso, día de cobro y gastos fijos.
+- Bloqueo con huella o el bloqueo de pantalla del celular.
 - Extras nativos: aparece en **Compartir** para imágenes (vouchers de Yape, Plin, Galería), accesos directos al mantener presionado el ícono, barras del sistema en negro, vibración nativa y respaldo que se comparte por WhatsApp o Drive.

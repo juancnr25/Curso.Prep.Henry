@@ -1,5 +1,5 @@
 // Bolsillo · service worker (sin conexión + recibir vouchers compartidos). Sube VERSION en cada despliegue.
-const VERSION = 'bolsillo-v5';
+const VERSION = 'bolsillo-v6';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-96.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'vendor/supabase.js',
   'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-500-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2',
   'fonts/ibm-plex-sans-latin-700-normal.woff2', 'fonts/jetbrains-mono-latin-500-normal.woff2', 'fonts/jetbrains-mono-latin-700-normal.woff2'];
@@ -37,4 +37,21 @@ self.addEventListener('fetch', (e) => {
     if (r.ok && url.pathname.includes('/bolsillo/')) { const c = r.clone(); caches.open(VERSION).then((x) => x.put(req, c)); }
     return r;
   })));
+});
+
+// Avisos push (iPhone y Android con la PWA instalada)
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Bolsillo', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Bolsillo', {
+    body: d.body || '', tag: d.tag || undefined, icon: 'icons/icon-192.png', badge: 'icons/icon-96.png', data: { url: d.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    for (const c of cs) { if (c.url.startsWith(self.registration.scope)) { c.navigate(url); return c.focus(); } }
+    return clients.openWindow(url);
+  }));
 });

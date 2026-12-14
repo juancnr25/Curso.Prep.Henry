@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(BolsilloNativePlugin.class);
         super.onCreate(savedInstanceState);
         // Respeta la letra grande del sistema, pero con tope de 115 % para que el diseño no se rompa
         WebView w = getBridge() == null ? null : getBridge().getWebView();

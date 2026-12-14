@@ -14,7 +14,7 @@ for d in android-res/*/; do d="${d%/}"
 done
 
 # Actividad que recibe vouchers compartidos y accesos directos
-cp native/MainActivity.java "$JAVA/MainActivity.java"
+cp native/MainActivity.java native/NotifListener.java native/BolsilloNativePlugin.java "$JAVA/"
 mkdir -p "$RES/xml" && cp native/xml/shortcuts.xml "$RES/xml/shortcuts.xml"
 
 python3 - <<'PY'
@@ -30,7 +30,13 @@ if 'android.intent.action.SEND' not in s:
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />"""
     s = s.replace('</intent-filter>', extra, 1)
-perms = ['android.permission.VIBRATE', 'android.permission.CAMERA']
+perms = ['android.permission.VIBRATE', 'android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS', 'android.permission.USE_BIOMETRIC']
+if 'NotifListener' not in s:
+    s = s.replace('</application>', '''    <service android:name=".NotifListener" android:label="Bolsillo: pagos de Yape y bancos" android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+    </application>''', 1)
 for p in perms:
     if p not in s:
         s = s.replace('</manifest>', f'    <uses-permission android:name="{p}" />\n</manifest>')
@@ -54,6 +60,16 @@ if 'android:statusBarColor' not in s:
     s = re.sub(r'(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)', r'\1' + bars, s)
 open(sy, 'w', encoding='utf-8').write(s)
 PY
+
+# Huella (androidx.biometric)
+if ! grep -q "androidx.biometric" android/app/build.gradle; then
+  python3 - <<'PY'
+p = 'android/app/build.gradle'
+s = open(p, encoding='utf-8').read()
+s = s.replace("dependencies {", "dependencies {\n    implementation \"androidx.biometric:biometric:1.1.0\"", 1)
+open(p, 'w', encoding='utf-8').write(s)
+PY
+fi
 
 # Versión: versionName desde package.json, versionCode crece con cada compilación
 VNAME=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")
