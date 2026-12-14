@@ -1,6 +1,6 @@
 // Bolsillo · service worker (sin conexión + recibir vouchers compartidos). Sube VERSION en cada despliegue.
-const VERSION = 'bolsillo-v3';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-96.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+const VERSION = 'bolsillo-v4';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-96.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'vendor/supabase.js',
   'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-500-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2',
   'fonts/ibm-plex-sans-latin-700-normal.woff2', 'fonts/jetbrains-mono-latin-500-normal.woff2', 'fonts/jetbrains-mono-latin-700-normal.woff2'];
 self.addEventListener('install', (e) => {

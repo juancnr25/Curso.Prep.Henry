@@ -1,6 +1,9 @@
 # Bolsillo — APK para Android
 
-Proyecto Capacitor que empaqueta la PWA de la carpeta `bolsillo/` como app Android, optimizada para Xiaomi 12.
+Proyecto Capacitor de la PWA `bolsillo/`, optimizada para Xiaomi 12.
+
+- El APK carga la app desde GitHub Pages (`server.url`): cada cambio que llega a `master` se ve en el Xiaomi sin reinstalar. Sin señal usa la copia guardada por el service worker o, si no hay, la copia que viene dentro del APK (`errorPath`).
+- Reinstalar el APK solo hace falta si cambia la parte nativa (Compartir, accesos directos, permisos).
 
 - GitHub Actions compila el APK en cada cambio de `bolsillo/` o `bolsillo-apk/` (workflow `.github/workflows/bolsillo-apk.yml`).
 - Cada compilación publica una Release `bolsillo-apk-vN` con `Bolsillo.apk`.

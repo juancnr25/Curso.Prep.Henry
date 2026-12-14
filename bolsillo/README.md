@@ -1,6 +1,6 @@
 # Bolsillo · control de gastos
 
-PWA optimizada para Xiaomi 12 (Android, Chrome). Datos guardados solo en el celular (IndexedDB), funciona sin conexión.
+PWA para Xiaomi 12 (Android) e iPhone. Funciona sin conexión y sincroniza los dos celulares con tu Supabase.
 
 **URL:** https://juancnr25.github.io/Curso.Prep.Henry/bolsillo/
 
@@ -14,6 +14,12 @@ PWA optimizada para Xiaomi 12 (Android, Chrome). Datos guardados solo en el celu
 - **Mantén presionado el ícono:** accesos directos a Subir voucher, Gasto en efectivo y ¿Lo compro?
 - **Tomar foto:** abre la cámara trasera directo para boletas impresas.
 - Fondo negro puro (pantalla AMOLED), vibración al tocar, botón atrás del sistema vuelve entre pestañas.
+
+## iPhone
+Abre la URL en Safari → Compartir → **Agregar a inicio**.
+
+## Sincronizar Android y iPhone
+Ajustes → Sincronizar Android y iPhone. La app trae los pasos y el SQL para crear tu Supabase gratis. Cada gasto, voucher y ajuste se guarda primero en el celular y se sube cuando hay señal; el otro celular lo recibe en vivo o al abrir la app.
 
 ## IA
 Ajustes → Inteligencia artificial (API): proveedor (Anthropic, OpenAI o Gemini), modelo y API key. La key queda solo en el celular y no sale en los respaldos.

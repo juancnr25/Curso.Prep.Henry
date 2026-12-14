@@ -53,10 +53,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 header h1{font-size:24px;letter-spacing:-.01em}header h1 b{color:var(--am)}
 .chip{font:600 13px var(--mono);padding:6px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
 .chip.desc{border-color:var(--am);color:var(--am)}.chip.campo{border-color:var(--cy);color:var(--cy)}
+.hr{display:flex;align-items:center;gap:10px}.dot{width:11px;height:11px;border-radius:50%;background:var(--line);flex:none}.dot.ok{background:var(--gr)}.dot.busy{background:var(--cy)}.dot.err{background:var(--rd)}
 #stat{display:none;margin:0 0 10px;font-size:14px;padding:10px 12px;border-radius:10px;border:1px dashed var(--am)}
 </style>
 <div class="wrap">
-<header><h1>Bolsi<b>llo</b></h1><span id="fase" class="chip"></span></header>
+<header><h1>Bolsi<b>llo</b></h1><span class="hr"><span id="fase" class="chip"></span><i id="syncDot" class="dot off" title="Sin sincronizar"></i></span></header>
 <p id="stat"></p>
 
 <style>
@@ -250,6 +251,25 @@ legend{font-weight:700;padding:0 6px}
   <fieldset><legend>Contexto para el asesor</legend>
    <label>Lo que la IA debe saber de ti<textarea id="a_ctx" rows="4" placeholder="Ej. pago préstamo de S/ 600 hasta mayo, ayudo a mi mamá con S/ 300, quiero juntar para una moto"></textarea></label>
   </fieldset>
+  <fieldset id="syncF" hidden><legend>Sincronizar Android y iPhone</legend><div class="grid2">
+   <p class="hint" id="syncSt">Sin sincronizar.</p>
+   <label class="w">URL del proyecto Supabase<input id="s_url" inputmode="url" autocomplete="off" placeholder="https://xxxx.supabase.co"></label>
+   <label class="w">Publishable key (anon)<input id="s_key" type="password" autocomplete="off" placeholder="sb_publishable_… o eyJ…"></label>
+   <label class="w">Correo<input id="s_mail" type="email" autocomplete="username"></label>
+   <label class="w">Contraseña<input id="s_pw" type="password" autocomplete="current-password"></label>
+   <div class="row w" style="margin:0"><button type="button" class="pri" id="s_in">Entrar</button><button type="button" id="s_new">Crear cuenta</button><button type="button" id="s_now">Sincronizar ahora</button><button type="button" id="s_out" class="ghost">Salir</button></div>
+   <label class="tog"><input type="checkbox" id="a_synk"> Sincronizar también mis API keys</label>
+   <details class="pv w"><summary><b>Cómo crear tu Supabase (5 minutos)</b></summary><div>
+    <ol class="small" style="padding-left:18px;margin:0 0 10px">
+     <li>Entra a supabase.com, crea una cuenta y un proyecto nuevo (región São Paulo, la más cercana).</li>
+     <li>Abre SQL Editor → New query, pega el SQL de abajo y toca Run.</li>
+     <li>En Authentication → Sign In / Providers → Email, apaga "Confirm email" para entrar sin confirmar el correo.</li>
+     <li>En Project Settings → API Keys copia la Project URL y la publishable key (o la anon key).</li>
+     <li>Pégalas aquí, escribe tu correo y una contraseña y toca Crear cuenta. En el otro celular pon los mismos datos y toca Entrar.</li>
+    </ol>
+    <textarea id="s_sql" rows="6" readonly class="mono small" style="font-size:12px"></textarea>
+    <div class="row"><button type="button" id="s_cp">Copiar SQL</button></div></div></details>
+  </div></fieldset>
   <fieldset id="apiF" hidden><legend>Inteligencia artificial (API)</legend>
    <label>Proveedor principal<select id="a_prov"></select></label>
    <p class="hint">Puedes guardar keys de varios proveedores. Si el principal falla o llega a su límite, la app prueba con los demás.</p>
@@ -282,9 +302,10 @@ nav button.on{color:var(--am);font-weight:700}
 </nav>
 <div id="toast" role="status"></div>
 
+<script src="vendor/supabase.js"></script>
 <script>
 {
-const ENV="pwa";
+const ENV="pwa",APP_VERSION="1.1.0";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const use=n=>{try{return window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null)}catch{return Promise.resolve(null)}};
@@ -402,23 +423,33 @@ function remove(c,id){store[c]=store[c].filter(x=>x.id!==id);render()}
 function status(t){const p=$("#stat");p.textContent=t;p.style.display=t?"block":"none"}
 
 function IdbStore(){let dp;
- const open=()=>dp||(dp=new Promise((res,rej)=>{const r=indexedDB.open("bolsillo",1);r.onupgradeneeded=()=>{const d=r.result;["gastos","ingresos","espera","blobs","kv"].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+ const open=()=>dp||(dp=new Promise((res,rej)=>{const r=indexedDB.open("bolsillo",2);r.onupgradeneeded=()=>{const d=r.result;["gastos","ingresos","espera","blobs","kv","outbox"].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
  const tx=async(n,m,f)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction(n,m),q=f(t.objectStore(n));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
  const all=n=>tx(n,"readonly",s=>s.getAll());
- const self={where:"Tus datos se guardan solo en este celular. Exporta un respaldo de vez en cuando.",
+ const queue=(k,v)=>tx("outbox","readwrite",s=>s.put({...v,t:Date.now()+Math.random()},k)).then(()=>Sync.kick()).catch(()=>{});
+ const self={where:"Tus datos se guardan en este celular y, si activas la sincronización, también en tu Supabase.",
   async init(){try{const[c,g,i,e]=await Promise.all([tx("kv","readonly",s=>s.get("cfg")),all("gastos"),all("ingresos"),all("espera")]);if(c)setCfg(c);store.gastos=g||[];store.ingresos=i||[];store.espera=e||[]}catch(er){status("No pude abrir el almacenamiento: "+er.message)}},
-  async put(c,o){await tx(c,"readwrite",s=>s.put(clean(o),o.id));upsert(c,o)},
-  async del(c,id){await tx(c,"readwrite",s=>s.delete(id));remove(c,id)},
-  async saveCfg(c){await tx("kv","readwrite",s=>s.put(clean(c),"cfg"));setCfg(c)},
-  async saveImg(b){const id="v"+nid();await tx("blobs","readwrite",s=>s.put(b,id));return id},
-  async imgUrl(id){const b=await tx("blobs","readonly",s=>s.get(id));return b?URL.createObjectURL(b):null},
+  async put(c,o){o={...o,_mod:Date.now()};await tx(c,"readwrite",s=>s.put(clean(o),o.id));upsert(c,o);queue(c+"|"+o.id,{c,id:o.id})},
+  async del(c,id){await tx(c,"readwrite",s=>s.delete(id));remove(c,id);queue(c+"|"+id,{c,id,del:true,mod:Date.now()})},
+  async saveCfg(c){c={...c,_mod:Date.now()};await tx("kv","readwrite",s=>s.put(clean(c),"cfg"));setCfg(c);queue("config|cfg",{c:"config",id:"cfg"})},
+  async saveImg(b){const id="v"+nid();await tx("blobs","readwrite",s=>s.put(b,id));queue("img|"+id,{c:"img",id});return id},
+  async imgUrl(id){let b=await tx("blobs","readonly",s=>s.get(id));if(!b&&Sync.on()){b=await Sync.getImg(id);if(b)await tx("blobs","readwrite",s=>s.put(b,id))}return b?URL.createObjectURL(b):null},
   async delImg(id){try{await tx("blobs","readwrite",s=>s.delete(id))}catch{}},
+  async rawPut(c,o){await tx(c,"readwrite",s=>s.put(clean(o),o.id));const a=store[c],i=a.findIndex(x=>x.id===o.id);i>=0?a[i]=o:a.push(o)},
+  async rawDel(c,id){await tx(c,"readwrite",s=>s.delete(id));store[c]=store[c].filter(x=>x.id!==id)},
+  async rawCfg(c){await tx("kv","readwrite",s=>s.put(clean(c),"cfg"));setCfg(c)},
+  async outbox(){const d=await open();return new Promise((res,rej)=>{const out=[],rq=d.transaction("outbox").objectStore("outbox").openCursor();rq.onsuccess=()=>{const cu=rq.result;if(cu){out.push([cu.key,cu.value]);cu.continue()}else res(out)};rq.onerror=()=>rej(rq.error)})},
+  async unqueue(k,t){const d=await open();return new Promise(res=>{const tr=d.transaction("outbox","readwrite"),st=tr.objectStore("outbox"),g=st.get(k);g.onsuccess=()=>{if(g.result&&g.result.t===t)st.delete(k)};tr.oncomplete=res;tr.onerror=res})},
+  getBlob:id=>tx("blobs","readonly",s=>s.get(id)),
+  async queueAll(){const now=Date.now();for(const c of["gastos","ingresos","espera"])for(const o of store[c])await tx("outbox","readwrite",s=>s.put({c,id:o.id,t:Math.random()},c+"|"+o.id));
+   await tx("outbox","readwrite",s=>s.put({c:"config",id:"cfg",t:Math.random()},"config|cfg"));
+   for(const k of await tx("blobs","readonly",s=>s.getAllKeys()))await tx("outbox","readwrite",s=>s.put({c:"img",id:k,t:Math.random()},"img|"+k))},
   async dump(){const keys=await tx("blobs","readonly",s=>s.getAllKeys()),imgs={};for(const k of keys){const b=await tx("blobs","readonly",s=>s.get(k));imgs[k]=await b64(b)}
    const c={...cfg,keys:{}};return{app:"bolsillo",v:1,fecha:new Date().toISOString(),cfg:c,...store,imgs}},
   async load(d){if(d.app!=="bolsillo")throw new Error("No es un respaldo de Bolsillo");
-   for(const c of["gastos","ingresos","espera"])for(const o of d[c]||[])await tx(c,"readwrite",s=>s.put(o,o.id));
-   for(const[k,v]of Object.entries(d.imgs||{})){const bin=atob(v.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await tx("blobs","readwrite",s=>s.put(new Blob([u],{type:v.type}),k))}
-   if(d.cfg)await self.saveCfg({...d.cfg,keys:cfg.keys});await self.init();render()}};
+   for(const[k,v]of Object.entries(d.imgs||{})){const bin=atob(v.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await tx("blobs","readwrite",s=>s.put(new Blob([u],{type:v.type}),k));queue("img|"+k,{c:"img",id:k})}
+   for(const c of["gastos","ingresos","espera"])for(const o of d[c]||[])await self.put(c,o);
+   if(d.cfg)await self.saveCfg({...d.cfg,keys:cfg.keys});render()}};
  return self}
 
 function ArtStore(){let db=null,assets=null,base="";
@@ -487,6 +518,83 @@ function ApiAI(){const order=()=>{const o=[cfg.prov,...Object.keys(PROV).filter(
   throw new Error(errs.join(" · ")||"No hay API key configurada")}}}
 
 const AI=ENV==="artifact"?ArtAI():ApiAI();
+
+/* ---------- sincronización (Supabase) ---------- */
+const SQL=`-- Bolsillo: tabla, seguridad y fotos de vouchers
+create table if not exists public.bolsillo_items (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  col text not null,
+  id text not null,
+  data jsonb,
+  deleted boolean not null default false,
+  mod bigint not null default 0,
+  synced_at timestamptz not null default now(),
+  primary key (user_id, col, id)
+);
+create index if not exists bolsillo_items_sync on public.bolsillo_items (user_id, synced_at);
+alter table public.bolsillo_items enable row level security;
+drop policy if exists "bolsillo propio" on public.bolsillo_items;
+create policy "bolsillo propio" on public.bolsillo_items for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create or replace function public.bolsillo_touch() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and old.mod > new.mod then return old; end if;
+  new.synced_at := clock_timestamp();
+  return new;
+end $$;
+drop trigger if exists bolsillo_touch on public.bolsillo_items;
+create trigger bolsillo_touch before insert or update on public.bolsillo_items
+  for each row execute function public.bolsillo_touch();
+do $$ begin
+  alter publication supabase_realtime add table public.bolsillo_items;
+exception when duplicate_object then null; end $$;
+insert into storage.buckets (id, name, public) values ('vouchers', 'vouchers', false)
+  on conflict (id) do nothing;
+drop policy if exists "vouchers propios" on storage.objects;
+create policy "vouchers propios" on storage.objects for all to authenticated
+  using (bucket_id = 'vouchers' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'vouchers' and (storage.foldername(name))[1] = auth.uid()::text);`;
+const Sync=(()=>{let sb=null,user=null,chan=null,busy=false,again=false,kt=null,st=["off","Sin sincronizar."];
+ const T="bolsillo_items",B="vouchers";
+ const g=k=>{try{return localStorage.getItem("bolsillo.sync."+k)||""}catch{return""}},p=(k,v)=>{try{v?localStorage.setItem("bolsillo.sync."+k,v):localStorage.removeItem("bolsillo.sync."+k)}catch{}};
+ const set=(s,m)=>{st=[s,m];const d=$("#syncDot");if(d){d.className="dot "+s;d.title=m}const e=$("#syncSt");if(e)e.textContent=m};
+ const client=()=>{if(sb)return sb;const url=g("url"),key=g("key");if(!url||!key||!window.supabase)return null;sb=window.supabase.createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:"bolsillo.auth"}});return sb};
+ const refresh=()=>{render();if(tab==="cfg"&&!cfgDirty)fillCfg()};
+ async function apply(rows){let n=0;for(const r of rows){const m=+r.mod||0;
+  if(r.col==="config"){if(m>(+cfg._mod||0)&&r.data){const d={...r.data,_mod:m};if(!d.keys||!Object.keys(d.keys).length)d.keys=cfg.keys;await Store.rawCfg(d);n++}continue}
+  if(!store[r.col])continue;const loc=store[r.col].find(x=>x.id===r.id);
+  if(r.deleted){if(loc&&(+loc._mod||0)<=m){await Store.rawDel(r.col,r.id);n++}continue}
+  if(r.data&&(!loc||(+loc._mod||0)<m)){await Store.rawPut(r.col,{...r.data,id:r.id,_mod:m});n++}}return n}
+ async function push(){const ob=await Store.outbox();if(!ob.length)return;const rows=[],done=[];
+  for(const[k,v]of ob){
+   if(v.c==="img"){const b=await Store.getBlob(v.id);if(b){const{error}=await sb.storage.from(B).upload(`${user.id}/${v.id}.jpg`,b,{upsert:true,contentType:b.type||"image/jpeg"});if(error)throw error}await Store.unqueue(k,v.t);continue}
+   if(v.c==="config"){if(!cfg._mod){await Store.unqueue(k,v.t);continue}const d={...cfg};if(!cfg.syncKeys)delete d.keys;rows.push({user_id:user.id,col:"config",id:"cfg",data:d,deleted:false,mod:+cfg._mod||Date.now()});done.push([k,v.t]);continue}
+   if(v.del){rows.push({user_id:user.id,col:v.c,id:v.id,data:null,deleted:true,mod:v.mod||Date.now()});done.push([k,v.t]);continue}
+   const o=store[v.c]&&store[v.c].find(x=>x.id===v.id);if(!o){await Store.unqueue(k,v.t);continue}
+   rows.push({user_id:user.id,col:v.c,id:v.id,data:o,deleted:false,mod:+o._mod||Date.now()});done.push([k,v.t])}
+  for(let i=0;i<rows.length;i+=200){const{error}=await sb.from(T).upsert(rows.slice(i,i+200),{onConflict:"user_id,col,id"});if(error)throw error}
+  for(const[k,t]of done)await Store.unqueue(k,t)}
+ async function pull(){let last=g("last:"+user.id)||"1970-01-01T00:00:00Z",n=0;
+  for(;;){const{data,error}=await sb.from(T).select("col,id,data,deleted,mod,synced_at").gt("synced_at",last).order("synced_at",{ascending:true}).limit(500);if(error)throw error;
+   if(!data.length)break;n+=await apply(data);last=data[data.length-1].synced_at;p("last:"+user.id,last);if(data.length<500)break}
+  if(n)refresh()}
+ async function now(){if(!sb||!user)return;if(busy){again=true;return}busy=true;set("busy","Sincronizando…");
+  try{await push();await pull();set("ok",`Sincronizado ${nowHM()} · ${user.email||""}`)}catch(e){set("err","No se pudo sincronizar: "+(e.message||e)+(navigator.onLine?"":" (sin internet, reintento al volver la señal)"))}
+  finally{busy=false;if(again){again=false;now()}}}
+ async function linked(){if(!g("linked:"+user.id)){await Store.queueAll();p("linked:"+user.id,"1")}
+  try{if(chan)sb.removeChannel(chan)}catch{}
+  chan=sb.channel("bolsillo-"+user.id).on("postgres_changes",{event:"*",schema:"public",table:T,filter:"user_id=eq."+user.id},x=>{if(x.new&&x.new.col)apply([x.new]).then(n=>{if(n)refresh()})}).subscribe();
+  await now()}
+ return{
+  async start(){if(ENV==="artifact")return;const c=client();if(!c){set("off",window.supabase?"Sin sincronizar. Configura Supabase abajo.":"Sin sincronizar.");return}
+   const{data}=await c.auth.getSession();user=data.session?.user||null;if(!user){set("off","Supabase configurado. Entra con tu correo para sincronizar.");return}await linked()},
+  async login(url,key,email,pw,create){p("url",url.trim().replace(/\/+$/,""));p("key",key.trim());sb=null;const c=client();if(!c)throw new Error("Falta la URL o la key de Supabase");
+   const r=create?await c.auth.signUp({email,password:pw}):await c.auth.signInWithPassword({email,password:pw});if(r.error)throw r.error;
+   if(!r.data.session){set("off","Revisa tu correo y confirma la cuenta. Luego toca Entrar.");return}user=r.data.session.user;await linked()},
+  async logout(){try{if(chan)sb.removeChannel(chan);await sb?.auth.signOut()}catch{}user=null;chan=null;set("off","Sesión cerrada. Tus datos siguen en este celular.")},
+  now,kick(){if(!sb||!user)return;clearTimeout(kt);kt=setTimeout(now,700)},
+  async getImg(id){try{const{data,error}=await sb.storage.from(B).download(`${user.id}/${id}.jpg`);return error?null:data}catch{return null}},
+  on:()=>!!(sb&&user),conf:()=>({url:g("url"),key:g("key"),email:user?.email||""}),state:()=>st}})();
 
 /* ---------- utilidades UI ---------- */
 let tt;function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",3800)}
@@ -680,13 +788,14 @@ function fillCfg(){const c=cfg,v=(id,x)=>$(id).value=x;
  $("#a_reg").checked=!!c.regimen;v("#a_ref",c.refCampo||"");v("#a_dc",+c.diasCampo);v("#a_dd",+c.diasDesc);
  v("#a_hor",+c.hormiga);v("#a_horp",+c.hormigaPct);v("#a_imp",+c.impulso);v("#a_noc",+c.nocheDesde);v("#a_ctx",c.contexto||"");
  fillTopes(c.topes);$("#a_vib").checked=vib;$("#where").textContent=Store.where;
- if(ENV!=="artifact"){$("#apiF").hidden=false;$("#bk").hidden=false;fillProvs()}}
-$("#af").addEventListener("input",()=>cfgDirty=true);
+ if(ENV!=="artifact"){$("#apiF").hidden=false;$("#bk").hidden=false;$("#syncF").hidden=false;fillProvs();const sc=Sync.conf();v("#s_url",sc.url);v("#s_key",sc.key);if(sc.email)v("#s_mail",sc.email);$("#a_synk").checked=!!c.syncKeys;$("#syncSt").textContent=Sync.state()[1];$("#s_sql").value=SQL}
+ $("#where").textContent=Store.where+" Versión "+APP_VERSION+"."}
+$("#af").addEventListener("input",e=>{if(!e.target.closest("#syncF"))cfgDirty=true});
 $("#sug").onclick=()=>{fillTopes(sugTopes({fijo:num($("#a_fijo").value),ahorroPct:num($("#a_aho").value)}));cfgDirty=true;toast("Topes sugeridos. Ajusta y guarda.")};
 function readCfg(){const n=(id,d)=>{const x=num($(id).value);return isFinite(x)?x:d},t={};$$("#tps input").forEach(i=>{const x=num(i.value);if(x>0)t[i.dataset.k]=x});
  const c={...cfg,fijo:n("#a_fijo",0),diaCobro:Math.min(31,Math.max(1,n("#a_dia",1))),ahorroPct:n("#a_aho",20),tc:n("#a_tc",3.75),varAhorro:$("#a_var").checked,
   regimen:$("#a_reg").checked,refCampo:$("#a_ref").value,diasCampo:n("#a_dc",21),diasDesc:n("#a_dd",21),hormiga:n("#a_hor",15),hormigaPct:n("#a_horp",5),impulso:n("#a_imp",150),nocheDesde:n("#a_noc",22),contexto:$("#a_ctx").value.trim(),topes:t};
- if(ENV!=="artifact"){c.prov=$("#a_prov").value;c.keys={};c.models={};c.modelsX={};c.lists={...(cfg.lists||{})};
+ if(ENV!=="artifact"){c.syncKeys=$("#a_synk").checked;c.prov=$("#a_prov").value;c.keys={};c.models={};c.modelsX={};c.lists={...(cfg.lists||{})};
   $$("#provs .pv").forEach(d=>{const p=d.dataset.p,g=f=>d.querySelector(`[data-f="${f}"]`).value.trim();if(g("key"))c.keys[p]=g("key");c.models[p]=g("mod");if(g("modx"))c.modelsX[p]=g("modx")})}return c}
 $("#af").onsubmit=async e=>{e.preventDefault();vib=$("#a_vib").checked;try{localStorage.setItem("bolsillo.vib",vib?"1":"0")}catch{}
  try{await Store.saveCfg(readCfg());cfgDirty=false;$$("#provs .pv").forEach(d=>{const k=keyOf(d.dataset.p),st=d.querySelector(".st");st.textContent=k?"con key":"sin key";st.classList.toggle("on",!!k)});toast("Ajustes guardados")}catch(er){toast("No se pudo guardar: "+(er.message||er))}};
@@ -695,6 +804,14 @@ $("#bexp").onclick=async()=>{try{const d=await Store.dump();
  if(CP("Filesystem")&&CP("Share")){const r=await CP("Filesystem").writeFile({path:`bolsillo-respaldo-${ymd(today())}.json`,data:JSON.stringify(d),directory:"CACHE",encoding:"utf8"});await CP("Share").share({title:"Respaldo de Bolsillo",files:[r.uri]});return}
  const b=new Blob([JSON.stringify(d)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`bolsillo-respaldo-${ymd(today())}.json`;document.body.append(a);a.click();a.remove();toast("Respaldo exportado (sin tu API key)")}catch(er){toast("No pude exportar: "+er.message)}};
 $("#bimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await Store.load(JSON.parse(await f.text()));cfgDirty=false;fillCfg();toast("Respaldo importado")}catch(er){toast("No pude importar: "+er.message)}e.target.value=""};
+
+/* sincronización: botones */
+const sBtn=async(b,fn)=>{b.disabled=true;try{await fn()}catch(er){$("#syncSt").textContent="Falló: "+(er.message||er)}finally{b.disabled=false}};
+$("#s_in").onclick=e=>sBtn(e.target,()=>Sync.login($("#s_url").value,$("#s_key").value,$("#s_mail").value.trim(),$("#s_pw").value,false));
+$("#s_new").onclick=e=>sBtn(e.target,()=>{if($("#s_pw").value.length<6)throw new Error("La contraseña necesita 6 caracteres o más");return Sync.login($("#s_url").value,$("#s_key").value,$("#s_mail").value.trim(),$("#s_pw").value,true)});
+$("#s_now").onclick=e=>sBtn(e.target,()=>Sync.on()?Sync.now():Sync.start());
+$("#s_out").onclick=e=>sBtn(e.target,()=>Sync.logout());
+$("#s_cp").onclick=async()=>{try{await navigator.clipboard.writeText(SQL);toast("SQL copiado")}catch{const t=$("#s_sql");t.focus();t.select();toast("Mantén presionado el texto y elige Copiar")}};
 
 /* ---------- arranque ---------- */
 resetF();
@@ -707,7 +824,8 @@ if(ENV!=="artifact"){$("#camL").hidden=false;addEventListener("hashchange",()=>{
   else{const h=location.hash.slice(1);if(h&&$("#t-"+h))show(h,true)}
   window.__bolsilloGo=goTo;
   window.__bolsilloShare=b64s=>{try{const bin=atob(b64s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);handleFile(new Blob([u],{type:"image/jpeg"}))}catch{toast("No pude abrir la imagen compartida")}}}
- if(ENV!=="artifact"&&!NATIVE&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})})();
+ if(ENV!=="artifact"){Sync.start().catch(e=>status("Sincronización: "+(e.message||e)));addEventListener("online",()=>Sync.now());document.addEventListener("visibilitychange",()=>{if(!document.hidden)Sync.now()})}
+ if(ENV!=="artifact"&&location.hostname!=="localhost"&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").then(r=>{document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})})();
 }
 </script>
 </body>
