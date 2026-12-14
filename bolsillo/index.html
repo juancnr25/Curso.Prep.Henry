@@ -39,8 +39,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer;font-weight:600}
 button.pri{background:var(--am);border-color:var(--am);color:#111}button.dng{color:var(--rd)}button.ghost{background:none}
 button:disabled{opacity:.5}
-.mono{font-family:var(--mono)}.mute{color:var(--mute)}.small{font-size:13px}
-.wrap{max-width:760px;margin:0 auto;padding:0 16px 120px}
+.w{grid-column:1/-1}.mono{font-family:var(--mono)}.mute{color:var(--mute)}.small{font-size:13px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px calc(130px + env(safe-area-inset-bottom))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .tab{display:none}.tab.on{display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -121,7 +121,6 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}label>*{color:var(--
 #prev{max-width:100%;max-height:300px;border-radius:10px;display:none;margin:12px auto 0;border:1px solid var(--line)}
 #vst{margin:10px 0 0;font-size:14px;min-height:1.4em}
 #f{margin-top:14px}
-#f .w{grid-column:1/-1}
 .ev{margin-top:12px;border-radius:12px;padding:12px;border:1px solid var(--line);font-size:14px}
 .ev.l0{border-color:var(--gr)}.ev.l1{border-color:var(--am)}.ev.l2{border-color:var(--rd)}
 .ev b{display:block;font-size:16px;margin-bottom:4px}.ev.l0 b{color:var(--gr)}.ev.l1 b{color:var(--am)}.ev.l2 b{color:var(--rd)}
@@ -214,6 +213,11 @@ legend{font-weight:700;padding:0 6px}
 .tp{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;gap:8px;padding:4px 0}
 .tp span{font-size:14px}
 .hint{font-size:13px;color:var(--mute);margin:6px 0 0;grid-column:1/-1}
+.pv{border:1px solid var(--line);border-radius:12px;margin-top:10px;background:var(--bg)}
+.pv summary{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;min-height:48px;cursor:pointer;list-style:none}
+.pv summary::-webkit-details-marker{display:none}.pv>div{padding:0 12px 12px}
+.st{font:600 12px var(--mono);color:var(--mute)}.st.on{color:var(--gr)}
+@media (max-width:440px){fieldset .grid2{grid-template-columns:minmax(0,1fr)}fieldset{padding:12px}.wrap{padding-inline:12px}}
 </style>
 <section id="t-cfg" class="tab">
  <form id="af">
@@ -246,14 +250,11 @@ legend{font-weight:700;padding:0 6px}
   <fieldset><legend>Contexto para el asesor</legend>
    <label>Lo que la IA debe saber de ti<textarea id="a_ctx" rows="4" placeholder="Ej. pago préstamo de S/ 600 hasta mayo, ayudo a mi mamá con S/ 300, quiero juntar para una moto"></textarea></label>
   </fieldset>
-  <fieldset id="apiF" hidden><legend>Inteligencia artificial (API)</legend><div class="grid2">
-   <label>Proveedor<select id="a_prov"></select></label>
-   <label>Modelo<select id="a_mod"></select></label>
-   <label class="w">Otro modelo (escribe el ID exacto si no está en la lista)<input id="a_modx" placeholder="Opcional"></label>
-   <label class="w">API key<input id="a_key" type="password" autocomplete="off" placeholder="Se guarda solo en este celular"></label>
-   <div class="row" style="grid-column:1/-1;margin:0"><button type="button" id="ptest">Probar conexión</button></div>
-   <p class="hint" id="ptres">Pon un límite de gasto mensual en la consola del proveedor. Leer un voucher cuesta centavos.</p>
-  </div></fieldset>
+  <fieldset id="apiF" hidden><legend>Inteligencia artificial (API)</legend>
+   <label>Proveedor principal<select id="a_prov"></select></label>
+   <p class="hint">Puedes guardar keys de varios proveedores. Si el principal falla o llega a su límite, la app prueba con los demás.</p>
+   <div id="provs"></div>
+  </fieldset>
   <fieldset><legend>Esta app</legend><div class="grid2">
    <label class="tog"><input type="checkbox" id="a_vib"> Vibración al tocar y escribir</label>
    <p class="hint" id="where"></p>
@@ -266,11 +267,19 @@ legend{font-weight:700;padding:0 6px}
 
 <style>
 nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));z-index:5}
-nav button{border:0;background:none;font-size:13px;font-weight:500;padding:0 2px;min-height:52px;color:var(--mute);border-radius:8px}
+nav button{border:0;background:none;font-size:12px;font-weight:500;padding:6px 1px 4px;min-height:56px;color:var(--mute);border-radius:8px;display:grid;justify-items:center;align-content:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 nav button.on{color:var(--am);font-weight:700}
-#toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;max-width:min(92vw,520px);display:none;z-index:9}
+#toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;max-width:min(92vw,520px);display:none;z-index:9}
 </style>
-<nav id="nav"><button data-t="res" class="on">Resumen</button><button data-t="reg">Registrar</button><button data-t="mov">Historial</button><button data-t="ase">Asesor</button><button data-t="cfg">Ajustes</button></nav>
+<nav id="nav">
+<button data-t="res" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Resumen</span></button>
+<button data-t="reg"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Registrar</span></button>
+<button data-t="mov"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Historial</span></button>
+<button data-t="ase"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Asesor</span></button>
+<button data-t="cfg"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V4.5a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ajustes</span></button>
+</nav>
 <div id="toast" role="status"></div>
 
 <script>
@@ -286,8 +295,12 @@ const SUG={comida:22,delivery:7,transporte:7,servicios:9,vivienda:20,salud:4,fam
 const FIJAS=["vivienda","servicios","deudas"],NOIMP=["vivienda","servicios","deudas","salud","educacion"];
 const MEDIOS=[["yape","Yape"],["plin","Plin"],["debito","Débito"],["efectivo","Efectivo"],["transferencia","Transferencia"],["otro","Otro"]];
 const MEDN=Object.fromEntries(MEDIOS);
-const PROV={anthropic:{n:"Anthropic (Claude)",m:["claude-sonnet-5-5","claude-haiku-5-5","claude-opus-5-5"]},openai:{n:"OpenAI",m:["gpt-5-mini","gpt-5"]},gemini:{n:"Google Gemini",m:["gemini-2.5-flash","gemini-2.5-pro"]}};
-const DEF={fijo:0,diaCobro:1,ahorroPct:20,varAhorro:true,tc:3.75,topes:{},hormiga:15,hormigaPct:5,impulso:150,nocheDesde:22,regimen:true,refCampo:"2026-10-07",diasCampo:21,diasDesc:21,contexto:"",evitado:0,prov:"anthropic",modelo:"claude-sonnet-5-5",modeloX:"",apiKey:""};
+const PROV={
+ anthropic:{n:"Anthropic (Claude)",m:["claude-sonnet-5-5","claude-haiku-5-5","claude-opus-5-5"],h:"Key en console.anthropic.com. Lee vouchers muy bien."},
+ gemini:{n:"Google Gemini",m:["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-pro-preview","gemini-3-flash-preview"],h:"Key en aistudio.google.com. Tiene capa gratuita con límites."},
+ groq:{n:"Groq",m:["qwen/qwen3.8-27b","openai/gpt-oss-120b","openai/gpt-oss-20b","meta-models/muse-spark-open"],h:"Key en console.groq.com. Gratis con límites y muy rápido. Los modelos gpt-oss no leen imágenes: para vouchers la app usa qwen/qwen3.8-27b.",noVision:/gpt-oss|compound|llama-3|kimi/,vision:"qwen/qwen3.8-27b"},
+ openai:{n:"OpenAI",m:["gpt-5-mini","gpt-5"],h:"Key en platform.openai.com. Toca Cargar modelos para ver los vigentes."}};
+const DEF={fijo:0,diaCobro:1,ahorroPct:20,varAhorro:true,tc:3.75,topes:{},hormiga:15,hormigaPct:5,impulso:150,nocheDesde:22,regimen:true,refCampo:"2026-10-07",diasCampo:21,diasDesc:21,contexto:"",evitado:0,prov:"anthropic",keys:{},models:{},modelsX:{},lists:{}};
 const MES=["ene","feb","mar","abr","may","jun","jul","ago","set","oct","nov","dic"];
 
 let cfg={...DEF};const store={gastos:[],ingresos:[],espera:[]};
@@ -381,7 +394,9 @@ function evaluar(g,skip){const st0=stats(today(),null,skip),m=pen(g),r=[];let lv
  return{lvl,r}}
 
 /* ---------- almacenamiento ---------- */
-function setCfg(c){cfg={...DEF,...c,topes:{...(c&&c.topes||{})}}}
+function setCfg(c){cfg={...DEF,...c,topes:{...(c&&c.topes||{})}};
+ if(cfg.apiKey&&!Object.keys(cfg.keys||{}).length){cfg.keys={[cfg.prov||"anthropic"]:cfg.apiKey};if(cfg.modelo)cfg.models={[cfg.prov]:cfg.modelo};if(cfg.modeloX)cfg.modelsX={[cfg.prov]:cfg.modeloX}}
+ const gm=(cfg.models||{}).gemini;if(gm&&/^gemini-(1|2)\./.test(gm))cfg.models={...cfg.models,gemini:"gemini-3.8-flash"};delete cfg.apiKey;delete cfg.modelo;delete cfg.modeloX}
 function upsert(c,o){const a=store[c],i=a.findIndex(x=>x.id===o.id);i>=0?a[i]=o:a.push(o);render()}
 function remove(c,id){store[c]=store[c].filter(x=>x.id!==id);render()}
 function status(t){const p=$("#stat");p.textContent=t;p.style.display=t?"block":"none"}
@@ -399,11 +414,11 @@ function IdbStore(){let dp;
   async imgUrl(id){const b=await tx("blobs","readonly",s=>s.get(id));return b?URL.createObjectURL(b):null},
   async delImg(id){try{await tx("blobs","readwrite",s=>s.delete(id))}catch{}},
   async dump(){const keys=await tx("blobs","readonly",s=>s.getAllKeys()),imgs={};for(const k of keys){const b=await tx("blobs","readonly",s=>s.get(k));imgs[k]=await b64(b)}
-   const c={...cfg,apiKey:""};return{app:"bolsillo",v:1,fecha:new Date().toISOString(),cfg:c,...store,imgs}},
+   const c={...cfg,keys:{}};return{app:"bolsillo",v:1,fecha:new Date().toISOString(),cfg:c,...store,imgs}},
   async load(d){if(d.app!=="bolsillo")throw new Error("No es un respaldo de Bolsillo");
    for(const c of["gastos","ingresos","espera"])for(const o of d[c]||[])await tx(c,"readwrite",s=>s.put(o,o.id));
    for(const[k,v]of Object.entries(d.imgs||{})){const bin=atob(v.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await tx("blobs","readwrite",s=>s.put(new Blob([u],{type:v.type}),k))}
-   if(d.cfg)await self.saveCfg({...d.cfg,apiKey:cfg.apiKey});await self.init();render()}};
+   if(d.cfg)await self.saveCfg({...d.cfg,keys:cfg.keys});await self.init();render()}};
  return self}
 
 function ArtStore(){let db=null,assets=null,base="";
@@ -419,7 +434,7 @@ function ArtStore(){let db=null,assets=null,base="";
     ["gastos","ingresos","espera"].forEach(c=>db.collection(base+"/lists/"+c).onSnapshot(q=>{store[c]=q.docs.map(d=>{const x=d.data();return{...x,id:x.id||d.id}});render()},er))})},
   async put(c,o){upsert(c,o);if(db)await db.doc(`${base}/lists/${c}/${o.id}`).set(clean(o))},
   async del(c,id){remove(c,id);if(db)await db.doc(`${base}/lists/${c}/${id}`).delete()},
-  async saveCfg(c){setCfg(c);if(db)await db.doc(base+"/config").set(clean({...c,apiKey:""}))},
+  async saveCfg(c){setCfg(c);if(db)await db.doc(base+"/config").set(clean({...c,keys:{}}))},
   async saveImg(b){if(!assets)return null;const u=await assets.upload(b);return u.id},
   async imgUrl(id){return"/_blob/"+id},
   async delImg(id){try{await assets?.delete(id)}catch{}}}}
@@ -428,7 +443,6 @@ const Store=ENV==="artifact"?ArtStore():IdbStore();
 
 /* ---------- IA ---------- */
 const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res({type:b.type||"image/jpeg",data:String(r.result).split(",")[1]});r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
-const modelo=()=>(cfg.modeloX||"").trim()||cfg.modelo||PROV[cfg.prov]?.m[0];
 
 function ArtAI(){let s=null,img=false;return{
  async init(){s=await use("sample");if(s){try{img=!!(await s.limits()).images}catch{img=false}}},
@@ -436,22 +450,41 @@ function ArtAI(){let s=null,img=false;return{
  async ask(msgs,o={}){const p={cache:false,modelTier:"default"};if(o.images&&o.images.length)p.images=o.images;if(o.onText)p.onText=({text})=>o.onText(text);
   try{const r=await s(msgs,p);return r.text}catch(e){throw new Error(e&&e.code==="rate_limited"?"Demasiadas consultas seguidas. Espera un minuto.":e&&e.code==="not_granted"?"No diste permiso para usar Claude en esta app.":(e&&e.message)||"Error de IA")}}}}
 
-function ApiAI(){return{async init(){},ok:()=>!!(cfg.apiKey&&cfg.prov),vision:()=>!!(cfg.apiKey&&cfg.prov),
- label:()=>cfg.apiKey?`Asesor con ${PROV[cfg.prov]?.n} · ${modelo()}`:"Configura tu API key en Ajustes para leer vouchers y usar el asesor.",
- async ask(msgs,o={}){const imgs=[];for(const b of o.images||[])imgs.push(await b64(b));const k=cfg.apiKey,m=modelo(),last=msgs.length-1;let r,j;
-  try{
-  if(cfg.prov==="anthropic"){
-   r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-    body:JSON.stringify({model:m,max_tokens:1500,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[...imgs.map(b=>({type:"image",source:{type:"base64",media_type:b.type,data:b.data}})),{type:"text",text:x.content}]:x.content}))})});
-   j=await r.json();if(!r.ok)throw new Error(j.error?.message||"HTTP "+r.status);return(j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("")}
-  if(cfg.prov==="openai"){
-   r=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+k},
-    body:JSON.stringify({model:m,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[{type:"text",text:x.content},...imgs.map(b=>({type:"image_url",image_url:{url:`data:${b.type};base64,${b.data}`}}))]:x.content}))})});
-   j=await r.json();if(!r.ok)throw new Error(j.error?.message||"HTTP "+r.status);return j.choices?.[0]?.message?.content||""}
-  r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":k},
-   body:JSON.stringify({contents:msgs.map((x,i)=>({role:x.role==="assistant"?"model":"user",parts:[{text:x.content},...(i===last?imgs.map(b=>({inline_data:{mime_type:b.type,data:b.data}})):[])]}))})});
-  j=await r.json();if(!r.ok)throw new Error(j.error?.message||"HTTP "+r.status);return(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("")
-  }catch(e){throw new Error(e.message==="Failed to fetch"?"Sin conexión con el proveedor. Revisa internet o la API key.":e.message)}}}}
+const PCHAT={anthropic:"https://api.anthropic.com/v1/messages",openai:"https://api.openai.com/v1/chat/completions",groq:"https://api.groq.com/openai/v1/chat/completions"};
+const keyOf=p=>((cfg.keys||{})[p]||"").trim();
+const modelOf=p=>(((cfg.modelsX||{})[p]||"").trim())||(cfg.models||{})[p]||PROV[p].m[0];
+const listOf=p=>{const l=(cfg.lists||{})[p];return l&&l.length?l:PROV[p].m};
+const hdr=(p,k)=>p==="anthropic"?{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}:p==="gemini"?{"content-type":"application/json","x-goog-api-key":k}:{"content-type":"application/json",Authorization:"Bearer "+k};
+const errOf=async r=>{let j={};try{j=await r.json()}catch{}const m=j.error?.message||j.error||("HTTP "+r.status);return new Error(r.status===429?"Límite de uso alcanzado ("+PROV_N()+")":r.status===401||r.status===403?"API key inválida o sin permiso":String(m))};
+let curP="";const PROV_N=()=>PROV[curP]?.n||"";
+async function callProv(p,msgs,imgs){const k=keyOf(p);if(!k)throw new Error("Falta la API key de "+PROV[p].n);curP=p;
+ let m=modelOf(p);if(imgs.length&&PROV[p].noVision&&PROV[p].noVision.test(m))m=PROV[p].vision;
+ const last=msgs.length-1;let r,j;
+ try{
+ if(p==="anthropic"){
+  r=await fetch(PCHAT.anthropic,{method:"POST",headers:hdr(p,k),body:JSON.stringify({model:m,max_tokens:1500,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[...imgs.map(b=>({type:"image",source:{type:"base64",media_type:b.type,data:b.data}})),{type:"text",text:x.content}]:x.content}))})});
+  if(!r.ok)throw await errOf(r);j=await r.json();return(j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("")}
+ if(p==="openai"||p==="groq"){
+  r=await fetch(PCHAT[p],{method:"POST",headers:hdr(p,k),body:JSON.stringify({model:m,messages:msgs.map((x,i)=>({role:x.role,content:i===last&&imgs.length?[{type:"text",text:x.content},...imgs.map(b=>({type:"image_url",image_url:{url:`data:${b.type};base64,${b.data}`}}))]:x.content}))})});
+  if(!r.ok)throw await errOf(r);j=await r.json();return String(j.choices?.[0]?.message?.content||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim()}
+ r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:"POST",headers:hdr(p,k),
+  body:JSON.stringify({contents:msgs.map((x,i)=>({role:x.role==="assistant"?"model":"user",parts:[{text:x.content},...(i===last?imgs.map(b=>({inline_data:{mime_type:b.type,data:b.data}})):[])]}))})});
+ if(!r.ok)throw await errOf(r);j=await r.json();return(j.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||"").join("")
+ }catch(e){throw new Error(e.message==="Failed to fetch"?"Sin conexión con "+PROV[p].n:e.message)}}
+async function listModels(p,k){let r,j,ids=[];
+ if(p==="gemini"){r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:hdr(p,k)});if(!r.ok)throw await errOf(r);j=await r.json();
+  ids=(j.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")).map(x=>x.name.replace("models/","")).filter(x=>/^gemini/.test(x)&&!/tts|image|live|embed|audio|robotics|computer/.test(x))}
+ else{const u={anthropic:"https://api.anthropic.com/v1/models?limit=100",openai:"https://api.openai.com/v1/models",groq:"https://api.groq.com/openai/v1/models"}[p];
+  r=await fetch(u,{headers:hdr(p,k)});if(!r.ok)throw await errOf(r);j=await r.json();ids=(j.data||[]).map(x=>x.id);
+  if(p==="openai")ids=ids.filter(x=>/^(gpt|o\d|chatgpt)/.test(x)&&!/audio|realtime|tts|transcribe|image|search|embedding/.test(x));
+  if(p==="groq")ids=ids.filter(x=>!/whisper|tts|orpheus|guard|safeguard|playai|distil/.test(x))}
+ ids=[...new Set(ids)].sort((a,b)=>a.localeCompare(b));if(!ids.length)throw new Error("El proveedor no devolvió modelos");return ids}
+function ApiAI(){const order=()=>{const o=[cfg.prov,...Object.keys(PROV).filter(x=>x!==cfg.prov)].filter(keyOf);return o};
+ return{async init(){},ok:()=>order().length>0,vision:()=>order().length>0,
+ label:()=>{const o=order();if(!o.length)return"Configura al menos una API key en Ajustes para leer vouchers y usar el asesor.";return`Asesor con ${PROV[o[0]].n} · ${modelOf(o[0])}${o.length>1?` · respaldo: ${o.slice(1).map(x=>PROV[x].n).join(", ")}`:""}`},
+ async ask(msgs,o={}){const imgs=[];for(const b of o.images||[])imgs.push(await b64(b));const errs=[];
+  for(const p of order()){try{const t=await callProv(p,msgs,imgs);if(errs.length)toast(`Respondió ${PROV[p].n} (el principal falló)`);return t}catch(e){errs.push(PROV[p].n+": "+e.message)}}
+  throw new Error(errs.join(" · ")||"No hay API key configurada")}}}
 
 const AI=ENV==="artifact"?ArtAI():ApiAI();
 
@@ -464,7 +497,6 @@ document.addEventListener("click",e=>{if(e.target.closest("button,label.drop,.to
 document.addEventListener("input",e=>{if(e.target.matches("input,textarea"))buzz(4)});
 const opts=(a,sel)=>a.map(([v,n])=>`<option value="${v}"${v===sel?" selected":""}>${esc(n)}</option>`).join("");
 $("#fcat").innerHTML=opts(CATS,"comida");$("#ccat").innerHTML=opts(CATS,"tecno");$("#fmed").innerHTML=opts(MEDIOS,"yape");
-$("#a_prov").innerHTML=Object.entries(PROV).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join("");
 
 function show(t,fromHash){if(ENV!=="artifact"&&!fromHash&&location.hash!=="#"+t){if(t==="res")history.replaceState(null,"",location.pathname);else location.hash=t}tab=t;$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));$$(".tab").forEach(s=>s.classList.toggle("on",s.id==="t-"+t));
  if(t==="cfg"&&!cfgDirty)fillCfg();if(t==="ase")$("#aiLbl").textContent=AI.label();render();scrollTo(0,0)}
@@ -629,24 +661,36 @@ $("#csv").onclick=async()=>{const{a}=movList();const q=v=>`"${String(v??"").repl
 /* ---------- Ajustes ---------- */
 function sugTopes(c){const g=(+c.fijo||0)*(1-(+c.ahorroPct||0)/100),t={};Object.entries(SUG).forEach(([k,p])=>t[k]=Math.round(g*p/100/5)*5);return t}
 function fillTopes(t){$("#tps").innerHTML=CATS.map(([k,n])=>`<div class="tp"><span>${esc(n)}</span><input data-k="${k}" inputmode="decimal" class="mono" value="${+(t[k]||0)}"></div>`).join("")}
-function fillModels(){const p=$("#a_prov").value,cur=cfg.prov===p?cfg.modelo:PROV[p].m[0];$("#a_mod").innerHTML=PROV[p].m.map(m=>`<option${m===cur?" selected":""}>${m}</option>`).join("")}
-$("#a_prov").onchange=fillModels;
+function provCard(p){const v=PROV[p],k=keyOf(p),cur=modelOf(p),l=listOf(p),x=((cfg.modelsX||{})[p]||"");
+ return`<details class="pv" data-p="${p}"${p===cfg.prov?" open":""}><summary><b>${esc(v.n)}</b><span class="st${k?" on":""}">${k?"con key":"sin key"}</span></summary>
+ <div class="grid2"><label class="w">API key<input type="password" data-f="key" autocomplete="off" value="${esc(k)}" placeholder="Pega aquí tu key"></label>
+ <label class="w">Modelo<select data-f="mod">${(l.includes(cur)?l:[cur,...l]).map(m=>`<option${m===cur?" selected":""}>${esc(m)}</option>`).join("")}</select></label>
+ <label class="w">Otro modelo (opcional)<input data-f="modx" value="${esc(x)}" placeholder="ID exacto si no está en la lista"></label>
+ <div class="row w" style="margin:0"><button type="button" data-a="load">Cargar modelos</button><button type="button" data-a="test">Probar</button></div>
+ <p class="hint" data-f="res">${esc(v.h)}</p></div></details>`}
+function fillProvs(){$("#a_prov").innerHTML=Object.entries(PROV).map(([k,v])=>`<option value="${k}"${k===cfg.prov?" selected":""}>${esc(v.n)}</option>`).join("");$("#provs").innerHTML=Object.keys(PROV).map(provCard).join("")}
+$("#provs").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b)return;const d=b.closest(".pv"),p=d.dataset.p,res=d.querySelector('[data-f="res"]'),k=d.querySelector('[data-f="key"]').value.trim();
+ if(!k){res.textContent="Primero pega la API key.";return}b.disabled=true;
+ if(b.dataset.a==="load"){res.textContent="Consultando modelos…";try{const ids=await listModels(p,k),sel=d.querySelector('[data-f="mod"]'),cur=sel.value;cfg.lists={...(cfg.lists||{}),[p]:ids};
+   sel.innerHTML=(ids.includes(cur)?ids:[cur,...ids]).map(m=>`<option${m===cur?" selected":""}>${esc(m)}</option>`).join("");cfgDirty=true;res.textContent=`${ids.length} modelos disponibles. Elige uno y toca Guardar ajustes.`}catch(er){res.textContent="Falló: "+er.message}}
+ else{res.textContent="Probando…";const old=cfg;cfg={...cfg,...readCfg()};try{const t=await callProv(p,[{role:"user",content:"Responde solo con la palabra OK."}],[]);res.textContent=`Conectado con ${modelOf(p)}: ${t.trim().slice(0,30)}`}catch(er){res.textContent="Falló: "+er.message}finally{cfg=old}}
+ b.disabled=false});
 function fillCfg(){const c=cfg,v=(id,x)=>$(id).value=x;
  v("#a_fijo",+c.fijo||"");v("#a_dia",+c.diaCobro);v("#a_aho",+c.ahorroPct);v("#a_tc",+c.tc);$("#a_var").checked=!!c.varAhorro;
  $("#a_reg").checked=!!c.regimen;v("#a_ref",c.refCampo||"");v("#a_dc",+c.diasCampo);v("#a_dd",+c.diasDesc);
  v("#a_hor",+c.hormiga);v("#a_horp",+c.hormigaPct);v("#a_imp",+c.impulso);v("#a_noc",+c.nocheDesde);v("#a_ctx",c.contexto||"");
  fillTopes(c.topes);$("#a_vib").checked=vib;$("#where").textContent=Store.where;
- if(ENV!=="artifact"){$("#apiF").hidden=false;$("#bk").hidden=false;v("#a_prov",c.prov||"anthropic");fillModels();v("#a_modx",c.modeloX||"");v("#a_key",c.apiKey||"")}}
+ if(ENV!=="artifact"){$("#apiF").hidden=false;$("#bk").hidden=false;fillProvs()}}
 $("#af").addEventListener("input",()=>cfgDirty=true);
 $("#sug").onclick=()=>{fillTopes(sugTopes({fijo:num($("#a_fijo").value),ahorroPct:num($("#a_aho").value)}));cfgDirty=true;toast("Topes sugeridos. Ajusta y guarda.")};
 function readCfg(){const n=(id,d)=>{const x=num($(id).value);return isFinite(x)?x:d},t={};$$("#tps input").forEach(i=>{const x=num(i.value);if(x>0)t[i.dataset.k]=x});
  const c={...cfg,fijo:n("#a_fijo",0),diaCobro:Math.min(31,Math.max(1,n("#a_dia",1))),ahorroPct:n("#a_aho",20),tc:n("#a_tc",3.75),varAhorro:$("#a_var").checked,
   regimen:$("#a_reg").checked,refCampo:$("#a_ref").value,diasCampo:n("#a_dc",21),diasDesc:n("#a_dd",21),hormiga:n("#a_hor",15),hormigaPct:n("#a_horp",5),impulso:n("#a_imp",150),nocheDesde:n("#a_noc",22),contexto:$("#a_ctx").value.trim(),topes:t};
- if(ENV!=="artifact"){c.prov=$("#a_prov").value;c.modelo=$("#a_mod").value;c.modeloX=$("#a_modx").value.trim();c.apiKey=$("#a_key").value.trim()}return c}
+ if(ENV!=="artifact"){c.prov=$("#a_prov").value;c.keys={};c.models={};c.modelsX={};c.lists={...(cfg.lists||{})};
+  $$("#provs .pv").forEach(d=>{const p=d.dataset.p,g=f=>d.querySelector(`[data-f="${f}"]`).value.trim();if(g("key"))c.keys[p]=g("key");c.models[p]=g("mod");if(g("modx"))c.modelsX[p]=g("modx")})}return c}
 $("#af").onsubmit=async e=>{e.preventDefault();vib=$("#a_vib").checked;try{localStorage.setItem("bolsillo.vib",vib?"1":"0")}catch{}
- try{await Store.saveCfg(readCfg());cfgDirty=false;toast("Ajustes guardados")}catch(er){toast("No se pudo guardar: "+(er.message||er))}};
-$("#ptest").onclick=async()=>{const old=cfg;cfg={...cfg,...readCfg()};const r=$("#ptres");r.textContent="Probando…";
- try{const t=await AI.ask([{role:"user",content:"Responde solo con la palabra OK."}]);r.textContent="Conectado: "+t.trim().slice(0,40)}catch(er){r.textContent="Falló: "+er.message}finally{cfg=old}};
+ try{await Store.saveCfg(readCfg());cfgDirty=false;$$("#provs .pv").forEach(d=>{const k=keyOf(d.dataset.p),st=d.querySelector(".st");st.textContent=k?"con key":"sin key";st.classList.toggle("on",!!k)});toast("Ajustes guardados")}catch(er){toast("No se pudo guardar: "+(er.message||er))}};
+
 $("#bexp").onclick=async()=>{try{const d=await Store.dump();
  if(CP("Filesystem")&&CP("Share")){const r=await CP("Filesystem").writeFile({path:`bolsillo-respaldo-${ymd(today())}.json`,data:JSON.stringify(d),directory:"CACHE",encoding:"utf8"});await CP("Share").share({title:"Respaldo de Bolsillo",files:[r.uri]});return}
  const b=new Blob([JSON.stringify(d)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`bolsillo-respaldo-${ymd(today())}.json`;document.body.append(a);a.click();a.remove();toast("Respaldo exportado (sin tu API key)")}catch(er){toast("No pude exportar: "+er.message)}};

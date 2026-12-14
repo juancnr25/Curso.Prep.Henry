@@ -20,6 +20,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Respeta la letra grande del sistema, pero con tope de 115 % para que el diseño no se rompa
+        WebView w = getBridge() == null ? null : getBridge().getWebView();
+        if (w != null) {
+            int zoom = Math.round(getResources().getConfiguration().fontScale * 100);
+            w.getSettings().setTextZoom(Math.max(85, Math.min(zoom, 115)));
+        }
         handle(getIntent(), true);
     }
 
