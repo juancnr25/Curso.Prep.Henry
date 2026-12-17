@@ -1,8 +1,9 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
-import * as G from './geom.js?v=4';
+import * as G from './geom.js?v=5';
 import * as TP from './templates.js?v=4';
+import * as AI from './ai.js?v=1';
 
-const VERSION = '6.1.0';
+const VERSION = '7.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -10,17 +11,26 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = n => Math.round(n * 100) / 100;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const now = () => performance.now();
-const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
+const DPR = () => Math.min(window.devicePixelRatio || 1, PERF.dpr);
+// Perfiles de rendimiento. «Equilibrado» está pensado para el iPad mini 5 (A12, 3 GB): lienzos más
+// pequeños, menos páginas montadas a la vez y contornos con menos vértices.
+const PERF_PROFILES = {
+  quality: { label: 'Calidad', cap: 6e6, det: 5e6, above: 0.5, below: 1.5, step: 0.45, dpr: 2 },
+  balanced: { label: 'Equilibrado', cap: 4e6, det: 3.5e6, above: 0.3, below: 1.0, step: 0.6, dpr: 2 },
+  light: { label: 'Ligero', cap: 2.6e6, det: 2.2e6, above: 0.15, below: 0.6, step: 0.8, dpr: 1.6 },
+};
+let PERF = PERF_PROFILES.balanced;
 const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45; };
 
 // ---------- Ajustes ----------
 const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
-  sort: 'updated', exportPaper: true, fullWidth: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [],
+  sort: 'updated', exportPaper: true, fullWidth: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [], perf: 'balanced', aiLang: 'es',
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
+PERF = PERF_PROFILES[S.perf] || PERF_PROFILES.balanced;
 const saveS = () => localStorage.setItem('trazo.s', JSON.stringify(S));
 
 function buzz(ms = 8) { if (S.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {} }
@@ -30,10 +40,10 @@ const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('trazo', 1);
+      const r = indexedDB.open('trazo', 2);
       r.onupgradeneeded = () => {
         const d = r.result;
-        for (const s of ['meta', 'docs', 'pdfs', 'blobs', 'audio', 'folders'])
+        for (const s of ['meta', 'docs', 'pdfs', 'blobs', 'audio', 'folders', 'ai'])
           if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
       };
       r.onsuccess = () => { this.db = r.result; res(); };
@@ -122,9 +132,18 @@ function getPdfDoc(id) {
     const rec = await DB.get('pdfs', id);
     if (!rec) throw new Error('PDF no encontrado');
     const lib = await getPdfjs();
-    return lib.getDocument({ data: new Uint8Array(rec.buf.slice(0)), isEvalSupported: false }).promise;
+    return lib.getDocument({ data: new Uint8Array(rec.buf.slice(0)), isEvalSupported: false, maxImageSize: 4096 * 4096, canvasMaxAreaInBytes: 64 * 1048576 }).promise;
   })());
   return pdfDocs.get(id);
+}
+// Libera la memoria de los PDF abiertos (el iPad mini 5 tiene poca RAM)
+function releasePdfs() {
+  for (const p of pdfDocs.values()) p.then(d => d.destroy()).catch(() => {});
+  pdfDocs.clear();
+}
+function cleanupPdfPage(page) {
+  if (!page.pdf || !pdfDocs.has(page.pdf.id)) return;
+  pdfDocs.get(page.pdf.id).then(d => d.getPage(page.pdf.index + 1)).then(pg => pg.cleanup()).catch(() => {});
 }
 
 // ---------- UI genérica ----------
@@ -313,7 +332,7 @@ function drawPaper(ctx, w, h, paper, onImg) {
 // ================================================================
 const strideOf = st => (st.g ? 2 : 3);
 function strokeOpts(st, extra) {
-  return Object.assign({ size: st.s, infl: st.k === 'hl' ? 0 : (st.pi ?? DEF_PI[st.k] ?? 0), cap: st.k === 'hl' ? 'flat' : 'round', smooth: st.v !== 2 }, extra || {});
+  return Object.assign({ size: st.s, infl: st.k === 'hl' ? 0 : (st.pi ?? DEF_PI[st.k] ?? 0), cap: st.k === 'hl' ? 'flat' : 'round', smooth: st.v !== 2, step: PERF.step }, extra || {});
 }
 function flatToPts(flat) { const a = []; for (let i = 0; i + 2 < flat.length; i += 3) a.push([flat[i], flat[i + 1], flat[i + 2]]); return a; }
 // contorno vectorial del trazo: lista de polígonos (tramos con puntas redondas)
@@ -336,7 +355,7 @@ function geoPath(st) {
   if (f.length === 2) p.lineTo(f[0] + 0.01, f[1]);
   return p;
 }
-const PATHS = new WeakMap();
+let PATHS = new WeakMap();
 function pathOf(st) {
   let p = PATHS.get(st);
   if (!p) { p = st.g ? geoPath(st) : polyPath(outlineOf(st)); PATHS.set(st, p); }
@@ -397,20 +416,28 @@ function getImg(src, onload) {
   if (onload) e.waiters.push(onload);
   return null;
 }
+function releaseImgs() {
+  for (const e of IMGS.values()) if (e.img) { try { URL.revokeObjectURL(e.img.src); } catch (_) {} e.img.src = ''; }
+  IMGS.clear(); PATTERNS.clear();
+}
 async function loadImgs(items) { for (const it of items) if (it.type === 'img') { getImg(it.src); await IMGS.get(it.src).p; } }
 
 // Dibuja el contenido (imágenes + resaltador + tinta) de una página sobre ctx con escala k
-function drawContent(ctx, page, k, { exclude = null, onImg = null } = {}) {
+const outside = (b, c) => c && (b.x1 < c.x0 || b.x0 > c.x1 || b.y1 < c.y0 || b.y0 > c.y1);
+function drawContent(ctx, page, k, { exclude = null, onImg = null, clip = null } = {}) {
   for (const it of page.items) {
     if (it.type !== 'img' || (exclude && exclude.items.has(it.id))) continue;
+    if (clip && outside({ x0: it.x, y0: it.y, x1: it.x + it.w, y1: it.y + it.h }, clip)) continue;
     const im = getImg(it.src, onImg);
     if (im) { ctx.globalAlpha = it.o ?? 1; ctx.drawImage(im, it.x, it.y, it.w, it.h); ctx.globalAlpha = 1; }
     else { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(it.x, it.y, it.w, it.h); }
   }
   const play = ED.play, dark = pageDark(page);
   const fade = st => (play && st.r && st.r.id === play.id && st.r.t > play.ms ? 0.16 : 1);
-  for (const st of page.strokes) if (st.k === 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st), dark);
-  for (const st of page.strokes) if (st.k !== 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st), dark);
+  const vis = clip ? page.strokes.filter(st => !outside(bbOf(st), clip)) : page.strokes;
+  if (clip) ED.perf.culled = page.strokes.length - vis.length;
+  for (const st of vis) if (st.k === 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st), dark);
+  for (const st of vis) if (st.k !== 'hl' && !(exclude && exclude.ids.has(st.id))) drawStroke(ctx, st, k, fade(st), dark);
 }
 
 // ================================================================
@@ -635,10 +662,23 @@ async function closeNote() {
   await saveNow();
   for (const el of ED.els.values()) unmountPage(el);
   ED.els.clear(); pagesEl.innerHTML = ''; ED.note = null;
+  freeEditorMemory();
   $('#editor').classList.add('hidden'); $('#library').classList.remove('hidden');
   renderLibrary();
 }
+function setPerf(k) {
+  PERF = PERF_PROFILES[k] || PERF_PROFILES.balanced;
+  PATHS = new WeakMap();
+  if (ED.note) { relayoutKeep(); for (const el of ED.els.values()) { dropDetail(el); if (el._mounted) renderInk(el); } updateVisible(); scheduleDetail(60); }
+}
+// Al cerrar una nota se sueltan PDF, imágenes y lienzos: en el iPad mini 5 la RAM se agota rápido
+function freeEditorMemory() {
+  releasePdfs(); releaseImgs(); closeAiPanel(); clearAiZone(); AIS.res = null;
+  if (ED.L) { for (const c of [ED.L.bake, ED.L.tail]) { c.width = c.height = 0; } ED.L.wrap.remove(); ED.L = null; }
+  PATHS = new WeakMap();
+}
 $('#btnBack').onclick = () => closeNote();
+$('#btnAi').onclick = () => ($('#aiPanel') ? closeAiPanel() : openAiPanel());
 $('#noteTitle').addEventListener('input', e => { if (ED.note) { ED.note.title = e.target.value || 'Sin título'; changed(); } buzz(4); });
 $('#noteTitle').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 
@@ -685,7 +725,7 @@ function layout() {
 function backingScale(el) {
   const p = el._page;
   let k = el._ppu * DPR();
-  const maxArea = 6e6;
+  const maxArea = PERF.cap;
   if (p.w * k * p.h * k > maxArea) k = Math.sqrt(maxArea / (p.w * p.h));
   return k;
 }
@@ -709,6 +749,7 @@ function unmountPage(el) {
   try { el._task && el._task.cancel(); } catch (_) {}
   for (const c of [el._bg, el._ink]) if (c) { c.width = c.height = 0; c.remove(); }
   el._bg = el._ink = null; el.classList.remove('loading');
+  cleanupPdfPage(el._page);
   if (ED.L && ED.L.wrap.parentNode === el) ED.L.wrap.remove();
 }
 // Reescala los lienzos sin desmontar la página y empieza por la que está a la vista
@@ -780,7 +821,7 @@ function updateDetail() {
     const D = el._det;
     if (D && Math.abs(D.kw - kw) / kw < 0.02 && D.ux0 <= nx0 + 0.5 && D.uy0 <= ny0 + 0.5 && D.ux0 + D.uw >= nx1 - 0.5 && D.uy0 + D.uh >= ny1 - 0.5) continue;
     // margen extra alrededor de lo visible para no redibujar con cada pequeño desplazamiento
-    const mxu = (nx1 - nx0) * 0.35, myu = (ny1 - ny0) * 0.35, budget = 5e6;
+    const mxu = (nx1 - nx0) * 0.35, myu = (ny1 - ny0) * 0.35, budget = PERF.det;
     let ux0 = Math.max(0, nx0 - mxu), uy0 = Math.max(0, ny0 - myu), ux1 = Math.min(page.w, nx1 + mxu), uy1 = Math.min(page.h, ny1 + myu);
     if ((ux1 - ux0) * (uy1 - uy0) * kw * kw > budget) { ux0 = nx0; uy0 = ny0; ux1 = nx1; uy1 = ny1; }
     const uw = ux1 - ux0, uh = uy1 - uy0;
@@ -815,13 +856,37 @@ function renderDetailInk(el) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
   ctx.setTransform(d.k, 0, 0, d.k, -d.ux0 * d.k, -d.uy0 * d.k);
   const ex = ED.sel && ED.sel.el === el && ED.sel.floating ? ED.sel : null;
-  drawContent(ctx, el._page, d.k, { exclude: ex, onImg: () => renderDetailInk(el) });
+  drawContent(ctx, el._page, d.k, { exclude: ex, onImg: () => renderDetailInk(el), clip: { x0: d.ux0, y0: d.uy0, x1: d.ux0 + d.uw, y1: d.uy0 + d.uh } });
 }
-let inkRaf = new Set();
-function rafInk(el) {
-  if (inkRaf.has(el)) return;
-  inkRaf.add(el);
-  requestAnimationFrame(() => { inkRaf.delete(el); renderInk(el); });
+// Redibuja solo un rectángulo de la tinta (borrador, resaltador): en páginas llenas evita repintar todo
+function paintInkRect(c, k, ox, oy, el, bb) {
+  const ctx = c.getContext('2d');
+  const x0 = Math.max(0, Math.floor((bb.x0 - ox) * k) - 2), y0 = Math.max(0, Math.floor((bb.y0 - oy) * k) - 2);
+  const x1 = Math.min(c.width, Math.ceil((bb.x1 - ox) * k) + 2), y1 = Math.min(c.height, Math.ceil((bb.y1 - oy) * k) + 2);
+  if (x1 <= x0 || y1 <= y0) return;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip(); ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.setTransform(k, 0, 0, k, -ox * k, -oy * k);
+  const ex = ED.sel && ED.sel.el === el && ED.sel.floating ? ED.sel : null;
+  drawContent(ctx, el._page, k, { exclude: ex, onImg: () => renderInk(el), clip: { x0: x0 / k + ox, y0: y0 / k + oy, x1: x1 / k + ox, y1: y1 / k + oy } });
+  ctx.restore();
+}
+function renderInkRect(el, bb) {
+  if (!el._mounted) return;
+  const p = el._page;
+  if ((bb.x1 - bb.x0) * (bb.y1 - bb.y0) > p.w * p.h * 0.6) { renderInk(el); return; }
+  paintInkRect(el._ink, el._k, 0, 0, el, bb);
+  const d = el._det; if (d && el._detInk) paintInkRect(el._detInk, d.k, d.ux0, d.uy0, el, bb);
+  ED.perf.rects = (ED.perf.rects || 0) + 1;
+}
+const inkRaf = new Map(); // el -> rectángulo sucio o 'all'
+const bbUnion = (a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+function rafInk(el, bb) {
+  const cur = inkRaf.get(el);
+  if (cur === 'all') return;
+  inkRaf.set(el, !bb ? 'all' : cur ? bbUnion(cur, bb) : bb);
+  if (cur !== undefined) return;
+  requestAnimationFrame(() => { const b = inkRaf.get(el); inkRaf.delete(el); if (b === 'all') renderInk(el); else renderInkRect(el, b); });
 }
 function renderItems(el) {
   const box = $('.items', el), page = el._page;
@@ -840,7 +905,7 @@ function updateVisible() {
   const top = scroller.scrollTop, h = scroller.clientHeight;
   for (const el of ED.els.values()) {
     const y = el.offsetTop, eh = el.offsetHeight;
-    const vis = y + eh > top - h * 0.5 && y < top + h * 1.5;
+    const vis = y + eh > top - h * PERF.above && y < top + h * (1 + PERF.below);
     if (vis && !el._mounted) mountPage(el);
     else if (!vis && el._mounted && !(ED.sel && ED.sel.el === el) && !(ED.text && ED.text.el === el) && !(P.el === el)) unmountPage(el);
   }
@@ -871,14 +936,14 @@ function relayoutKeep() {
   const i = currentPageIndex(), el = ED.els.get(ED.note.pages[i].id);
   if (!el || !el._ppu) return;
   const off = (scroller.scrollTop - el.offsetTop) / el._ppu;
-  layout(); rescaleMounted(); scroller.scrollTop = el.offsetTop + off * el._ppu; updateVisible(); repositionSel();
+  layout(); rescaleMounted(); scroller.scrollTop = el.offsetTop + off * el._ppu; updateVisible(); repositionSel(); positionZone();
 }
 let resizeT = 0;
 addEventListener('resize', () => {
   if (!ED.note) return;
   clearTimeout(resizeT);
   resizeT = setTimeout(() => {
-    const i = currentPageIndex(); layout(); rescaleMounted(); scrollToPage(i); updateVisible(); repositionSel();
+    const i = currentPageIndex(); layout(); rescaleMounted(); scrollToPage(i); updateVisible(); repositionSel(); positionZone();
   }, 150);
 });
 
@@ -886,7 +951,12 @@ addEventListener('resize', () => {
 function changed() {
   if (!ED.note) return;
   ED.note.updated = Date.now(); ED.dirty = true;
-  clearTimeout(ED.saveT); ED.saveT = setTimeout(saveNow, 700);
+  clearTimeout(ED.saveT); ED.saveT = setTimeout(saveSoon, 1200);
+}
+// No guarda mientras escribes: serializar la nota entera en mitad de un trazo produce tirones
+function saveSoon() {
+  if (ED.penDown || P.type) { clearTimeout(ED.saveT); ED.saveT = setTimeout(saveSoon, 600); return; }
+  saveNow();
 }
 async function saveNow() {
   clearTimeout(ED.saveT);
@@ -1478,7 +1548,7 @@ function endStroke(cancelled) {
   st.p = st.g ? st.p.slice() : G.settleStroke(st.p);
   if (ED.rec) st.r = { id: ED.rec.id, t: Math.round(now() - ED.rec.t0) };
   setContent(page, page.strokes.concat([st]));
-  if (st.k === 'hl' || page.items.some(i => i.type === 'img')) renderInk(el);
+  if (st.k === 'hl' || page.items.some(i => i.type === 'img')) renderInkRect(el, bbOf(st));
   else {
     const ctx = el._ink.getContext('2d'); ctx.setTransform(el._k, 0, 0, el._k, 0, 0); drawStroke(ctx, st, el._k, 1, P.dark);
     if (el._det && el._detInk) { const d = el._det, dc = el._detInk.getContext('2d'); dc.setTransform(d.k, 0, 0, d.k, -d.ux0 * d.k, -d.uy0 * d.k); drawStroke(dc, st, d.k, 1, P.dark); }
@@ -1531,13 +1601,13 @@ function hitStroke(st, ax, ay, bx, by, r) {
 function eraseSeg(ax, ay, bx, by) {
   const t = T.eraser, r = t.size / 2, page = P.page;
   const minx = Math.min(ax, bx) - r, maxx = Math.max(ax, bx) + r, miny = Math.min(ay, by) - r, maxy = Math.max(ay, by) + r;
-  let changed = false;
+  let changed = false, dirty = null;
   const out = [];
   for (const st of page.strokes) {
     if (t.hlOnly && st.k !== 'hl') { out.push(st); continue; }
     const b = bbOf(st);
     if (b.x1 < minx || b.x0 > maxx || b.y1 < miny || b.y0 > maxy || !hitStroke(st, ax, ay, bx, by, r)) { out.push(st); continue; }
-    changed = true;
+    changed = true; dirty = dirty ? bbUnion(dirty, b) : b;
     if (t.mode === 'stroke') continue;
     // preciso: dividir
     let flat, sd;
@@ -1551,7 +1621,7 @@ function eraseSeg(ax, ay, bx, by) {
       out.push(ns);
     }
   }
-  if (changed) { page.strokes = out; P.changed = true; rafInk(P.el); }
+  if (changed) { page.strokes = out; P.changed = true; rafInk(P.el, dirty); }
 }
 function endErase() {
   clearLive();
@@ -1562,7 +1632,7 @@ function endErase() {
 function startLasso(x, y) {
   const hit = selHit(P.el, x, y, P.ppu);
   if (hit) { startSelOp(x, y, hit); return; }
-  clearSelection();
+  clearSelection(); clearAiZone();
   P.type = 'lasso'; P.poly = [[x, y]];
   attachLive(P.el); liveFrame();
 }
@@ -1604,6 +1674,8 @@ function endLasso() {
     }
   }
   if (ids.size || items.size) select(el, ids, items);
+  // en un PDF, encerrar texto sin tinta marca una zona para traducir o explicar con IA
+  else if (page.pdf && bb.w * P.ppu >= 24 && bb.h * P.ppu >= 14) setAiZone(el, poly.map(q => q.slice()), { x0: bb.x0, y0: bb.y0, x1: bb.x0 + bb.w, y1: bb.y0 + bb.h });
 }
 function selBBox(el, ids, items) {
   const page = el._page;
@@ -1637,11 +1709,11 @@ function select(el, ids, items) {
   const onlyImg = !ids.size && items.size === 1 && page.items.find(i => items.has(i.id))?.type === 'img';
   ED.sel.img = onlyImg ? [...items][0] : null;
   if (onlyImg) {
-    menu.innerHTML = '<button data-sa="crop">✂︎ Recortar</button><button data-sa="rot">↻ Girar</button><button data-sa="op">Opacidad</button><button data-sa="front">Al frente</button><button data-sa="back">Atrás</button><button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
+    menu.innerHTML = '<button data-sa="ai">✦ IA</button><button data-sa="crop">✂︎ Recortar</button><button data-sa="rot">↻ Girar</button><button data-sa="op">Opacidad</button><button data-sa="front">Al frente</button><button data-sa="back">Atrás</button><button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
   } else {
     const pal = T.pen.palette.slice(0, 6);
     menu.innerHTML = pal.map(c => `<button class="sw" data-sc="${c}" style="background:${c}"></button>`).join('') +
-      '<button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="cut">Cortar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
+      '<button data-sa="ai">✦ IA</button><button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="cut">Cortar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
   }
   menu.addEventListener('click', e => {
     const c = e.target.closest('[data-sc]'); if (c) { recolorSel(c.dataset.sc); return; }
@@ -1649,6 +1721,7 @@ function select(el, ids, items) {
     if (a === 'dup') dupSel(); if (a === 'copy') { copySel(); toast('Copiado'); } if (a === 'cut') { copySel(); deleteSel(); } if (a === 'del') deleteSel();
     if (a === 'crop') openCrop(); if (a === 'rot') rotateImage(); if (a === 'op') imgOpacity(b);
     if (a === 'front' || a === 'back') reorderImg(a === 'front');
+    if (a === 'ai') { const s = ED.sel, bb = Object.assign({}, s.bb), sel = s.el; clearSelection(); setAiZone(sel, null, bb); openAiPanel('zone'); }
   });
   el.append(box, menu);
   ED.sel.box = box; ED.sel.menu = menu;
@@ -2274,7 +2347,7 @@ function zoomAt(z, m, anchor, delay = 160) {
     scroller.scrollLeft = el.offsetLeft + anchor.ux * el._ppu - (m[0] - r.left);
     scroller.scrollTop = el.offsetTop + anchor.uy * el._ppu - (m[1] - r.top);
   }
-  repositionSel();
+  repositionSel(); positionZone();
   const hud = $('#zoomHud'); hud.textContent = Math.round(ED.zoom * 100) + '%'; hud.classList.add('show');
   clearTimeout(hud._t); hud._t = setTimeout(() => hud.classList.remove('show'), 700);
   clearTimeout(GS.rt); GS.rt = setTimeout(() => { updateVisible(); rescaleMounted(); scheduleDetail(60); }, delay);
@@ -2937,7 +3010,7 @@ async function buildPdf(note, { paper = true, progress } = {}) {
         const d = 'M' + pairs.map(([x, y]) => `${r2(x)} ${r2(y)}`).join('L') + (st.cl ? 'Z' : '');
         pg.drawSvgPath(d, { x: 0, y: 0, borderColor: color, borderWidth: st.s, borderOpacity: op, borderLineCap: st.k === 'hl' ? LineCapStyle.Butt : LineCapStyle.Round, blendMode: blend });
       } else {
-        const pieces = outlineOf(st).filter(p => p.length >= 3);
+        const pieces = G.strokeOutline(flatToPts(st.p), strokeOpts(st, { step: 0.4 })).filter(p => p.length >= 3);
         if (!pieces.length) continue;
         pg.drawSvgPath(pieces.map(poly => 'M' + poly.map(q => { const [x, y] = mp(q); return `${r2(x)} ${r2(y)}`; }).join('L') + 'Z').join(''), { x: 0, y: 0, color, opacity: op, borderWidth: 0, blendMode: blend });
       }
@@ -3072,6 +3145,9 @@ async function openSettings() {
     <div class="ph">Barra de grosor</div><div class="seg">${[['left', 'Izquierda'], ['right', 'Derecha'], ['off', 'Oculta']].map(([k, l]) => `<button data-rside="${k}" class="${S.railSide === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="row"><label>Tiempo para ajustar forma</label><input type="range" id="sHm" min="250" max="1000" step="50" value="${S.holdMs}" style="width:140px"><span class="val" id="sHv">${S.holdMs} ms</span></div>
     <div class="row"><label>Sensibilidad a la presión</label><input type="range" id="sPg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}" style="width:140px"></div>
+    <div class="ph">Rendimiento</div><div class="seg" id="sPerf">${Object.entries(PERF_PROFILES).map(([k, p]) => `<button data-perf="${k}" class="${S.perf === k ? 'on' : ''}">${p.label}</button>`).join('')}</div>
+    <div style="font-size:12px;color:var(--mut);padding:6px 4px">Equilibrado está ajustado al iPad mini 5. Ligero ahorra más memoria en PDF grandes. Calidad usa lienzos más grandes (iPad Pro o Air recientes).</div>
+    <button class="menu-i" id="sAi">${AI_ICON}Inteligencia artificial (Gemini y Groq)<small>${AI.ready() ? 'Configurada' : 'Sin clave'}</small></button>
     ${tg('sHa', 'Vibración', 'Respuesta háptica en botones y al escribir (Android)', S.haptics)}
     <div class="tog"><div class="tl">Almacenamiento<small>${est}${persisted ? ' · protegido contra borrado' : ' · instala la app en tu pantalla de inicio para protegerlo'}</small></div>${persisted ? '' : '<button class="btn" id="sPe">Proteger</button>'}</div>
     <p style="font-size:12px;color:var(--mut);margin-top:14px">Trazo ${VERSION} · Todo se guarda en este dispositivo, sin conexión.<br>Gestos: 2 dedos deshacer · 3 dedos rehacer · 4 dedos pantalla limpia · mantener un dedo = cuentagotas.<br>Teclado: P pluma, B bolígrafo, L lápiz, H resaltador, E borrador, S lazo, T texto, X láser, F pantalla limpia.</p>`);
@@ -3079,6 +3155,11 @@ async function openSettings() {
   bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sHa', 'haptics');
   $('#sFw', w).addEventListener('change', e => { S.fullWidth = e.target.checked; saveS(); if (ED.note) setTimeout(relayoutKeep, 0); });
   bindShapeCtl(w);
+  w.querySelectorAll('[data-perf]').forEach(b => b.addEventListener('click', () => {
+    S.perf = b.dataset.perf; saveS(); setPerf(S.perf);
+    w.querySelectorAll('[data-perf]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  $('#sAi', w).onclick = () => { closeModal(); openAiSettings(); };
   w.querySelectorAll('[data-rside]').forEach(b => b.addEventListener('click', () => {
     S.railSide = b.dataset.rside; saveS();
     w.querySelectorAll('[data-rside]').forEach(x => x.classList.toggle('on', x === b));
@@ -3224,10 +3305,341 @@ $('#bkBanner').addEventListener('click', e => {
 // ================================================================
 //  Inicio
 // ================================================================
+// ================================================================
+//  IA: traducir PDF, resumir, transcribir letra, preguntar (Groq / Gemini)
+// ================================================================
+const AIS = { scope: 'page', task: null, res: null, busy: null, zone: null };
+const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length.toString(36); };
+// Texto del PDF con su posición en unidades de página (para filtrar por zona)
+async function pdfTextItems(page) {
+  if (!page.pdf) return [];
+  const doc = await getPdfDoc(page.pdf.id), pg = await doc.getPage(page.pdf.index + 1);
+  const vp = pg.getViewport({ scale: page.w / pg.getViewport({ scale: 1 }).width });
+  const tc = await pg.getTextContent();
+  const out = [];
+  for (const i of tc.items) {
+    if (!('str' in i) || !i.str) continue;
+    const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]);
+    const h = (Math.hypot(i.transform[2], i.transform[3]) || 10) * vp.scale;
+    out.push({ s: i.str, x, y: y - h, w: (i.width || 0) * vp.scale, h });
+  }
+  return out;
+}
+// Une los fragmentos en renglones y párrafos según su posición
+function itemsToText(items) {
+  let out = '', prev = null;
+  for (const it of items) {
+    if (prev) {
+      const lh = Math.max(it.h, prev.h, 4);
+      if (Math.abs(it.y - prev.y) > lh * 0.5) out += it.y - prev.y > lh * 1.9 || it.y < prev.y - lh * 3 ? '\n\n' : '\n';
+      else if (!/\s$/.test(out) && !/^\s/.test(it.s) && it.x - (prev.x + prev.w) > lh * 0.12) out += ' ';
+    }
+    out += it.s;
+    if (it.s.trim()) prev = it;
+  }
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+const inZone = (z, x, y) => (z.poly ? G.pointInPoly(x, y, z.poly) : x >= z.bb.x0 && x <= z.bb.x1 && y >= z.bb.y0 && y <= z.bb.y1);
+async function pageTextFor(page, zone) {
+  let items = await pdfTextItems(page).catch(() => []);
+  if (zone) items = items.filter(i => inZone(zone, i.x + i.w / 2, i.y + i.h / 2));
+  let text = itemsToText(items);
+  const typed = page.items.filter(i => i.type === 'text' && i.text && (!zone || inZone(zone, i.x + i.w / 2, i.y + 6))).map(i => i.text).join('\n\n');
+  if (typed) text = text ? text + '\n\n' + typed : typed;
+  return text;
+}
+// Imagen JPEG de la página o zona para los modelos que leen imágenes (texto escaneado o escrito a mano)
+async function pageImageFor(page, zone) {
+  const maxW = 1600;
+  const bb = zone ? zone.bb : { x0: 0, y0: 0, x1: page.w, y1: page.h };
+  const zw = bb.x1 - bb.x0, zh = bb.y1 - bb.y0;
+  const k = Math.min(maxW / zw, 2400 / zh, 4);
+  const full = await renderPageToCanvas(page, page.w * k, { paper: pageDark(page) || !!page.pdf });
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(zw * k)); c.height = Math.max(1, Math.round(zh * k));
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(full, -bb.x0 * k, -bb.y0 * k);
+  full.width = full.height = 0;
+  const url = c.toDataURL('image/jpeg', 0.82); c.width = c.height = 0;
+  return url;
+}
+async function cacheGet(key) { try { return await DB.get('ai', key); } catch (_) { return null; } }
+async function cachePut(key, v) { try { await DB.put('ai', Object.assign({ id: key, at: Date.now() }, v)); } catch (_) {} }
+
+function aiTargets() {
+  const n = ED.note; if (!n) return [];
+  if (AIS.scope === 'doc') return n.pages.map((p, i) => ({ page: p, i, zone: null }));
+  const i = AIS.scope === 'zone' && AIS.zone ? n.pages.indexOf(AIS.zone.page) : currentPageIndex();
+  return [{ page: n.pages[i], i, zone: AIS.scope === 'zone' ? AIS.zone : null }];
+}
+function aiBusy(msg) {
+  const b = $('#aiBusy'); if (!b) return;
+  if (!msg) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden'); $('.m', b).textContent = msg;
+}
+function aiShow(text, meta) {
+  AIS.res = { text, meta };
+  const r = $('#aiRes'); if (!r) return;
+  r.classList.remove('hidden');
+  $('.meta', r).textContent = meta || '';
+  $('.txt', r).textContent = text;
+}
+const provLabel = r => r ? `${AI.PROVIDERS[r.prov]?.name || r.prov} · ${r.model}${r.fallback ? ' (respaldo)' : ''}${r.cached ? ' · guardada' : ''}` : '';
+async function runAi(kind, extra = {}) {
+  const c = AI.cfg();
+  if (!AI.ready(c)) { openAiSettings(); toast('Pega primero una clave de Gemini o Groq'); return; }
+  if (AIS.busy) AIS.busy.abort();
+  const ctl = AIS.busy = new AbortController();
+  const targets = aiTargets();
+  const to = S.aiLang || 'es';
+  try {
+    if (kind === 'translate') {
+      const out = []; let last = null, usedVision = false;
+      for (let t = 0; t < targets.length; t++) {
+        const { page, i, zone } = targets[t];
+        aiBusy(targets.length > 1 ? `Traduciendo página ${t + 1} de ${targets.length}…` : 'Traduciendo…');
+        let text = await pageTextFor(page, zone);
+        let r;
+        if (text.trim().length >= 3) {
+          const key = 'tr|' + to + '|' + fnv(text);
+          const hit = await cacheGet(key);
+          if (hit) r = { text: hit.text, prov: hit.prov, model: hit.model, cached: true };
+          else {
+            r = await AI.translate(text, { to, signal: ctl.signal, cfg: c, onProgress: (a, b) => b > 1 && aiBusy(`Traduciendo página ${t + 1}… parte ${Math.min(a + 1, b)}/${b}`) });
+            await cachePut(key, { text: r.text, prov: r.prov, model: r.model });
+          }
+        } else if (targets.length === 1 || extra.vision) {
+          // página escaneada o escrita a mano: se envía la imagen
+          aiBusy('La página no tiene texto seleccionable: leyendo la imagen…');
+          usedVision = true;
+          r = await AI.ask({ cfg: c, signal: ctl.signal, images: [await pageImageFor(page, zone)], system: AI.SYS_OCR,
+            prompt: `Lee el texto de la imagen y tradúcelo al ${AI.langName(to).toLowerCase()}. Devuelve solo la traducción.` });
+        } else continue;
+        last = r;
+        out.push(targets.length > 1 ? `— Página ${i + 1} —\n${r.text}` : r.text);
+        if (ctl.signal.aborted) break;
+      }
+      if (!out.length) { aiShow('No encontré texto en el documento. Si es un PDF escaneado, traduce página por página: Trazo leerá la imagen.', ''); return; }
+      aiShow(out.join('\n\n'), `Traducción al ${AI.langName(to).toLowerCase()} · ${provLabel(last)}${usedVision ? ' · leída de la imagen' : ''}`);
+      return;
+    }
+    if (kind === 'ocr') {
+      const { page, zone } = targets[0];
+      aiBusy('Leyendo tu letra…');
+      const r = await AI.ask({ cfg: c, signal: ctl.signal, images: [await pageImageFor(page, zone)], system: AI.SYS_OCR, prompt: 'Transcribe el texto de esta imagen.' });
+      aiShow(r.text, 'Transcripción · ' + provLabel(r));
+      return;
+    }
+    // resumir, ideas clave, explicar, preguntas, o pregunta libre
+    aiBusy('Leyendo el contenido…');
+    let text = '';
+    for (const { page, i, zone } of targets) { const t = await pageTextFor(page, zone); if (t.trim()) text += (targets.length > 1 ? `\n\n[Página ${i + 1}]\n` : '') + t; }
+    const task = AI.TASKS[kind];
+    const sys = kind === 'ask' ? AI.SYS_ASK : task.sys;
+    const q = kind === 'ask' ? `Pregunta: ${extra.q}\n\nContenido:\n` : '';
+    let r;
+    aiBusy(task ? `${task.label}…` : 'Pensando…');
+    if (text.trim().length >= 3) {
+      if (text.length > 60000) text = text.slice(0, 60000) + '\n[…texto recortado…]';
+      r = await AI.ask({ cfg: c, signal: ctl.signal, system: sys, prompt: q + text });
+    } else {
+      const { page, zone } = targets[0];
+      r = await AI.ask({ cfg: c, signal: ctl.signal, system: sys, images: [await pageImageFor(page, zone)], prompt: kind === 'ask' ? `Pregunta: ${extra.q}\nResponde a partir de la imagen.` : 'El contenido está en la imagen.' });
+    }
+    aiShow(r.text, (task ? task.label : 'Respuesta') + ' · ' + provLabel(r));
+  } catch (e) {
+    if (e.name === 'AbortError') { aiShow('Cancelado.', ''); return; }
+    console.warn(e);
+    aiShow(AI.tip(e), 'No se pudo completar');
+  } finally { if (AIS.busy === ctl) AIS.busy = null; aiBusy(false); }
+}
+function closeAiPanel() {
+  if (AIS.busy) AIS.busy.abort();
+  const was = $('#aiPanel'); if (!was) return;
+  was.remove(); $('#editor').classList.remove('ai-open');
+  if (innerWidth >= 900) setTimeout(relayoutKeep, 0);
+}
+function openAiPanel(scope) {
+  if (scope) AIS.scope = scope;
+  if (AIS.scope === 'zone' && !AIS.zone) AIS.scope = 'page';
+  let w = $('#aiPanel');
+  const c = AI.cfg();
+  const wasOpen = !!w;
+  if (!w) { w = document.createElement('aside'); w.id = 'aiPanel'; $('#editor').append(w); }
+  $('#editor').classList.add('ai-open');
+  if (!wasOpen && innerWidth >= 900) setTimeout(relayoutKeep, 0);
+  const hasPdf = ED.note && ED.note.pages.some(p => p.pdf);
+  w.innerHTML = `<header><span class="ait">${AI_ICON}IA</span><span class="aip">${AI.ready(c) ? esc(AI.PROVIDERS[c.prov].name + ' · ' + AI.modelOf(c, c.prov, false)) : 'Sin clave'}</span>
+      <button class="ib" id="aiCfg" aria-label="Ajustes de IA"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+      <button class="ib" id="aiX" aria-label="Cerrar"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <div class="aib">
+      ${AI.ready(c) ? '' : `<div class="aiwarn">Para usar la IA pega una clave gratuita de Gemini o Groq. <button class="btn primary" id="aiSetup">Configurar</button></div>`}
+      <div class="seg" id="aiScope">${[['page', 'Esta página'], ['zone', 'Zona'], ['doc', 'Todo']].map(([k, l]) => `<button data-sc="${k}" class="${AIS.scope === k ? 'on' : ''}" ${k === 'zone' && !AIS.zone ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+      <div class="aihint">${AIS.zone ? 'Zona marcada con el lazo.' : 'Para una zona: encierra el texto con el lazo.'}</div>
+      <div class="row airow"><label>Traducir a</label><select id="aiLang">${AI.LANGS.map(([k, l]) => `<option value="${k}" ${S.aiLang === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary" data-ai="translate">Traducir</button></div>
+      <div class="aichips">${Object.entries(AI.TASKS).map(([k, t]) => `<button class="chip" data-ai="${k}">${t.label}</button>`).join('')}<button class="chip" data-ai="ocr">Transcribir letra</button></div>
+      <div class="aiask"><textarea id="aiQ" rows="2" placeholder="${hasPdf ? 'Pregunta sobre el PDF…' : 'Pregunta sobre esta nota…'}"></textarea><button class="btn" data-ai="ask">Preguntar</button></div>
+      <div id="aiBusy" class="hidden"><div class="spin"></div><span class="m"></span><button class="btn" id="aiStop">Detener</button></div>
+      <div id="aiRes" class="${AIS.res ? '' : 'hidden'}"><div class="meta"></div><div class="txt" tabindex="0"></div>
+        <div class="row aiact"><button class="btn" data-ra="copy">Copiar</button><button class="btn" data-ra="insert">Insertar en la página</button><button class="btn" data-ra="note">Nueva nota</button></div></div>
+      <p class="aipriv">Lo que envías a la IA sale del iPad hacia ${esc(AI.PROVIDERS[c.prov].name)}. Las traducciones se guardan aquí para no volver a pagarlas.</p>
+    </div>`;
+  if (AIS.res) aiShow(AIS.res.text, AIS.res.meta);
+  $('#aiX', w).onclick = closeAiPanel;
+  $('#aiCfg', w).onclick = () => openAiSettings();
+  $('#aiSetup', w)?.addEventListener('click', () => openAiSettings());
+  $('#aiStop', w).onclick = () => AIS.busy && AIS.busy.abort();
+  $('#aiLang', w).onchange = e => { S.aiLang = e.target.value; saveS(); };
+  $('#aiScope', w).addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (!b || b.disabled) return; AIS.scope = b.dataset.sc; $$('#aiScope button', w).forEach(x => x.classList.toggle('on', x === b)); });
+  w.addEventListener('click', e => {
+    const a = e.target.closest('[data-ai]')?.dataset.ai;
+    if (a) { if (a === 'ask') { const q = $('#aiQ', w).value.trim(); if (!q) { $('#aiQ', w).focus(); return; } runAi('ask', { q }); } else runAi(a); return; }
+    const ra = e.target.closest('[data-ra]')?.dataset.ra; if (!ra || !AIS.res) return;
+    if (ra === 'copy') navigator.clipboard?.writeText(AIS.res.text).then(() => toast('Copiado'), () => toast('No se pudo copiar'));
+    if (ra === 'insert') insertAiText(AIS.res.text);
+    if (ra === 'note') noteFromText(AIS.res.text);
+  });
+}
+const AI_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.6 4.6L18 9.2l-4.4 1.6L12 15.4l-1.6-4.6L6 9.2l4.4-1.6z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
+// Inserta el resultado como cuadro de texto en la zona marcada o en lo visible de la página
+function insertAiText(text) {
+  const n = ED.note; if (!n) return;
+  if (text.length > 2600) { toast('Es un texto largo: lo pongo en una nota nueva', 2600); noteFromText(text); return; }
+  const z = AIS.scope === 'zone' && AIS.zone ? AIS.zone : null;
+  const page = z ? z.page : n.pages[currentPageIndex()], el = ED.els.get(page.id);
+  let x = page.w * 0.08, y = page.h * 0.08, w = page.w * 0.84;
+  if (z) { x = z.bb.x0; w = Math.max(160, z.bb.x1 - z.bb.x0); y = Math.min(page.h - 40, z.bb.y1 + 8); if (x + w > page.w - 8) x = Math.max(8, page.w - 8 - w); }
+  else if (el) { const sr = scroller.getBoundingClientRect(), r = el.getBoundingClientRect(); y = clamp((sr.top - r.top) / el._ppu + 24, 8, page.h - 60); }
+  const it = { id: uid(), type: 'text', x: r2(x), y: r2(y), w: r2(w), fs: 11, c: '#1d4ed8', text };
+  const before = page.items;
+  page.items = [...page.items, it];
+  pushUndo(pageEntry(page, { s: page.strokes, i: before }));
+  refreshPage(page); changed();
+  toast('Texto insertado (con el lazo puedes moverlo)');
+}
+async function noteFromText(text) {
+  if (!ED.note) return;
+  const src = ED.note.title, [W, H] = TP.dimsOf('letter', false);
+  const per = 2600, pages = [];
+  let cur = '';
+  for (const para of text.split(/\n{2,}/)) {
+    if ((cur + '\n\n' + para).length > per && cur) { pages.push(cur); cur = para; } else cur = cur ? cur + '\n\n' + para : para;
+  }
+  if (cur) pages.push(cur);
+  const n = { id: uid(), title: `${src} (IA)`, folder: ED.note.folder || null, created: Date.now(), updated: Date.now(), recs: [],
+    pages: pages.map(t => { const p = blankPage({ t: 'blank', c: '#ffffff' }, [W, H]); p.items.push({ id: uid(), type: 'text', x: 48, y: 48, w: W - 96, fs: 11, c: '#111827', text: t }); return p; }) };
+  await DB.put('docs', n); await DB.put('meta', metaOf(n));
+  toast(`Nota «${n.title}» creada en la biblioteca`, 3200, { label: 'Abrir', fn: async () => { await closeNote(); openNote(n.id); } });
+}
+// ---------- Zona con el lazo ----------
+function setAiZone(el, poly, bb) {
+  clearAiZone();
+  const page = el._page;
+  AIS.zone = { el, page, poly, bb };
+  const box = document.createElement('div'); box.className = 'zonebox';
+  const menu = document.createElement('div'); menu.className = 'selmenu zonemenu';
+  menu.innerHTML = `<button data-za="translate">${AI_ICON} Traducir zona</button><button data-za="explain">Explicar</button><button data-za="panel">Más IA</button><button data-za="x" aria-label="Quitar zona">✕</button>`;
+  menu.addEventListener('click', e => {
+    const a = e.target.closest('[data-za]')?.dataset.za; if (!a) return;
+    if (a === 'x') { clearAiZone(); return; }
+    openAiPanel('zone');
+    if (a !== 'panel') runAi(a);
+  });
+  el.append(box, menu);
+  AIS.zone.box = box; AIS.zone.menu = menu;
+  positionZone();
+}
+function positionZone() {
+  const z = AIS.zone; if (!z || !z.box) return;
+  const ppu = z.el._ppu, b = z.bb;
+  Object.assign(z.box.style, { left: b.x0 * ppu + 'px', top: b.y0 * ppu + 'px', width: (b.x1 - b.x0) * ppu + 'px', height: (b.y1 - b.y0) * ppu + 'px' });
+  const half = Math.min(z.menu.offsetWidth / 2 || 140, z.el.clientWidth / 2), my = b.y0 * ppu - 52;
+  Object.assign(z.menu.style, { left: clamp((b.x0 + b.x1) / 2 * ppu, half + 4, z.el.clientWidth - half - 4) + 'px', top: (my < 4 ? b.y1 * ppu + 12 : my) + 'px' });
+}
+function clearAiZone() {
+  const z = AIS.zone; if (!z) return;
+  z.box && z.box.remove(); z.menu && z.menu.remove();
+  AIS.zone = null;
+  if (AIS.scope === 'zone') AIS.scope = 'page';
+  const sc = $('#aiScope'); if (sc) { $$('button', sc).forEach(b => { b.classList.toggle('on', b.dataset.sc === AIS.scope); if (b.dataset.sc === 'zone') b.disabled = true; }); }
+}
+// ---------- Ajustes de IA ----------
+function openAiSettings() {
+  const c = AI.cfg();
+  const opts = (list, cur) => { const ids = list.map(m => m[0]); return list.map(([id, l]) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(l)}</option>`).join('') + (cur && !ids.includes(cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '') + '<option value="__other">Otro modelo…</option>'; };
+  const keyRow = (id, p, v) => `<div class="aikey"><input class="field" id="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${AI.PROVIDERS[p].keyHint}" value="${esc(v)}"><button class="btn" data-eye="${id}" aria-label="Mostrar">👁</button></div>`;
+  const w = modal('Ajustes de IA', `
+    <div class="ph">Proveedor principal</div>
+    <div class="seg" id="apv">${['gemini', 'groq'].map(p => `<button data-p="${p}" class="${c.prov === p ? 'on' : ''}">${AI.PROVIDERS[p].name}</button>`).join('')}</div>
+    <div class="ph">Gemini (Google)</div>
+    ${keyRow('agk', 'gemini', c.gk)}
+    <div class="row"><label>Modelo</label><select id="agm">${opts(AI.PROVIDERS.gemini.models, c.gm)}</select></div>
+    <div class="row"><button class="btn" data-test="gemini">Probar</button><button class="btn" data-load="gemini">Cargar modelos</button><a class="btn" href="${AI.PROVIDERS.gemini.keyUrl}" target="_blank" rel="noopener">Clave gratis</a></div>
+    <div class="ph">Groq</div>
+    ${keyRow('aqk', 'groq', c.qk)}
+    <div class="row"><label>Modelo de texto</label><select id="aqm">${opts(AI.PROVIDERS.groq.models, c.qm)}</select></div>
+    <div class="row"><label>Para imágenes</label><select id="aqv">${opts(AI.PROVIDERS.groq.vision, c.qv)}</select></div>
+    <div class="row"><button class="btn" data-test="groq">Probar</button><button class="btn" data-load="groq">Cargar modelos</button><a class="btn" href="${AI.PROVIDERS.groq.keyUrl}" target="_blank" rel="noopener">Clave gratis</a></div>
+    <div class="tog"><div class="tl">Usar el otro proveedor si uno falla<small>Si llegas al límite gratuito o la red bloquea a uno, Trazo prueba con el otro</small></div><input type="checkbox" class="sw-t" id="afb" ${c.fallback ? 'checked' : ''}></div>
+    <div id="aMsg" class="aimsg"></div>
+    <p style="font-size:12px;color:var(--mut)">Las claves se guardan solo en este iPad. Recomendado: Gemini 3.8 Flash para traducir y leer letra (lee imágenes); Groq GPT-OSS 120B cuando quieras respuestas muy rápidas de texto.</p>`,
+    { footer: '<button class="btn primary" data-close>Listo</button>' });
+  const msg = (t, bad) => { const m = $('#aMsg', w); m.textContent = t; m.style.color = bad ? '#fca5a5' : '#86efac'; };
+  const read = () => {
+    const cc = AI.cfg();
+    cc.gk = AI.cleanKey($('#agk', w).value); cc.qk = AI.cleanKey($('#aqk', w).value);
+    for (const [id, key] of [['agm', 'gm'], ['aqm', 'qm'], ['aqv', 'qv']]) { const v = $('#' + id, w).value; if (v && v !== '__other') cc[key] = v; }
+    cc.fallback = $('#afb', w).checked;
+    const on = $('#apv .on', w); if (on) cc.prov = on.dataset.p;
+    AI.saveCfg(cc); return cc;
+  };
+  w.addEventListener('input', read); w.addEventListener('change', async e => {
+    if (e.target.tagName === 'SELECT' && e.target.value === '__other') {
+      const v = await promptDlg('ID exacto del modelo', '', 'Usar');
+      if (!v) { read(); return; }
+      openAiSettingsWith(e.target.id, v); return;
+    }
+    read();
+  });
+  w._onClose = () => { read(); if ($('#aiPanel')) openAiPanel(); };
+  w.addEventListener('click', async e => {
+    const eye = e.target.closest('[data-eye]'); if (eye) { const i = $('#' + eye.dataset.eye, w); i.type = i.type === 'password' ? 'text' : 'password'; return; }
+    const pv = e.target.closest('[data-p]'); if (pv) { $$('#apv button', w).forEach(b => b.classList.toggle('on', b === pv)); read(); return; }
+    const tp = e.target.closest('[data-test]')?.dataset.test;
+    if (tp) {
+      const cc = read(); if (!AI.hasKey(cc, tp)) { msg('Pega primero la clave de ' + AI.PROVIDERS[tp].name, true); return; }
+      msg('Probando…');
+      try { const r = await AI.test(cc, tp); msg(`${AI.PROVIDERS[tp].name} responde bien (${r.model}).`); }
+      catch (er) { msg(AI.tip(er), true); }
+      return;
+    }
+    const lp = e.target.closest('[data-load]')?.dataset.load;
+    if (lp) {
+      const cc = read(); if (!AI.hasKey(cc, lp)) { msg('Pega primero la clave de ' + AI.PROVIDERS[lp].name, true); return; }
+      msg('Cargando modelos…');
+      try {
+        const ids = await AI.listModels(cc, lp);
+        const sel = lp === 'gemini' ? ['agm'] : ['aqm', 'aqv'];
+        for (const sid of sel) {
+          const s = $('#' + sid, w), cur = s.value, cur0 = lp === 'gemini' ? AI.PROVIDERS.gemini.models : sid === 'aqm' ? AI.PROVIDERS.groq.models : AI.PROVIDERS.groq.vision;
+          const known = new Set(cur0.map(m => m[0]));
+          s.innerHTML = cur0.filter(m => ids.includes(m[0])).map(([id, l]) => `<option value="${esc(id)}">${esc(l)}</option>`).join('') +
+            ids.filter(id => !known.has(id)).map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join('') + '<option value="__other">Otro modelo…</option>';
+          s.value = ids.includes(cur) ? cur : s.options[0].value;
+        }
+        read(); msg(`${ids.length} modelos disponibles con tu clave.`);
+      } catch (er) { msg(AI.tip(er), true); }
+    }
+  });
+}
+function openAiSettingsWith(selId, v) {
+  const c = AI.cfg(); c[{ agm: 'gm', aqm: 'qm', aqv: 'qv' }[selId]] = v.trim(); AI.saveCfg(c);
+  closeModal(); openAiSettings();
+}
+
 (async function init() {
   await DB.open();
   try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch (_) {}
   await renderLibrary();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt };
+  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText };
 })();

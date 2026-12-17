@@ -1,5 +1,8 @@
 import * as G from '../geom.js';
 import * as TP from '../templates.js';
+globalThis.localStorage = globalThis.localStorage || { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } };
+if (!globalThis.navigator) globalThis.navigator = { onLine: true };
+const AI = await import('../ai.js');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FALLA:', m); } };
 const noisy = (pts, a = 1.2, seed = 3) => { let s = seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * a; return pts.map(([x, y]) => [x + r(), y + r()]); };
@@ -112,5 +115,32 @@ const full = G.strokeOutline(long, { size: 2 })[0];
 const part = G.strokeOutline(long.slice(20, 41), { size: 2, prev: long[19], next: long[41] })[0];
 const near = (P, Q) => Q.every(q => P.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.35));
 ok(near(full, part.filter(p => p[0] > 63 && p[0] < 117)), 'los tramos en vivo calzan con el trazo final (sin costuras)');
+
+// ---------- IA ----------
+{
+  // contornos más livianos: con paso mayor salen menos vértices y la forma no cambia
+  const pts = Array.from({ length: 60 }, (_, i) => [i * 2, Math.sin(i / 6) * 20, 0.5]);
+  const fine = G.strokeOutline(pts, { size: 2, step: 0.45 }).flat().length, light = G.strokeOutline(pts, { size: 2, step: 0.8 }).flat().length;
+  ok(light < fine * 0.75, `paso 0.8 reduce vértices (${light} vs ${fine})`);
+  const seg = [[0, 0, 0.5], [10, 0, 0.5]];
+  const small = G.strokeOutline(seg, { size: 0.8 })[0].length, big = G.strokeOutline(seg, { size: 8 })[0].length;
+  ok(big - small >= 12, `puntas de trazos finos con menos segmentos (${small} vs ${big})`);
+  const txt = Array.from({ length: 30 }, (_, i) => `Párrafo ${i} ` + 'palabra '.repeat(60)).join('\n\n');
+  const parts = AI.chunkText(txt, 2000);
+  ok(parts.every(p => p.length <= 2000) && parts.length > 5, 'chunkText respeta el máximo: ' + parts.length);
+  ok(parts.join('\n\n').replace(/\s+/g, ' ') === txt.replace(/\s+/g, ' '), 'chunkText no pierde texto');
+  const huge = 'x'.repeat(5000) + '. ' + 'y '.repeat(3000);
+  ok(AI.chunkText(huge, 1500).every(p => p.length <= 1501), 'chunkText corta párrafos gigantes');
+  ok(AI.cleanKey(' Bearer "gsk_abc 123" ') === 'gsk_abc123', 'cleanKey limpia comillas, espacios y Bearer');
+  const c = { prov: 'groq', qm: 'openai/gpt-oss-120b', qv: 'qwen/qwen3.8-27b', gm: 'gemini-3.8-flash' };
+  ok(AI.modelOf(c, 'groq', true) === 'qwen/qwen3.8-27b', 'Groq usa el modelo de imágenes cuando hay imagen');
+  ok(AI.modelOf(c, 'groq', false) === 'openai/gpt-oss-120b', 'Groq usa el modelo de texto sin imagen');
+  ok(AI.modelOf(c, 'gemini', true) === 'gemini-3.8-flash', 'Gemini usa el mismo modelo para imágenes');
+  ok(/límite/.test(AI.tip(new AI.AIError('x', 429, 'gemini'))), 'consejo para el límite 429');
+  ok(/VPN/.test(AI.tip(new AI.AIError('x', 403, 'groq'))), 'consejo para Groq 403 (VPN)');
+  ok(/clave/.test(AI.tip(new AI.AIError('x', 401, 'gemini'))), 'consejo para clave inválida');
+  ok(AI.PROVIDERS.gemini.models[0][0] === 'gemini-3.8-flash' && AI.PROVIDERS.groq.models[0][0] === 'openai/gpt-oss-120b', 'modelos recomendados actuales');
+  ok(!AI.ready({ prov: 'gemini', gk: '', qk: '' }) && AI.ready({ prov: 'gemini', gk: '', qk: 'gsk_1' }), 'ready detecta cualquier clave');
+}
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);

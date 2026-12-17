@@ -316,7 +316,7 @@ function ribbon(S, flat) {
     L.push([S[j][0] - ty * r, S[j][1] + tx * r]); R.push([S[j][0] + ty * r, S[j][1] - tx * r]); T.push([tx, ty]);
   }
   const poly = L.slice();
-  const arc = (c, r, a0, a1, k = 12) => { for (let i = 1; i < k; i++) { const a = a0 + (a1 - a0) * (i / k); poly.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); } };
+  const arc = (c, r, a0, a1, k = Math.max(4, Math.min(12, Math.round(r * 5)))) => { for (let i = 1; i < k; i++) { const a = a0 + (a1 - a0) * (i / k); poly.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); } };
   const te = Math.atan2(T[n - 1][1], T[n - 1][0]), ts = Math.atan2(T[0][1], T[0][0]);
   if (!flat) arc(S[n - 1], S[n - 1][2] / 2, te + Math.PI / 2, te - Math.PI / 2);
   for (let j = n - 1; j >= 0; j--) poly.push(R[j]);
@@ -325,7 +325,7 @@ function ribbon(S, flat) {
 }
 // raw: [[x,y,p],...]  o: { size, infl (0..1 cuánto influye la presión), cap: 'round'|'flat', smooth, prev, next }
 export function strokeOutline(raw, o = {}) {
-  const size = o.size ?? 2, infl = o.infl ?? 0, flat = o.cap === 'flat';
+  const size = o.size ?? 2, infl = o.infl ?? 0, flat = o.cap === 'flat', step = o.step ?? 0.45;
   let pts = [];
   for (const q of raw) { const l = pts[pts.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) >= 0.12) pts.push([q[0], q[1], q[2] ?? 0.5]); }
   if (!pts.length) return [];
@@ -352,7 +352,7 @@ export function strokeOutline(raw, o = {}) {
     if (r > 0) S.push(SEP);
     for (let i = 0; i < rn - 1; i++) {
       const a = P(i - 1), b = run[i], c = run[i + 1], d = P(i + 2);
-      const m = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.45));
+      const m = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step));
       for (let j = 0; j < m; j++) {
         const t = j / m;
         S.push([CR(a[0], b[0], c[0], d[0], t), CR(a[1], b[1], c[1], d[1], t), W(b[2] + (c[2] - b[2]) * t)]);

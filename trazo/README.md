@@ -5,6 +5,18 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v7 · rendimiento e IA
+- **Perfil Equilibrado para el iPad mini 5** (Ajustes → Rendimiento): lienzos de 4 MP en vez de 6, menos páginas montadas a la vez y contornos con ~30 % menos vértices. Perfil *Ligero* para PDF muy pesados y *Calidad* para iPad recientes.
+- El borrador y el resaltador repintan solo la zona tocada; con zoom solo se dibujan los trazos visibles.
+- Al cerrar una nota se libera la memoria de PDF e imágenes; pdf.js limita imágenes gigantes.
+- No guarda en mitad de un trazo (evita tirones); sin desenfoques de fondo que gastan GPU.
+- **IA con Gemini y Groq** (botón ✦): traducir del inglés (u otro idioma) al español una página, una zona marcada con el lazo o todo el PDF; resumir, ideas clave, explicar, preguntas de repaso, corregir, transcribir tu letra y preguntar sobre el documento.
+- Si el PDF es escaneado o la página está escrita a mano, Trazo envía la imagen a un modelo que lee imágenes.
+- Las traducciones quedan guardadas en el iPad: repetirlas no gasta la API.
+- Modelos actuales: Gemini 3.8 Flash (recomendado), 3.5 Flash-Lite, 4 Argon, 3.1 Pro; Groq GPT-OSS 120B/20B, Qwen 3.8 27B (imágenes), Llama 3.3 70B, MiniMax M2.7. «Cargar modelos» lista los que tu clave puede usar.
+- Respaldo automático: si Gemini llega al límite o Groq bloquea tu red, responde el otro proveedor.
+- Las claves se guardan solo en el iPad. El texto que mandas a la IA sí sale del dispositivo.
+
 ## Novedades v6.1
 - Hoja a todo el ancho, sin márgenes ni sombra (se puede desactivar en Ajustes); cada página ocupa el ancho de la pantalla.
 - Renglones estilo libreta: ~10 mm con margen a los lados (estrecho 7,8 mm · medio 10,2 mm · ancho 12,7 mm); las hojas antiguas conservan su diseño.

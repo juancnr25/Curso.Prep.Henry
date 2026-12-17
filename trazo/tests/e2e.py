@@ -232,8 +232,8 @@ def run(page, ctx, errors):
     page.wait_for_timeout(300)
     w = page.evaluate("document.querySelector('.page').offsetWidth")
     check(w > 1300, 'zoom 200% agranda la página', w)
-    k = page.evaluate("__trazo.ED.els.get(__note().pages[0].id)._k")
-    check(3.3 < k < 3.8, 'el lienzo base se limita para ahorrar memoria del iPad', round(k, 2))
+    k, kc = page.evaluate("(() => { const p = __note().pages[0]; return [__trazo.ED.els.get(p.id)._k, Math.sqrt(__trazo.PERF.cap / (p.w * p.h))]; })()")
+    check(abs(k - kc) < 0.05 and k < 3.0, 'el lienzo base se limita para ahorrar memoria del iPad (perfil Equilibrado)', round(k, 2))
     page.evaluate("__trazo.zoomAt(3.5, [384, 500], null)"); page.wait_for_timeout(700)
     det = page.evaluate("""(() => { for (const el of __trazo.ED.els.values()) if (el._det) return [el._det.k, el._ppu * 2, el._k]; return null; })()""")
     check(det and abs(det[0] - det[1]) < 0.01 and det[0] > det[2] * 1.5, 'con zoom alto la zona visible se dibuja a resolución completa (vectorial)', det and f'{det[0]:.1f} vs base {det[2]:.1f}')
@@ -344,8 +344,9 @@ def run(page, ctx, errors):
     ctx.set_offline(False)
 
     v5_tests(page)
+    v7_tests(page, ctx)
 
-    real = [e for e in errors if 'favicon' not in e]
+    real = [e for e in errors if 'favicon' not in e and 'status of 429' not in e]
     check(not real, 'sin errores de JavaScript en consola', '; '.join(real[:3]))
 
 def v2_tests(page):
@@ -788,6 +789,209 @@ def v52_tests(page):
     page.evaluate(f"(async () => {{ await __trazo.DB.del('docs', '{nid}'); await __trazo.DB.del('meta', '{nid}'); }})()")
     page.reload(); page.wait_for_function('window.__trazo'); page.wait_for_selector('.card')
     page.locator('.card').first.click(); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+
+def make_en_pdf(page):
+    b64 = page.evaluate("""(async () => {
+      if (!window.PDFLib) { const s = document.createElement('script'); s.src = 'vendor/pdf-lib.min.js'; document.head.append(s); await new Promise(r => s.onload = r); }
+      const { PDFDocument, StandardFonts } = PDFLib; const d = await PDFDocument.create(); const f = await d.embedFont(StandardFonts.Helvetica);
+      const p1 = d.addPage([612, 792]);
+      p1.drawText('Work at height requires a harness.', { x: 60, y: 720, size: 14, font: f });
+      p1.drawText('Inspect the anchor point first.', { x: 60, y: 702, size: 14, font: f });
+      p1.drawText('Lifting zone closed during crane operations.', { x: 60, y: 420, size: 14, font: f });
+      const p2 = d.addPage([612, 792]); p2.drawText('Second page about cranes.', { x: 60, y: 700, size: 14, font: f });
+      const u = await d.save(); let s2 = ''; u.forEach(b => s2 += String.fromCharCode(b)); return btoa(s2); })()""")
+    path = os.path.join(OUT, 'ingles.pdf'); open(path, 'wb').write(base64.b64decode(b64)); return path
+
+def v7_tests(page, ctx):
+    print('— v7: rendimiento para iPad mini 5')
+    check(page.evaluate("__trazo.PERF.label") == 'Equilibrado', 'perfil Equilibrado por defecto (iPad mini 5)')
+    bf = page.evaluate("getComputedStyle(document.querySelector('#rail')).backdropFilter || getComputedStyle(document.querySelector('#rail')).webkitBackdropFilter || 'none'")
+    check(bf in ('none', ''), 'sin desenfoque de fondo (backdrop-filter) que cuesta GPU', bf)
+    # página llena de trazos: el borrador repinta solo un rectángulo
+    page.evaluate("document.querySelector('#modalWrap') && document.querySelector('#modalWrap').remove()")
+    if page.is_visible('#btnBack'): page.click('#btnBack')
+    page.wait_for_selector('#library:not(.hidden)')
+    page.evaluate("document.querySelector('#btnNew').click()"); page.wait_for_selector('#tplWrap')
+    page.click('#tplWrap #tOk'); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+    page.evaluate("__trazo.setTool('pen')")
+    page.evaluate("""(async () => { for (let i = 0; i < 40; i++) await __pen(0, __line(60, 60 + i * 16, 540, 60 + i * 16, 24, .6)); })()""")
+    page.wait_for_timeout(200)
+    n0 = page.evaluate("__note().pages[0].strokes.length")
+    far = page.evaluate("__inkAt(0, 300, 60 + 39 * 16)")
+    page.evaluate("__trazo.ED.perf.rects = 0; __trazo.setTool('eraser')")
+    page.evaluate("__pen(0, __line(300, 56, 300, 64, 4, .5))")
+    page.wait_for_timeout(150)
+    rects = page.evaluate("__trazo.ED.perf.rects")
+    n1 = page.evaluate("__note().pages[0].strokes.length")
+    check(n1 == n0 - 1 and rects >= 1, 'el borrador repinta solo la zona tocada', f'{n0}->{n1}, rects={rects}')
+    check(page.evaluate("__inkAt(0, 300, 60 + 39 * 16)")[3] == far[3] and far[3] > 0, 'los trazos lejanos siguen intactos tras borrar')
+    check(page.evaluate("__inkAt(0, 300, 60)")[3] == 0, 'el trazo borrado desaparece del lienzo')
+    # zoom: la capa de detalle dibuja solo los trazos visibles
+    page.evaluate("__trazo.zoomAt(3, [384, 300], null, 0)"); page.wait_for_timeout(500)
+    culled = page.evaluate("__trazo.ED.perf.culled || 0")
+    check(culled > 5, 'con zoom solo se dibujan los trazos a la vista', culled)
+    page.evaluate("__trazo.zoomAt(1, [384, 500], null, 0)"); page.wait_for_timeout(300)
+    # no guarda mientras el lápiz está apoyado
+    page.evaluate("__trazo.ED.penDown = true; __trazo.ED.dirty = false; __trazo.changed()")
+    page.wait_for_timeout(1600)
+    check(page.evaluate("__trazo.ED.dirty") is True, 'no guarda en mitad de un trazo (evita tirones)')
+    page.evaluate("__trazo.ED.penDown = false"); page.wait_for_timeout(900)
+    check(page.evaluate("__trazo.ED.dirty") is False, 'guarda al levantar el lápiz')
+    # perfil Ligero: lienzos más chicos
+    k1 = page.evaluate("__trazo.ED.els.get(__note().pages[0].id)._k")
+    page.click('#btnMore'); page.click('#pop [data-a="settings"]'); page.wait_for_selector('#sPerf')
+    page.click('#sPerf [data-perf="light"]'); page.wait_for_timeout(500)
+    k2 = page.evaluate("__trazo.ED.els.get(__note().pages[0].id)._k")
+    check(k2 < k1, 'perfil Ligero reduce la resolución de los lienzos', f'{k1:.2f}->{k2:.2f}')
+    page.click('#sPerf [data-perf="balanced"]'); page.wait_for_timeout(300)
+    check(page.evaluate("JSON.parse(localStorage.getItem('trazo.s')).perf") == 'balanced', 'el perfil se guarda en ajustes')
+    page.click('#modalWrap [data-close]')
+    hand_id = page.evaluate("__note().id")
+
+    print('— v7: IA (Gemini y Groq simulados)')
+    st = {'gemini': 'ok', 'greq': [], 'qreq': []}
+    def gem(route):
+        req = route.request; url = req.url
+        if req.method == 'GET':
+            route.fulfill(json={'models': [{'name': 'models/gemini-3.8-flash', 'supportedGenerationMethods': ['generateContent']}, {'name': 'models/gemini-9-test', 'supportedGenerationMethods': ['generateContent']}, {'name': 'models/text-embedding-004', 'supportedGenerationMethods': ['embedContent']}]})
+            return
+        body = json.loads(req.post_data or '{}'); st['greq'].append({'url': url, 'body': body, 'key': req.headers.get('x-goog-api-key')})
+        if st['gemini'] == '429':
+            route.fulfill(status=429, json={'error': {'message': 'Resource exhausted', 'status': 'RESOURCE_EXHAUSTED'}}); return
+        parts = body['contents'][0]['parts']; txt = parts[0]['text']; img = any('inlineData' in p for p in parts)
+        sysm = (body.get('systemInstruction') or {}).get('parts', [{}])[0].get('text', '')
+        out = '[OCR] texto leido de la imagen' if img else ('[ES] ' + txt if 'Traduce' in sysm else '[RES] ' + txt[:80])
+        route.fulfill(json={'candidates': [{'content': {'parts': [{'text': 'pensando', 'thought': True}, {'text': out}]}, 'finishReason': 'STOP'}]})
+    def groq(route):
+        req = route.request
+        if req.url.endswith('/models'):
+            route.fulfill(json={'data': [{'id': 'openai/gpt-oss-120b'}, {'id': 'qwen/qwen3.8-27b'}, {'id': 'whisper-large-v3'}]}); return
+        body = json.loads(req.post_data or '{}'); st['qreq'].append({'body': body, 'auth': req.headers.get('authorization')})
+        user = body['messages'][-1]['content']; user = user if isinstance(user, str) else user[0]['text']
+        route.fulfill(json={'choices': [{'message': {'content': '<think>razono</think>[GROQ] ' + user[:60]}}]})
+    page.route('https://generativelanguage.googleapis.com/**', gem)
+    page.route('https://api.groq.com/**', groq)
+
+    page.click('#btnAi'); page.wait_for_selector('#aiPanel')
+    check(page.is_visible('#aiPanel .aiwarn'), 'sin clave, el panel pide configurar la IA')
+    shot(page, '40-panel-ia-sin-clave')
+    page.click('#aiPanel [data-ai="translate"]'); page.wait_for_selector('#agk')
+    check(page.evaluate("document.querySelector('#agm').value") == 'gemini-3.8-flash', 'Gemini 3.8 Flash como modelo recomendado')
+    check(page.evaluate("document.querySelector('#aqm').value") == 'openai/gpt-oss-120b', 'Groq GPT-OSS 120B como modelo recomendado')
+    page.fill('#agk', ' AIzaTEST123 ')
+    page.click('#modalWrap [data-test="gemini"]'); page.wait_for_function("/responde bien/.test(document.querySelector('#aMsg').textContent)", timeout=5000)
+    check(True, 'probar la clave de Gemini')
+    check(st['greq'][-1]['key'] == 'AIzaTEST123', 'la clave se limpia y viaja en x-goog-api-key', st['greq'][-1]['key'])
+    check(st['greq'][-1]['body']['generationConfig'].get('thinkingConfig', {}).get('thinkingLevel') == 'low', 'razonamiento bajo para responder más rápido')
+    page.click('#modalWrap [data-load="gemini"]'); page.wait_for_function("/modelos disponibles/.test(document.querySelector('#aMsg').textContent)", timeout=5000)
+    opts = page.evaluate("[...document.querySelectorAll('#agm option')].map(o => o.value)")
+    check('gemini-9-test' in opts and 'text-embedding-004' not in opts, 'cargar modelos trae los disponibles para tu clave (sin embeddings)', len(opts))
+    page.select_option('#agm', 'gemini-3.8-flash')
+    shot(page, '41-ajustes-ia')
+    page.click('#modalWrap [data-close]'); page.wait_for_timeout(200)
+    check(not page.is_visible('#aiPanel .aiwarn'), 'con clave, el panel queda listo')
+
+    # transcribir letra (página escrita a mano): envía imagen
+    page.click('#aiPanel [data-ai="ocr"]'); page.wait_for_function("!document.querySelector('#aiRes').classList.contains('hidden') && /OCR/.test(document.querySelector('#aiRes .txt').textContent)", timeout=10000)
+    parts = st['greq'][-1]['body']['contents'][0]['parts']
+    check(any(p.get('inlineData', {}).get('mimeType') == 'image/jpeg' for p in parts), 'transcribir letra envía la página como imagen JPEG')
+    check('pensando' not in page.evaluate("document.querySelector('#aiRes .txt').textContent"), 'se descarta el razonamiento interno del modelo')
+    # traducir una página sin texto: lee la imagen
+    page.click('#aiPanel [data-ai="translate"]'); page.wait_for_function("/imagen/.test(document.querySelector('#aiRes .meta').textContent)", timeout=10000)
+    check(True, 'sin texto seleccionable, traduce leyendo la imagen')
+
+    # PDF en inglés
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    check(page.evaluate("__trazo.pdfOpen") == 0 and page.evaluate("__trazo.imgsOpen") == 0, 'al cerrar la nota se libera la memoria (PDF e imágenes)')
+    src = make_en_pdf(page)
+    with page.expect_file_chooser() as fc:
+        page.click('#btnImport')
+    fc.value.set_files(src)
+    page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+    page.wait_for_function("!document.querySelector('.page.loading')", timeout=15000)
+    txt = page.evaluate("__trazo.pageTextFor(__note().pages[0], null)")
+    check('Work at height requires a harness.\nInspect the anchor point first.' in txt and '\n\nLifting zone' in txt, 'extrae el texto del PDF con renglones y párrafos', repr(txt[:120]))
+    page.click('#btnAi'); page.wait_for_selector('#aiPanel')
+    n = len(st['greq'])
+    page.click('#aiPanel [data-ai="translate"]'); page.wait_for_function("/\\[ES\\]/.test(document.querySelector('#aiRes .txt').textContent)", timeout=10000)
+    res = page.evaluate("document.querySelector('#aiRes .txt').textContent")
+    check('harness' in res and 'crane operations' in res, 'traduce la página del PDF al español', res[:80])
+    sysm = st['greq'][-1]['body']['systemInstruction']['parts'][0]['text']
+    check('latinoamericano' in sysm and 'Reconstruye los párrafos' in sysm, 'instrucciones de traducción técnica (español latino, párrafos)')
+    check('Gemini' in page.evaluate("document.querySelector('#aiRes .meta').textContent"), 'muestra proveedor y modelo usados')
+    shot(page, '42-traduccion-pdf')
+    n1 = len(st['greq'])
+    page.click('#aiPanel [data-ai="translate"]'); page.wait_for_function("/guardada/.test(document.querySelector('#aiRes .meta').textContent)", timeout=5000)
+    check(len(st['greq']) == n1, 'repetir la traducción sale de la memoria del iPad (sin gastar la API)')
+    # zona con el lazo
+    page.click('#aiX')
+    page.evaluate("__trazo.setTool('lasso')")
+    page.evaluate("__pen(0, [[40,350,.5],[560,350,.5],[560,390,.5],[40,390,.5],[40,352,.5]])")
+    page.wait_for_selector('.zonebox')
+    check(page.is_visible('.zonemenu'), 'encerrar texto del PDF con el lazo marca una zona con menú de IA')
+    shot(page, '43-zona-lazo')
+    page.evaluate("__trazo.AIS.res = null; document.querySelector('#aiRes') && (document.querySelector('#aiRes .txt').textContent = '')")
+    page.click('.zonemenu [data-za="translate"]')
+    page.wait_for_function("document.querySelector('#aiRes .meta') && /Traducción/.test(document.querySelector('#aiRes .meta').textContent) && /Lifting/.test(document.querySelector('#aiRes .txt').textContent)", timeout=10000)
+    res = page.evaluate("document.querySelector('#aiRes .txt').textContent")
+    check('Lifting' in res and 'harness' not in res, 'traduce solo el texto de la zona', res[:80])
+    check(page.evaluate("document.querySelector('#aiScope .on').dataset.sc") == 'zone', 'el panel queda en modo Zona')
+    # insertar en la página
+    ni = page.evaluate("__note().pages[0].items.length")
+    page.click('#aiRes [data-ra="insert"]'); page.wait_for_timeout(200)
+    it = page.evaluate("__note().pages[0].items.at(-1)")
+    check(page.evaluate("__note().pages[0].items.length") == ni + 1 and it['type'] == 'text' and '[ES]' in it['text'] and it['y'] > 380, 'inserta la traducción como texto debajo de la zona')
+    page.click('#btnUndo'); page.wait_for_timeout(100)
+    check(page.evaluate("__note().pages[0].items.length") == ni, 'deshacer quita el texto insertado')
+    # todo el documento
+    page.click('#aiScope [data-sc="doc"]')
+    page.click('#aiPanel [data-ai="translate"]'); page.wait_for_function("/Página 2/.test(document.querySelector('#aiRes .txt').textContent)", timeout=10000)
+    res = page.evaluate("document.querySelector('#aiRes .txt').textContent")
+    check('— Página 1 —' in res and 'cranes' in res, 'traduce el documento completo página por página')
+    # pregunta libre
+    page.fill('#aiQ', '¿Qué EPP se necesita?')
+    page.click('#aiPanel [data-ai="ask"]'); page.wait_for_function("/Respuesta/.test(document.querySelector('#aiRes .meta').textContent)", timeout=10000)
+    check('EPP' in st['greq'][-1]['body']['contents'][0]['parts'][0]['text'], 'pregunta sobre el documento incluye tu pregunta y el texto')
+    # respaldo: Gemini al límite, responde Groq
+    page.evaluate("(() => { const c = __trazo.AI.cfg(); c.qk = 'gsk_TEST'; __trazo.AI.saveCfg(c); })()")
+    st['gemini'] = '429'
+    page.click('#aiScope [data-sc="page"]')
+    page.click('#aiPanel [data-ai="summary"]'); page.wait_for_function("/GROQ/.test(document.querySelector('#aiRes .txt').textContent)", timeout=10000)
+    meta = page.evaluate("document.querySelector('#aiRes .meta').textContent"); res = page.evaluate("document.querySelector('#aiRes .txt').textContent")
+    check('respaldo' in meta and 'Groq' in meta, 'si Gemini llega al límite, responde Groq automáticamente', meta)
+    check('razono' not in res and '<think>' not in res, 'se limpia el razonamiento <think> de Groq')
+    q = st['qreq'][-1]
+    check(q['auth'] == 'Bearer gsk_TEST' and q['body'].get('reasoning_effort') == 'low' and q['body']['model'] == 'openai/gpt-oss-120b', 'Groq con GPT-OSS 120B y razonamiento bajo')
+    page.evaluate("(() => { const c = __trazo.AI.cfg(); c.fallback = false; __trazo.AI.saveCfg(c); })()")
+    page.click('#aiPanel [data-ai="keys"]'); page.wait_for_function("/No se pudo/.test(document.querySelector('#aiRes .meta').textContent)", timeout=10000)
+    check('límite' in page.evaluate("document.querySelector('#aiRes .txt').textContent"), 'sin respaldo, explica el límite en español')
+    st['gemini'] = 'ok'
+    page.evaluate("(() => { const c = __trazo.AI.cfg(); c.fallback = true; __trazo.AI.saveCfg(c); })()")
+    # nueva nota con el resultado
+    page.click('#aiPanel [data-ai="summary"]'); page.wait_for_function("/RES/.test(document.querySelector('#aiRes .txt').textContent)", timeout=10000)
+    page.click('#aiRes [data-ra="note"]'); page.wait_for_timeout(400)
+    metas = page.evaluate("__trazo.DB.all('meta').then(m => m.map(x => x.title))")
+    check(any(t.endswith('(IA)') for t in metas), 'crea una nota nueva con el resultado de la IA')
+    # selección con tinta: botón IA
+    page.click('#aiX'); page.evaluate("__trazo.setTool('pen')")
+    page.evaluate("__pen(0, __line(100, 600, 300, 600, 20, .6))")
+    page.evaluate("__trazo.setTool('lasso')")
+    page.evaluate("__pen(0, [[80,580,.5],[320,580,.5],[320,620,.5],[80,620,.5],[80,582,.5]])")
+    page.wait_for_selector('.selmenu [data-sa="ai"]')
+    page.click('.selmenu [data-sa="ai"]'); page.wait_for_selector('#aiPanel .zonebox, .zonebox')
+    check(page.evaluate("document.querySelector('#aiScope .on').dataset.sc") == 'zone', 'el botón IA de una selección abre el panel sobre esa zona')
+    # iPad horizontal: el panel queda al lado de la hoja
+    page.set_viewport_size({'width': 1024, 'height': 768}); page.wait_for_timeout(500)
+    page.click('#aiX'); page.click('#btnAi'); page.wait_for_timeout(400)
+    mr = page.evaluate("parseFloat(getComputedStyle(document.querySelector('#scroller')).marginRight)")
+    pr = page.evaluate("document.querySelector('.page').getBoundingClientRect().right")
+    pl = page.evaluate("document.querySelector('#aiPanel').getBoundingClientRect().left")
+    check(mr > 300 and pr <= pl + 1, 'en horizontal el panel de IA va al lado de la hoja sin taparla', f'{pr:.0f} <= {pl:.0f}')
+    shot(page, '44-ia-horizontal')
+    page.click('#aiX'); page.wait_for_timeout(300)
+    page.set_viewport_size({'width': 768, 'height': 1024}); page.wait_for_timeout(300)
+    page.unroute('https://generativelanguage.googleapis.com/**'); page.unroute('https://api.groq.com/**')
+    page.click('#btnBack'); page.wait_for_selector('.card')
 
 def export_pdf(page, name):
     page.click('#btnShare')
