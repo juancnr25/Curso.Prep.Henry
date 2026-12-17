@@ -1,9 +1,9 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
 import * as G from './geom.js?v=5';
 import * as TP from './templates.js?v=4';
-import * as AI from './ai.js?v=1';
+import * as AI from './ai.js?v=2';
 
-const VERSION = '7.0.0';
+const VERSION = '7.1.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -673,7 +673,7 @@ function setPerf(k) {
 }
 // Al cerrar una nota se sueltan PDF, imágenes y lienzos: en el iPad mini 5 la RAM se agota rápido
 function freeEditorMemory() {
-  releasePdfs(); releaseImgs(); closeAiPanel(); clearAiZone(); AIS.res = null;
+  releasePdfs(); releaseImgs(); closeAiPanel(); clearAiZone(); AIS.res = null; stopTrOverlay(false);
   if (ED.L) { for (const c of [ED.L.bake, ED.L.tail]) { c.width = c.height = 0; } ED.L.wrap.remove(); ED.L = null; }
   PATHS = new WeakMap();
 }
@@ -740,6 +740,7 @@ function mountPage(el) {
   el._bg = mkCanvas(el, k, 'bg'); el._ink = mkCanvas(el, k, 'ink');
   el.prepend(el._bg, el._ink);
   drawBg(el); renderInk(el); renderItems(el);
+  if (TRO.on) { renderTrOverlay(el); trEnqueue(el._page); }
   if (el._ppu * DPR() > k * 1.08) scheduleDetail(60);
 }
 function unmountPage(el) {
@@ -750,6 +751,7 @@ function unmountPage(el) {
   for (const c of [el._bg, el._ink]) if (c) { c.width = c.height = 0; c.remove(); }
   el._bg = el._ink = null; el.classList.remove('loading');
   cleanupPdfPage(el._page);
+  if (el._trov) { el._trov.remove(); el._trov = null; }
   if (ED.L && ED.L.wrap.parentNode === el) ED.L.wrap.remove();
 }
 // Reescala los lienzos sin desmontar la página y empieza por la que está a la vista
@@ -830,7 +832,7 @@ function updateDetail() {
     el._det = { ux0, uy0, uw, uh, k, kw };
     for (const key of ['_detBg', '_detInk']) {
       let c = el[key];
-      if (!c) { c = el[key] = document.createElement('canvas'); c.className = 'det'; el.insertBefore(c, $('.items', el)); }
+      if (!c) { c = el[key] = document.createElement('canvas'); c.className = key === '_detBg' ? 'det dbg' : 'det dink'; el.insertBefore(c, $('.items', el)); }
       const W = Math.max(1, Math.round(uw * k)), H = Math.max(1, Math.round(uh * k));
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
       Object.assign(c.style, { left: ux0 * el._ppu + 'px', top: uy0 * el._ppu + 'px', width: uw * el._ppu + 'px', height: uh * el._ppu + 'px' });
@@ -891,8 +893,15 @@ function rafInk(el, bb) {
 function renderItems(el) {
   const box = $('.items', el), page = el._page;
   const editing = ED.text && ED.text.el === el ? ED.text.id : null, dark = pageDark(page);
-  box.innerHTML = page.items.filter(i => i.type === 'text' && i.id !== editing).map(i =>
-    `<div class="tx${ED.sel && ED.sel.items.has(i.id) ? ' sel' : ''}" data-id="${i.id}" style="--x:${i.x};--y:${i.y};--w:${i.w};--fs:${i.fs};color:${inkFor(i.c, dark)}">${esc(i.text)}</div>`).join('');
+  const tx = i => 
+    `<div class="tx${ED.sel && ED.sel.items.has(i.id) ? ' sel' : ''}" data-id="${i.id}" style="--x:${i.x};--y:${i.y};--w:${i.w};--fs:${i.fs};color:${i.bg ? i.c : inkFor(i.c, dark)}${i.bg ? `;background:${i.bg};min-height:calc(${i.bh || 0} * var(--ppu) * 1px)` : ''}">${esc(i.text)}</div>`;
+  const list = page.items.filter(i => i.type === 'text' && i.id !== editing);
+  box.innerHTML = list.filter(i => !i.bg).map(tx).join('');
+  // cuadros con fondo (traducción fijada) debajo de la tinta, para que tus anotaciones se vean
+  let ub = el._under;
+  const under = list.filter(i => i.bg);
+  if (under.length && !ub) { ub = el._under = document.createElement('div'); ub.className = 'txunder'; el.insertBefore(ub, box); }
+  if (ub) ub.innerHTML = under.map(tx).join('');
 }
 function refreshPage(page) {
   const el = ED.els.get(page.id); if (!el) return;
@@ -925,7 +934,7 @@ function updPageInd() { if (ED.note) $('#pageInd').textContent = `${currentPageI
 let scrollRaf = 0;
 scroller.addEventListener('scroll', () => {
   if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateVisible(); updPageInd(); if (ED.zoom > 1.05) scheduleDetail(); });
+  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateVisible(); updPageInd(); if (TRO.on) trStatus(); if (ED.zoom > 1.05) scheduleDetail(); });
 });
 function scrollToPage(i) {
   const p = ED.note.pages[i]; if (!p) return;
@@ -2866,12 +2875,13 @@ $('#btnShare').onclick = e => {
 };
 
 // ---------- Render de página fuera de pantalla (miniaturas, PNG) ----------
-function drawTextItems(ctx, page) {
+function drawTextItems(ctx, page, under = false) {
   for (const it of page.items) {
-    if (it.type !== 'text') continue;
+    if (it.type !== 'text' || !!it.bg !== under) continue;
     ctx.fillStyle = inkFor(it.c, pageDark(page)); ctx.textBaseline = 'alphabetic';
     ctx.font = `${it.fs}px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif`;
     const lines = G.wrapText(it.text, it.w - 4, s => ctx.measureText(s).width);
+    if (it.bg) { ctx.fillStyle = it.bg; ctx.fillRect(it.x, it.y, it.w, Math.max(it.bh || 0, lines.length * it.fs * 1.3 + 4)); ctx.fillStyle = it.c; }
     lines.forEach((ln, i) => ctx.fillText(ln, it.x + 2, it.y + 2 + it.fs * 0.95 + i * it.fs * 1.3));
   }
 }
@@ -2894,6 +2904,7 @@ async function renderPageToCanvas(page, widthPx, { paper = true } = {}) {
   }
   else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.w, page.h); }
   await loadImgs(page.items);
+  drawTextItems(ctx, page, true);
   drawContent(ctx, page, k);
   drawTextItems(ctx, page);
   return c;
@@ -2997,6 +3008,21 @@ async function buildPdf(note, { paper = true, progress } = {}) {
       const [X, Y] = map(it.x, it.y + it.h);
       pg.drawImage(emb, { x: X, y: Y, width: it.w, height: it.h, rotate: degrees(rot), opacity: it.o ?? 1 });
     }
+    // cuadros de texto con fondo (traducción fijada): van debajo de la tinta
+    const dark0 = pageDark(page);
+    const drawTx = it => {
+      const lines = G.wrapText(clean(it.text), it.w - 4, s => font.widthOfTextAtSize(s, it.fs));
+      if (it.bg) {
+        const bh = Math.max(it.bh || 0, lines.length * it.fs * 1.3 + 4), [BX, BY] = map(it.x, it.y + bh);
+        pg.drawRectangle({ x: BX, y: BY, width: it.w, height: bh, color: col(it.bg), borderWidth: 0, rotate: degrees(rot) });
+      }
+      lines.forEach((ln, j) => {
+        if (!ln) return;
+        const [X, Y] = map(it.x + 2, it.y + 2 + it.fs * 0.95 + j * it.fs * 1.3);
+        pg.drawText(ln, { x: X, y: Y, size: it.fs, font, color: col(it.bg ? it.c : inkFor(it.c, dark0)), rotate: degrees(rot) });
+      });
+    };
+    for (const it of page.items) if (it.type === 'text' && it.bg) drawTx(it);
     // trazos: resaltador primero
     const mp = ([x, y]) => { const [X, Y] = map(x, y); return [X, -Y]; };
     const ordered = page.strokes.filter(s => s.k === 'hl').concat(page.strokes.filter(s => s.k !== 'hl'));
@@ -3016,15 +3042,7 @@ async function buildPdf(note, { paper = true, progress } = {}) {
       }
     }
     // texto
-    for (const it of page.items) {
-      if (it.type !== 'text') continue;
-      const lines = G.wrapText(clean(it.text), it.w - 4, s => font.widthOfTextAtSize(s, it.fs));
-      lines.forEach((ln, j) => {
-        if (!ln) return;
-        const [X, Y] = map(it.x + 2, it.y + 2 + it.fs * 0.95 + j * it.fs * 1.3);
-        pg.drawText(ln, { x: X, y: Y, size: it.fs, font, color: col(inkFor(it.c, dark)), rotate: degrees(rot) });
-      });
-    }
+    for (const it of page.items) if (it.type === 'text' && !it.bg) drawTx(it);
   }
   for (const s of srcs.values()) s.js.destroy();
   return out.save();
@@ -3476,6 +3494,7 @@ function openAiPanel(scope) {
       <div class="seg" id="aiScope">${[['page', 'Esta página'], ['zone', 'Zona'], ['doc', 'Todo']].map(([k, l]) => `<button data-sc="${k}" class="${AIS.scope === k ? 'on' : ''}" ${k === 'zone' && !AIS.zone ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       <div class="aihint">${AIS.zone ? 'Zona marcada con el lazo.' : 'Para una zona: encierra el texto con el lazo.'}</div>
       <div class="row airow"><label>Traducir a</label><select id="aiLang">${AI.LANGS.map(([k, l]) => `<option value="${k}" ${S.aiLang === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary" data-ai="translate">Traducir</button></div>
+      ${hasPdf ? `<button class="btn cyan aiover" data-ai="overlay">${TRO.on ? 'Quitar la traducción del PDF' : 'Ver la traducción encima del PDF'}</button>` : ''}
       <div class="aichips">${Object.entries(AI.TASKS).map(([k, t]) => `<button class="chip" data-ai="${k}">${t.label}</button>`).join('')}<button class="chip" data-ai="ocr">Transcribir letra</button></div>
       <div class="aiask"><textarea id="aiQ" rows="2" placeholder="${hasPdf ? 'Pregunta sobre el PDF…' : 'Pregunta sobre esta nota…'}"></textarea><button class="btn" data-ai="ask">Preguntar</button></div>
       <div id="aiBusy" class="hidden"><div class="spin"></div><span class="m"></span><button class="btn" id="aiStop">Detener</button></div>
@@ -3492,6 +3511,7 @@ function openAiPanel(scope) {
   $('#aiScope', w).addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (!b || b.disabled) return; AIS.scope = b.dataset.sc; $$('#aiScope button', w).forEach(x => x.classList.toggle('on', x === b)); });
   w.addEventListener('click', e => {
     const a = e.target.closest('[data-ai]')?.dataset.ai;
+    if (a === 'overlay') { TRO.on ? stopTrOverlay() : startTrOverlay(); return; }
     if (a) { if (a === 'ask') { const q = $('#aiQ', w).value.trim(); if (!q) { $('#aiQ', w).focus(); return; } runAi('ask', { q }); } else runAi(a); return; }
     const ra = e.target.closest('[data-ra]')?.dataset.ra; if (!ra || !AIS.res) return;
     if (ra === 'copy') navigator.clipboard?.writeText(AIS.res.text).then(() => toast('Copiado'), () => toast('No se pudo copiar'));
@@ -3530,6 +3550,169 @@ async function noteFromText(text) {
   await DB.put('docs', n); await DB.put('meta', metaOf(n));
   toast(`Nota «${n.title}» creada en la biblioteca`, 3200, { label: 'Abrir', fn: async () => { await closeNote(); openNote(n.id); } });
 }
+// ---------- Traducción encima del PDF ----------
+// Cada párrafo del PDF se tapa con su traducción, en el mismo lugar y con la letra ajustada al espacio.
+// La tinta queda encima: tus anotaciones se siguen viendo. Se traduce solo lo que abres (ahorra cuota).
+const TRO = { on: false, show: true, to: 'es', pages: new Map(), q: [], running: false, ctl: null, meta: null };
+const BULLET = /^([•▪●◦‣\-–]|\(?\d{1,3}[.)]|[a-z][.)])\s/;
+// Agrupa los fragmentos del PDF en renglones, columnas y párrafos con su caja en unidades de página
+function blocksFromItems(raw) {
+  const items = raw.filter(i => i.s.trim() && i.h > 0.5).sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines = [];
+  for (const it of items) {
+    const cy = it.y + it.h / 2;
+    let ln = null;
+    for (let j = lines.length - 1; j >= Math.max(0, lines.length - 6); j--) { const l = lines[j]; if (Math.abs(l.cy - cy) < Math.max(l.h, it.h) * 0.45) { ln = l; break; } }
+    if (ln) { ln.items.push(it); ln.h = Math.max(ln.h, it.h); } else lines.push({ cy, h: it.h, items: [it] });
+  }
+  const segs = [];
+  for (const l of lines) {
+    l.items.sort((a, b) => a.x - b.x);
+    let cur = null;
+    for (const it of l.items) {
+      const gap = cur ? it.x - cur.x1 : 0;
+      if (!cur || gap > Math.max(cur.h, it.h) * 2.2) { cur = { x0: it.x, x1: it.x + it.w, y0: it.y, y1: it.y + it.h, h: it.h, text: it.s }; segs.push(cur); continue; }
+      if (gap > it.h * 0.12 && !/\s$/.test(cur.text) && !/^\s/.test(it.s)) cur.text += ' ';
+      cur.text += it.s; cur.x1 = Math.max(cur.x1, it.x + it.w); cur.y0 = Math.min(cur.y0, it.y); cur.y1 = Math.max(cur.y1, it.y + it.h); cur.h = Math.max(cur.h, it.h);
+    }
+  }
+  segs.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  const blocks = [];
+  for (const s of segs) {
+    s.text = s.text.replace(/\s+/g, ' ').trim();
+    if (!s.text) continue;
+    const b = BULLET.test(s.text) ? null : blocks.find(b => !b.closed && s.y0 - b.y1 < b.h * 0.9 && s.y0 > b.y0 && s.x0 < b.x1 && s.x1 > b.x0 && Math.max(s.h, b.h) / Math.min(s.h, b.h) < 1.35);
+    if (b) {
+      b.text = /[a-záéíóúñ]-$/i.test(b.text) && /^[a-záéíóúñ]/.test(s.text) ? b.text.slice(0, -1) + s.text : b.text + ' ' + s.text;
+      b.x0 = Math.min(b.x0, s.x0); b.x1 = Math.max(b.x1, s.x1); b.y1 = s.y1; b.n++;
+    } else {
+      // un párrafo nuevo cierra los que quedaron arriba en la misma columna
+      for (const o of blocks) if (!o.closed && s.x0 < o.x1 && s.x1 > o.x0 && s.y0 > o.y1) o.closed = true;
+      blocks.push({ x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1, h: s.h, text: s.text, n: 1 });
+    }
+  }
+  return blocks.filter(b => /\p{L}{2}/u.test(b.text)).map((b, i) => ({ i, x0: r2(b.x0), y0: r2(b.y0), x1: r2(b.x1), y1: r2(b.y1 + b.h * 0.22), fs: r2(b.h), text: b.text }));
+}
+function trStatus() {
+  const pill = $('#trPill'); if (!pill) return;
+  if (!TRO.on) { pill.classList.add('hidden'); return; }
+  pill.classList.remove('hidden');
+  const page = ED.note && ED.note.pages[currentPageIndex()], st = page && TRO.pages.get(page.id);
+  const busy = [...TRO.pages.values()].find(s => s.status === 'busy');
+  let msg = '';
+  if (busy) msg = `Traduciendo página ${ED.note.pages.findIndex(p => TRO.pages.get(p.id) === busy) + 1}…`;
+  else if (page && !page.pdf) msg = 'Esta página no es del PDF';
+  else if (st && st.status === 'empty') msg = 'Sin texto seleccionable (escaneada)';
+  else if (st && st.status === 'error') msg = st.err;
+  else if (st && st.status === 'fixed') msg = 'Traducción fijada en la nota';
+  $('.trm', pill).textContent = msg;
+  $('.trm', pill).classList.toggle('hidden', !msg);
+  $$('[data-tv]', pill).forEach(b => b.classList.toggle('on', (b.dataset.tv === 'tr') === TRO.show));
+  $('[data-tv="tr"]', pill).textContent = AI.langName(TRO.to);
+  $('[data-tp="fix"]', pill).disabled = !(st && st.status === 'done');
+}
+function trEnqueue(page, front = false) {
+  if (!TRO.on || !page || !page.pdf) return;
+  const st = TRO.pages.get(page.id);
+  if (st && st.status !== 'error') return;
+  TRO.pages.set(page.id, { status: 'queued' });
+  if (front) TRO.q.unshift(page); else TRO.q.push(page);
+  trPump();
+}
+async function trPump() {
+  if (TRO.running) return;
+  TRO.running = true;
+  const c = AI.cfg(), to = TRO.to, ctl = TRO.ctl;
+  while (TRO.on && TRO.q.length && TRO.ctl === ctl) {
+    const page = TRO.q.shift(), st = TRO.pages.get(page.id);
+    if (!st || st.status !== 'queued') continue;
+    st.status = 'busy'; trStatus();
+    try {
+      const blocks = blocksFromItems(await pdfTextItems(page));
+      if (!blocks.length) { st.status = 'empty'; trStatus(); continue; }
+      const need = [];
+      for (const b of blocks) { const hit = await cacheGet('tb|' + to + '|' + fnv(b.text)); if (hit) b.tr = hit.text; else need.push(b); }
+      if (need.length) {
+        const r = await AI.translateSegments(need.map(b => b.text), { to, signal: ctl.signal, cfg: c });
+        need.forEach((b, k) => { b.tr = r.texts[k]; if (b.tr) cachePut('tb|' + to + '|' + fnv(b.text), { text: b.tr, prov: r.prov, model: r.model }); });
+        TRO.meta = r;
+      }
+      if (TRO.ctl !== ctl) break;
+      st.blocks = blocks; st.status = 'done';
+      const el = ED.els.get(page.id); if (el && el._mounted) renderTrOverlay(el);
+    } catch (e) {
+      if (e.name === 'AbortError') break;
+      console.warn(e);
+      st.status = 'error'; st.err = AI.tip(e);
+      toast(st.err, 4000);
+      TRO.q = []; // no insistir: el siguiente desplazamiento vuelve a intentarlo
+    }
+    trStatus();
+  }
+  TRO.running = false; trStatus();
+}
+// Ajusta la letra de cada bloque para que la traducción quepa en la caja del original
+function fitBlock(d, b, ppu) {
+  const H = (b.y1 - b.y0 + 4) * ppu + 0.5;
+  let lo = Math.max(3, b.fs * 0.35), hi = b.fs * 1.08;
+  d.style.setProperty('--fs', hi);
+  if (d.scrollHeight <= H) return hi;
+  for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; d.style.setProperty('--fs', m); if (d.scrollHeight <= H) lo = m; else hi = m; }
+  d.style.setProperty('--fs', lo);
+  return r2(lo);
+}
+function renderTrOverlay(el) {
+  const page = el._page, st = TRO.pages.get(page.id);
+  const want = TRO.on && TRO.show && el._mounted && st && st.status === 'done';
+  if (!want) { if (el._trov) { el._trov.remove(); el._trov = null; } return; }
+  let ov = el._trov;
+  if (!ov) { ov = el._trov = document.createElement('div'); ov.className = 'trov'; el.insertBefore(ov, $('.items', el)); }
+  ov.innerHTML = st.blocks.filter(b => b.tr).map(b => `<div class="trb" style="--x:${b.x0 - 2};--y:${b.y0 - 2};--w:${b.x1 - b.x0 + 4};--h:${b.y1 - b.y0 + 4};--fs:${b.fit || b.fs}">${esc(b.tr)}</div>`).join('');
+  const ppu = el._ppu;
+  [...ov.children].forEach((d, k) => { const b = st.blocks.filter(x => x.tr)[k]; if (!b.fit) b.fit = fitBlock(d, b, ppu); });
+}
+function trRefreshAll() { for (const el of ED.els.values()) if (el._mounted) renderTrOverlay(el); trStatus(); }
+function startTrOverlay() {
+  const c = AI.cfg();
+  if (!AI.ready(c)) { openAiSettings(); toast('Pega primero una clave de Gemini o Groq'); return; }
+  if (!ED.note || !ED.note.pages.some(p => p.pdf)) { toast('Esta nota no tiene páginas de PDF'); return; }
+  if (TRO.to !== (S.aiLang || 'es')) TRO.pages.clear();
+  TRO.ctl && TRO.ctl.abort();
+  Object.assign(TRO, { on: true, show: true, to: S.aiLang || 'es', q: [], ctl: new AbortController(), running: false });
+  for (const [, st] of TRO.pages) if (st.status === 'queued' || st.status === 'busy' || st.status === 'error') st.status = 'error';
+  closeAiPanel();
+  const cur = ED.note.pages[currentPageIndex()];
+  trEnqueue(cur, true);
+  for (const el of ED.els.values()) if (el._mounted) trEnqueue(el._page);
+  trRefreshAll();
+}
+function stopTrOverlay(keep = true) {
+  TRO.ctl && TRO.ctl.abort();
+  TRO.on = false; TRO.q = []; TRO.running = false;
+  if (!keep) TRO.pages.clear();
+  else for (const st of TRO.pages.values()) if (st.status !== 'done' && st.status !== 'fixed' && st.status !== 'empty') st.status = 'error';
+  trRefreshAll();
+}
+// Fija la traducción de la página: cada bloque pasa a ser un cuadro de texto con fondo blanco (se exporta al PDF)
+function fixTrPage() {
+  const page = ED.note.pages[currentPageIndex()], st = TRO.pages.get(page.id);
+  if (!st || st.status !== 'done') return;
+  const before = page.items;
+  const add = st.blocks.filter(b => b.tr).map(b => ({ id: uid(), type: 'text', x: r2(b.x0 - 2), y: r2(b.y0 - 2), w: r2(b.x1 - b.x0 + 4), fs: b.fit || b.fs, c: '#111111', text: b.tr, bg: '#ffffff', bh: r2(b.y1 - b.y0 + 4), tr: 1 }));
+  page.items = [...page.items, ...add];
+  pushUndo(pageEntry(page, { s: page.strokes, i: before }));
+  st.status = 'fixed';
+  const el = ED.els.get(page.id); if (el) renderTrOverlay(el);
+  refreshPage(page); changed(); trStatus();
+  toast(`Traducción fijada: ${add.length} cuadros de texto. Al exportar el PDF sale traducido.`, 3600);
+}
+$('#trPill').addEventListener('click', e => {
+  const tv = e.target.closest('[data-tv]')?.dataset.tv;
+  if (tv) { TRO.show = tv === 'tr'; trRefreshAll(); return; }
+  const tp = e.target.closest('[data-tp]')?.dataset.tp;
+  if (tp === 'fix') fixTrPage();
+  if (tp === 'x') stopTrOverlay();
+});
 // ---------- Zona con el lazo ----------
 function setAiZone(el, poly, bb) {
   clearAiZone();
@@ -3641,5 +3824,5 @@ function openAiSettingsWith(selId, v) {
   try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch (_) {}
   await renderLibrary();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText };
+  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, TRO, blocksFromItems, pdfTextItems, startTrOverlay, stopTrOverlay, fixTrPage, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText };
 })();

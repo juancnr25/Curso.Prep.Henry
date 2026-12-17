@@ -142,5 +142,10 @@ ok(near(full, part.filter(p => p[0] > 63 && p[0] < 117)), 'los tramos en vivo ca
   ok(AI.PROVIDERS.gemini.models[0][0] === 'gemini-3.8-flash' && AI.PROVIDERS.groq.models[0][0] === 'openai/gpt-oss-120b', 'modelos recomendados actuales');
   ok(!AI.ready({ prov: 'gemini', gk: '', qk: '' }) && AI.ready({ prov: 'gemini', gk: '', qk: 'gsk_1' }), 'ready detecta cualquier clave');
 }
+
+{
+  const seg = AI.parseSegments('[[1]]\nUno\n\n[[ 2 ]] Dos\n[[4]] fuera\n[[3]]', 3);
+  ok(seg[0] === 'Uno' && seg[1] === 'Dos' && seg[2] === null, 'parseSegments lee las marcas y detecta las faltantes');
+}
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);

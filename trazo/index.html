@@ -343,6 +343,23 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
 .zonemenu button{display:inline-flex;align-items:center;gap:4px}.zonemenu .i{width:16px;height:16px;color:var(--amber)}
 #btnAi .i{color:var(--amber)}
 @media (min-width:900px){#editor.ai-open #scroller{margin-right:min(396px,42vw)}}
+
+/* Traducción encima del PDF */
+.page canvas.bg,.page canvas.dbg{z-index:0}
+.page .txunder{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.txunder .tx{box-sizing:border-box}
+#editor.focus #trPill{display:none!important}
+.page .trov{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.page canvas.ink,.page canvas.dink,.page .items{z-index:2}
+.trb{position:absolute;box-sizing:border-box;overflow:hidden;white-space:pre-wrap;word-wrap:break-word;line-height:1.3;color:#111;background:#fff;
+  left:calc(var(--x) * var(--ppu) * 1px);top:calc(var(--y) * var(--ppu) * 1px);width:calc(var(--w) * var(--ppu) * 1px);height:calc(var(--h) * var(--ppu) * 1px);
+  font-size:calc(var(--fs) * var(--ppu) * 1px);padding:calc(2 * var(--ppu) * 1px);font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;box-shadow:0 0 0 1px rgba(245,158,11,.25)}
+#trPill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 118px);z-index:25;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 8px;border-radius:16px;background:#141920;border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45);color:#e8ecf1;max-width:calc(100% - 20px)}
+#trPill.hidden{display:none}
+#trPill .seg{margin:0}#trPill .seg button{padding:6px 12px}
+#trPill .trm{font-size:12px;color:var(--mut);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trPill .btn[disabled]{opacity:.4}
+#aiPanel .aiover{width:100%;justify-content:center;margin-top:8px}
 </style>
 </head>
 <body>
@@ -408,6 +425,7 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
   </div>
   <div id="recbar" class="hidden"></div>
   <div id="scroller"><div id="pages"></div></div>
+  <div id="trPill" class="hidden"><span class="seg"><button data-tv="tr" class="on">Español</button><button data-tv="orig">Original</button></span><span class="trm hidden"></span><button class="btn" data-tp="fix">Fijar página</button><button class="ib" data-tp="x" aria-label="Quitar traducción"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="rail" class="hidden"></div>
   <button id="toolPill" aria-label="Mostrar lápices"><span class="pi"></span><i class="pc"></i><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
   <button id="exitFocus" aria-label="Salir de pantalla limpia"><svg class="i" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
@@ -419,6 +437,6 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
 <input type="file" id="filePdf" accept="application/pdf,.pdf" class="hidden">
 <input type="file" id="fileImg" accept="image/*" class="hidden">
 <input type="file" id="fileBackup" multiple class="hidden">
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

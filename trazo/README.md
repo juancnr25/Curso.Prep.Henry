@@ -5,6 +5,13 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v7.1 · traducción encima del PDF
+- En el panel ✦ toca **Ver la traducción encima del PDF**: cada párrafo queda tapado por su traducción, en el mismo lugar y con la letra ajustada al espacio.
+- Detecta columnas, viñetas y palabras cortadas con guion; los números sueltos (de página) no se traducen.
+- Se traduce cada página al llegar a ella (una llamada por página) y queda guardada: volver a verla no gasta la API.
+- Botón **Español / Original** para comparar con un toque; tus anotaciones quedan siempre encima.
+- **Fijar página** convierte la traducción en cuadros de texto de la nota: puedes corregirlos y el PDF exportado sale traducido.
+
 ## Novedades v7 · rendimiento e IA
 - **Perfil Equilibrado para el iPad mini 5** (Ajustes → Rendimiento): lienzos de 4 MP en vez de 6, menos páginas montadas a la vez y contornos con ~30 % menos vértices. Perfil *Ligero* para PDF muy pesados y *Calidad* para iPad recientes.
 - El borrador y el resaltador repintan solo la zona tocada; con zoom solo se dibujan los trazos visibles.

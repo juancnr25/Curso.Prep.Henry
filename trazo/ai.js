@@ -220,3 +220,31 @@ export const TASKS = {
 };
 export const SYS_OCR = 'Transcribe con exactitud el texto escrito a mano (y el impreso) de la imagen, respetando renglones, viñetas y numeración. Si una palabra es ilegible, escribe [?]. Devuelve solo la transcripción.';
 export const SYS_ASK = 'Responde en español usando solo el contenido que te doy. Si la respuesta no está ahí, dilo. Sé breve y concreto.';
+
+// Traducción por bloques (para mostrarla encima del PDF): segmentos numerados [[n]] en una sola llamada
+const SYS_SEG = to => `Eres un traductor técnico profesional. Traduce al ${langName(to).toLowerCase()}${to === 'es' ? ' latinoamericano neutro' : ''} cada segmento.
+Los segmentos llegan numerados con marcas [[n]]. Devuelve exactamente las mismas marcas [[n]], en el mismo orden, cada una seguida solo de su traducción.
+No unas ni dividas segmentos y no agregues comentarios. Números, códigos, unidades y nombres propios se quedan igual.
+La traducción se imprime en el mismo espacio que el original: que sea fiel pero concisa.`;
+export function parseSegments(text, n) {
+  const out = new Array(n).fill(null), parts = String(text).split(/\[\[\s*(\d+)\s*\]\]/);
+  for (let k = 1; k < parts.length; k += 2) { const i = +parts[k] - 1; if (i >= 0 && i < n && out[i] === null) out[i] = parts[k + 1].trim() || null; }
+  return out;
+}
+export async function translateSegments(texts, { to = 'es', signal, cfg: c } = {}) {
+  c = c || cfg();
+  const max = c.prov === 'groq' ? 3500 : 9000, out = new Array(texts.length).fill(null);
+  let meta = null;
+  const batches = []; let cur = [], len = 0;
+  texts.forEach((t, i) => { if (cur.length && len + t.length > max) { batches.push(cur); cur = []; len = 0; } cur.push(i); len += t.length + 8; });
+  if (cur.length) batches.push(cur);
+  for (const b of batches) {
+    const r = await ask({ cfg: c, signal, temperature: 0.1, system: SYS_SEG(to), prompt: b.map((i, k) => `[[${k + 1}]]\n${texts[i]}`).join('\n\n') });
+    meta = r;
+    const got = b.length === 1 && !/\[\[/.test(r.text) ? [r.text.trim()] : parseSegments(r.text, b.length);
+    b.forEach((i, k) => { out[i] = got[k]; });
+  }
+  // si el modelo se saltó alguna marca, se traduce ese segmento solo
+  for (let i = 0; i < texts.length; i++) if (!out[i]) { const r = await ask({ cfg: c, signal, temperature: 0.1, system: SYS_SEG(to), prompt: `[[1]]\n${texts[i]}` }); out[i] = parseSegments(r.text, 1)[0] || r.text.replace(/\[\[\d+\]\]/g, '').trim(); meta = r; }
+  return { texts: out, prov: meta && meta.prov, model: meta && meta.model, fallback: meta && meta.fallback };
+}

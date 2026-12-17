@@ -1,6 +1,6 @@
 // Trazo · service worker (sin conexión). Sube VERSION en cada despliegue.
-const VERSION = 'trazo-v10';
-const SHELL = ['./', 'index.html', 'app.js?v=10', 'geom.js?v=5', 'templates.js?v=4', 'ai.js?v=1', 'manifest.webmanifest',
+const VERSION = 'trazo-v11';
+const SHELL = ['./', 'index.html', 'app.js?v=11', 'geom.js?v=5', 'templates.js?v=4', 'ai.js?v=2', 'manifest.webmanifest',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {

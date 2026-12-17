@@ -860,7 +860,12 @@ def v7_tests(page, ctx):
             route.fulfill(status=429, json={'error': {'message': 'Resource exhausted', 'status': 'RESOURCE_EXHAUSTED'}}); return
         parts = body['contents'][0]['parts']; txt = parts[0]['text']; img = any('inlineData' in p for p in parts)
         sysm = (body.get('systemInstruction') or {}).get('parts', [{}])[0].get('text', '')
-        out = '[OCR] texto leido de la imagen' if img else ('[ES] ' + txt if 'Traduce' in sysm else '[RES] ' + txt[:80])
+        if 'marcas [[n]]' in sysm:
+            import re as _re
+            segs = _re.split(r'\[\[(\d+)\]\]', txt)
+            out = '\n\n'.join(f'[[{segs[k]}]]\nES: {segs[k+1].strip()}' for k in range(1, len(segs), 2))
+        else:
+            out = '[OCR] texto leido de la imagen' if img else ('[ES] ' + txt if 'Traduce' in sysm else '[RES] ' + txt[:80])
         route.fulfill(json={'candidates': [{'content': {'parts': [{'text': 'pensando', 'thought': True}, {'text': out}]}, 'finishReason': 'STOP'}]})
     def groq(route):
         req = route.request
@@ -990,8 +995,83 @@ def v7_tests(page, ctx):
     shot(page, '44-ia-horizontal')
     page.click('#aiX'); page.wait_for_timeout(300)
     page.set_viewport_size({'width': 768, 'height': 1024}); page.wait_for_timeout(300)
+    v71_tests(page, st)
     page.unroute('https://generativelanguage.googleapis.com/**'); page.unroute('https://api.groq.com/**')
     page.click('#btnBack'); page.wait_for_selector('.card')
+
+def v71_tests(page, st):
+    print('— v7.1: traducción encima del PDF')
+    bl = page.evaluate("""__trazo.blocksFromItems([
+      {s:'Left column first line', x:50, y:100, w:200, h:10}, {s:'Right column text', x:330, y:100, w:180, h:10},
+      {s:'left column second line with hyph-', x:50, y:113, w:200, h:10}, {s:'enation here', x:50, y:126, w:100, h:10},
+      {s:'Right column more', x:330, y:113, w:180, h:10},
+      {s:'• First bullet item', x:50, y:160, w:200, h:10}, {s:'• Second bullet item', x:50, y:173, w:200, h:10},
+      {s:'12', x:300, y:760, w:10, h:8}])""")
+    texts = [b['text'] for b in bl]
+    check(len(bl) == 4 and 'Right column text Right column more' in texts, 'separa las dos columnas en párrafos distintos', texts)
+    check(any('hyphenation here' in t for t in texts), 'une las palabras cortadas con guion al final del renglón')
+    check('• First bullet item' in texts and '• Second bullet item' in texts, 'cada viñeta es un bloque propio')
+    check(not any(t == '12' for t in texts), 'no traduce números sueltos (número de página)')
+    # nota con el PDF en inglés
+    page.evaluate("__trazo.stopTrOverlay && 0")
+    if page.is_visible('#aiX'): page.click('#aiX')
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    page.evaluate("(async () => { const m = (await __trazo.DB.all('meta')).find(x => x.title === 'ingles'); await __trazo.openNote(m.id); })()")
+    page.wait_for_selector('#editor:not(.hidden) .page canvas.ink'); page.wait_for_function("!document.querySelector('.page.loading')", timeout=15000)
+    blocks = page.evaluate("__trazo.pdfTextItems(__note().pages[0]).then(__trazo.blocksFromItems)")
+    check(len(blocks) == 2 and blocks[0]['text'] == 'Work at height requires a harness. Inspect the anchor point first.', 'los renglones del mismo párrafo forman un bloque', [b['text'] for b in blocks])
+    page.evaluate("document.querySelector('#scroller').scrollTop = 0"); page.wait_for_timeout(200)
+    n0 = len(st['greq'])
+    page.click('#btnAi'); page.wait_for_selector('#aiPanel [data-ai="overlay"]')
+    page.click('#aiPanel [data-ai="overlay"]')
+    page.wait_for_selector('.page .trov .trb', timeout=10000)
+    check(not page.is_visible('#aiPanel') and page.is_visible('#trPill'), 'el panel se cierra y aparece el control de traducción')
+    trb = page.evaluate("[...document.querySelectorAll('.page .trov')[0].querySelectorAll('.trb')].map(d => d.textContent)")
+    check(trb == ['ES: Work at height requires a harness. Inspect the anchor point first.', 'ES: Lifting zone closed during crane operations.'], 'cada párrafo del PDF queda tapado por su traducción', trb)
+    calls = [r for r in st['greq'][n0:] if 'marcas [[n]]' in r['body'].get('systemInstruction', {}).get('parts', [{}])[0].get('text', '')]
+    check(len(calls) >= 1 and '[[1]]' in calls[0]['body']['contents'][0]['parts'][0]['text'] and '[[2]]' in calls[0]['body']['contents'][0]['parts'][0]['text'], 'traduce todos los párrafos de la página en una sola llamada')
+    geo = page.evaluate("""(() => { const el = __trazo.ED.els.get(__note().pages[0].id), r = el.getBoundingClientRect(), d = el.querySelector('.trb'), q = d.getBoundingClientRect();
+      return { top: (q.top - r.top) / el._ppu, left: (q.left - r.left) / el._ppu, fits: d.scrollHeight <= d.clientHeight + 1, fs: parseFloat(getComputedStyle(d).fontSize) / el._ppu }; })()""")
+    check(abs(geo['top'] - (blocks[0]['y0'] - 2)) < 1.5 and abs(geo['left'] - (blocks[0]['x0'] - 2)) < 1.5, 'la traducción va en el mismo lugar que el original', geo)
+    check(geo['fits'] and 5 < geo['fs'] < 16, 'la letra se ajusta para que la traducción quepa', round(geo['fs'], 1))
+    z = page.evaluate("[...document.querySelectorAll('.page')[0].children].filter(c => c.matches('canvas.bg,.trov,canvas.ink')).map(c => getComputedStyle(c).zIndex)")
+    check(z == ['0', '2', '1'] or sorted(z) == ['0', '1', '2'], 'tus anotaciones quedan encima de la traducción', z)
+    page.evaluate("__trazo.setTool('pen')"); page.evaluate("__pen(0, __line(70, 85, 300, 85, 20, .6))")
+    check(page.evaluate("__inkAt(0, 150, 85)")[3] > 0, 'se puede escribir sobre la página traducida')
+    shot(page, '45-traduccion-encima')
+    page.click('#trPill [data-tv="orig"]'); page.wait_for_timeout(100)
+    check(page.evaluate("!document.querySelector('.page .trov')"), 'botón Original muestra el PDF sin traducir')
+    page.click('#trPill [data-tv="tr"]'); page.wait_for_selector('.page .trov .trb')
+    check(True, 'y se vuelve a la traducción con un toque')
+    # se traduce la página 2 al llegar a ella
+    page.evaluate("document.querySelector('#scroller').scrollTop = document.querySelectorAll('.page')[1].offsetTop"); page.wait_for_timeout(300)
+    page.wait_for_function("document.querySelectorAll('.page')[1].querySelector('.trov .trb')", timeout=10000)
+    check('Second page' in page.evaluate("document.querySelectorAll('.page')[1].querySelector('.trb').textContent"), 'la página siguiente se traduce al llegar a ella')
+    # caché: volver a activar no gasta la API
+    page.click('#trPill [data-tp="x"]'); page.wait_for_timeout(100)
+    check(not page.is_visible('#trPill') and page.evaluate("!document.querySelector('.trov')"), 'la X quita la traducción')
+    page.evaluate("document.querySelector('#scroller').scrollTop = 0"); page.wait_for_timeout(200)
+    n1 = len(st['greq'])
+    page.evaluate("__trazo.startTrOverlay()"); page.wait_for_selector('.page .trov .trb'); page.wait_for_timeout(400)
+    check(len(st['greq']) == n1, 'volver a ver la traducción sale de la memoria del iPad (sin gastar la API)', len(st['greq']) - n1)
+    # fijar en la nota
+    ni = page.evaluate("__note().pages[0].items.length")
+    page.click('#trPill [data-tp="fix"]'); page.wait_for_timeout(200)
+    items = page.evaluate("__note().pages[0].items.filter(i => i.bg)")
+    check(len(items) == 2 and items[0]['text'].startswith('ES: Work') and items[0]['bh'] > 0, 'Fijar página convierte la traducción en cuadros de texto de la nota')
+    check(page.evaluate("document.querySelectorAll('.page')[0].querySelectorAll('.txunder .tx').length") == 2 and page.evaluate("!document.querySelectorAll('.page')[0].querySelector('.trov')"), 'los cuadros fijados quedan debajo de la tinta y reemplazan la vista temporal')
+    shot(page, '46-traduccion-fijada')
+    txt = page.evaluate("""(async () => { const bytes = await __trazo.buildPdf(__note()); const lib = await import('./vendor/pdf.min.mjs');
+      lib.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', location.href).href;
+      const d = await lib.getDocument({ data: bytes }).promise, p = await d.getPage(1), tc = await p.getTextContent(); return tc.items.map(i => i.str).join(' '); })()""")
+    check('ES: Work at height' in txt, 'el PDF exportado sale con la traducción', txt[:80])
+    page.click('#btnUndo'); page.wait_for_timeout(150)
+    check(page.evaluate("__note().pages[0].items.length") == ni, 'deshacer quita la traducción fijada')
+    page.click('#trPill [data-tp="x"]')
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    check(page.evaluate("__trazo.TRO.on") is False, 'al cerrar la nota se apaga la traducción')
+    page.evaluate("(async () => { const m = (await __trazo.DB.all('meta')).find(x => x.title === 'ingles'); await __trazo.openNote(m.id); })()")
+    page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
 
 def export_pdf(page, name):
     page.click('#btnShare')
