@@ -113,7 +113,9 @@ def descargar(url, calidad, desde_atajo):
     if ffmpeg and calidad != "mp3":
         base["merge_output_format"] = "mp4"
     if calidad == "mp3" and ffmpeg:
-        base["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "0"}]
+        # Título y artista dentro del MP3, para que JcMUsiC los muestre al importarlo
+        base["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "0"},
+                                  {"key": "FFmpegMetadata", "add_metadata": True}]
 
     ultimo = ""
     for i, (nombre, clientes) in enumerate(INTENTOS):
