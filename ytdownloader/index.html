@@ -143,23 +143,34 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
       </div></div>
 
       <div class="paso"><span class="num">3</span><div>
-        <h3>Crea el Atajo</h3>
-        <p>En la app <b>Atajos</b> toca <b>+</b>, ponle de nombre <b id="nombreAtajo2">YT_DOWNLOADER</b> (exacto, con guion bajo) y agrega estas acciones en orden:</p>
+        <h3>Crea el Atajo (1 acción)</h3>
+        <p class="aviso">No uses el cuadro "Describir un atajo": la IA de Apple se niega con YouTube. Arma el atajo a mano, como sigue.</p>
         <ol class="acciones">
-          <li>Busca <b>a-Shell</b> y agrega <b>Execute Command</b>. Escribe este texto y reemplaza <span class="var">Entrada del atajo</span> tocando y eligiendo la variable <b>Entrada del atajo</b>:
+          <li>Abre <b>Atajos</b> y toca <b>+</b> arriba a la derecha.</li>
+          <li>Toca el título <b>Nuevo atajo</b> → <b>Renombrar</b> y escribe <b id="nombreAtajo2">YT_DOWNLOADER</b> exacto, con guion bajo y en mayúsculas.</li>
+          <li>Toca <b>Buscar acciones</b>, escribe <b>a-Shell</b> y elige <b>Execute Command</b>. Si a-Shell no aparece, ábrelo una vez y vuelve.</li>
+          <li>Toca el campo de la acción y pega este texto:
             <span class="cmd" id="cmdAtajo"></span>
             <button class="plano" data-copiar="cmdAtajo" style="display:block;width:100%;margin:6px 0">COPIAR TEXTO</button>
-            Toca la flecha de la acción y cambia el modo a <b>In App</b>.</li>
-          <li>Agrega <b>Si</b>: <span class="var">Entrada del atajo</span> <b>contiene</b> <code>mp3</code>.</li>
-          <li>Dentro del <b>Si</b>: <b>Get File</b> (a-Shell) con el nombre <code>ytdl_ultimo.mp3</code> y luego <b>Guardar archivo</b>.</li>
+            Borra la palabra <code>LINK</code> (deja las comillas) y, con el cursor entre las comillas, toca <span class="var">Entrada del atajo</span> en la barra sobre el teclado.</li>
+          <li>Toca la flecha <b>›</b> de la acción y cambia el modo a <b>In App</b>.</li>
+          <li>Toca <b>Listo</b>. Con esto ya descarga: el archivo queda en <b>Archivos → a-Shell → YT_DOWNLOADER</b>.</li>
+        </ol>
+      </div></div>
+
+      <div class="paso"><span class="num">+</span><div>
+        <h3>Opcional: guardar solo en Fotos</h3>
+        <ol class="acciones">
+          <li>Debajo de Execute Command agrega <b>Si</b>: <span class="var">Entrada del atajo</span> <b>contiene</b> <code>mp3</code>.</li>
+          <li>Dentro del <b>Si</b>: <b>Get File</b> (a-Shell) con <code>ytdl_ultimo.mp3</code> y luego <b>Guardar archivo</b>.</li>
           <li>Dentro de <b>De lo contrario</b>: <b>Get File</b> con <code>ytdl_ultimo.mp4</code> y luego <b>Guardar en álbum de fotos</b>.</li>
-          <li>Toca <b>ⓘ</b> (abajo) y activa <b>Mostrar en hoja de compartir</b>. Así también descargas en 720p desde Compartir en la app de YouTube.</li>
+          <li>En la flechita junto al nombre → <b>Detalles</b>, activa <b>Mostrar en hoja de compartir</b> para descargar en 720p desde Compartir en YouTube.</li>
         </ol>
       </div></div>
 
       <div class="paso"><span class="num">✓</span><div>
         <h3>Prueba</h3>
-        <p>Descarga un video corto en 360p. La primera vez Atajos te pide permisos para a-Shell y Fotos: acéptalos.</p>
+        <p>Antes del Atajo puedes probar el motor solo: en a-Shell escribe <code>python ~/Documents/ytdl.py "LINK-DEL-VIDEO" 360</code>. Si descarga, el Atajo también funcionará. La primera vez Atajos te pide permisos para a-Shell: acéptalos.</p>
         <button class="plano verde" id="btnListo">YA LO INSTALÉ, IR A DESCARGAR</button>
       </div></div>
     </div>
@@ -257,7 +268,7 @@ function actualizarTextos() {
   $('nombreAtajo1').textContent = n;
   $('nombreAtajo2').textContent = n;
   $('cmdInstalar').textContent = `curl -L ${SCRIPT_URL} -o ~/Documents/ytdl.py\npython ~/Documents/ytdl.py instalar`;
-  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py "Entrada del atajo" atajo';
+  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py "LINK" atajo';
 }
 
 async function copiar(id) {
