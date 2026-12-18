@@ -1,5 +1,5 @@
 // YT_DOWNLOADER iOS · service worker (sin conexión). Sube VERSION en cada despliegue.
-const VERSION = 'ytdl-v2';
+const VERSION = 'ytdl-v3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION)

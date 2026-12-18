@@ -164,7 +164,11 @@ def normalizar(c):
 
 def main():
     # Acepta "URL 720" en un solo argumento (así lo manda la PWA por el Atajo) o separados
-    partes = " ".join(sys.argv[1:]).split()
+    # Quita comillas (también las tipográficas que pone el teclado del iPhone)
+    texto = " ".join(sys.argv[1:])
+    for q in ('"', "'", "\u201c", "\u201d", "\u2018", "\u2019", "\u00ab", "\u00bb"):
+        texto = texto.replace(q, " ")
+    partes = texto.split()
     desde_atajo = "atajo" in partes
     partes = [p for p in partes if p != "atajo"]
 

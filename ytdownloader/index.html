@@ -152,8 +152,8 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
           <li>Toca el campo de la acción y pega este texto:
             <span class="cmd" id="cmdAtajo"></span>
             <button class="plano" data-copiar="cmdAtajo" style="display:block;width:100%;margin:6px 0">COPIAR TEXTO</button>
-            Borra la palabra <code>LINK</code> (deja las comillas) y, con el cursor entre las comillas, toca <span class="var">Entrada del atajo</span> en la barra sobre el teclado.</li>
-          <li>Toca la flecha <b>›</b> de la acción y cambia el modo a <b>In App</b>.</li>
+            Borra la palabra <code>LINK</code> y, con el cursor en ese lugar, toca <span class="var">Entrada del atajo</span> en la barra sobre el teclado.</li>
+          <li>Todo debe quedar en <b>una sola línea</b> de la acción. En <b>¿Abrir la app para ejecutar los comandos?</b> elige la opción que abre a-Shell (no "automático").</li>
           <li>Toca <b>Listo</b>. Con esto ya descarga: el archivo queda en <b>Archivos → a-Shell → YT_DOWNLOADER</b>.</li>
         </ol>
       </div></div>
@@ -220,6 +220,17 @@ function extraerUrl(texto) {
   return m ? m[0] : (texto || '').trim();
 }
 const esYouTube = u => /^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(u);
+// Deja el link limpio (https://youtu.be/ID): sin "&" ni espacios, así el Atajo no necesita comillas
+function limpiarUrl(u) {
+  try {
+    const x = new URL(u);
+    let id = '';
+    if (/youtu\.be$/i.test(x.hostname)) id = x.pathname.slice(1).split('/')[0];
+    else if (x.searchParams.get('v')) id = x.searchParams.get('v');
+    else { const m = x.pathname.match(/\/(shorts|live|embed)\/([\w-]{6,})/); if (m) id = m[2]; }
+    return /^[\w-]{6,20}$/.test(id) ? 'https://youtu.be/' + id : u;
+  } catch { return u; }
+}
 
 function pintarChips() {
   $('chips').innerHTML = '';
@@ -252,7 +263,7 @@ function pintarRecientes() {
 function validar() {
   const u = extraerUrl($('url').value);
   $('urlAviso').classList.toggle('hidden', !u || esYouTube(u));
-  return u && esYouTube(u) ? u : null;
+  return u && esYouTube(u) ? limpiarUrl(u) : null;
 }
 
 function mostrar(vista) {
@@ -268,7 +279,7 @@ function actualizarTextos() {
   $('nombreAtajo1').textContent = n;
   $('nombreAtajo2').textContent = n;
   $('cmdInstalar').textContent = `curl -L ${SCRIPT_URL} -o ~/Documents/ytdl.py\npython ~/Documents/ytdl.py instalar`;
-  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py "LINK" atajo';
+  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py LINK atajo';
 }
 
 async function copiar(id) {
