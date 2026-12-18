@@ -183,7 +183,10 @@ def main():
     for q in ('"', "'", "\u201c", "\u201d", "\u2018", "\u2019", "\u00ab", "\u00bb"):
         texto = texto.replace(q, " ")
     partes = texto.split()
-    desde_atajo = "atajo" in partes
+    # Desde el Atajo, a-Shell corre el comando dentro de la carpeta $SHORTCUTS
+    atajos = os.environ.get("SHORTCUTS", "")
+    en_atajos = bool(atajos) and os.path.realpath(os.getcwd()) == os.path.realpath(os.path.expanduser(atajos))
+    desde_atajo = "atajo" in partes or en_atajos
     partes = [p for p in partes if p != "atajo"]
 
     if partes and partes[0].lower() in ("instalar", "actualizar", "update"):
@@ -191,7 +194,7 @@ def main():
         return 0
 
     url = next((p for p in partes if p.startswith("http")), "")
-    if not url and desde_atajo:
+    if not url and (desde_atajo or not partes):
         # Sin link en el comando: lo toma del portapapeles (la PWA copia "LINK CALIDAD" antes de abrir el Atajo)
         texto = portapapeles()
         for q in ('"', "'", "\u201c", "\u201d", "\u2018", "\u2019"):
