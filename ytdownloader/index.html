@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>YT_DOWNLOADER</title>
+<meta name="description" content="YT_DOWNLOADER para iPhone: descarga videos de YouTube con a-Shell y Atajos.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="YT_DOWNLOADER">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#000; --card:#141414; --head:#1c1c1c; --line:#2e2e2e; --in:#0a0a0a;
+  --red:#ff3c3c; --orange:#ff6b35; --txt:#fff; --mut:#8a8a8a; --ok:#00e676; --warn:#ffcc00; --con:#00ff88;
+  --mono:ui-monospace,SFMono-Regular,Menlo,"Courier New",monospace;
+  --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+  --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;padding:0 0 calc(96px + var(--sb))}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+input{font:inherit}
+.hidden{display:none!important}
+.franja{height:calc(4px + var(--st));background:var(--red);padding-top:var(--st);background-clip:content-box;border-top:var(--st) solid #000}
+header{padding:10px calc(16px + var(--sr)) 6px calc(16px + var(--sl));display:flex;align-items:center;gap:8px}
+header h1{margin:0;font:700 21px var(--mono);flex:1;letter-spacing:.5px}
+header .ver{color:var(--red);font:12px var(--mono)}
+.icono-btn{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;font-size:18px;color:var(--mut)}
+.estado{padding:0 calc(16px + var(--sr)) 8px calc(16px + var(--sl));font:12px var(--mono);color:var(--mut)}
+main{padding:4px calc(14px + var(--sr)) 0 calc(14px + var(--sl));display:flex;flex-direction:column;gap:12px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card>h2{margin:0;padding:9px 14px;background:var(--head);color:var(--red);font:700 12px var(--mono);letter-spacing:.4px}
+.card>.body{padding:14px;display:flex;flex-direction:column;gap:10px}
+.campo{width:100%;background:var(--in);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:13px 12px;font:15px var(--mono);outline:none}
+.campo:focus{border-color:var(--red)}
+.fila{display:flex;gap:10px}
+.plano{flex:1;min-height:46px;border-radius:8px;border:1px solid var(--red);color:var(--red);font:700 13px var(--mono);background:#0e0e0e}
+.plano.gris{border-color:var(--line);color:var(--mut)}
+.plano.verde{border-color:var(--ok);color:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--in);font:700 14px var(--mono)}
+.chip.on{background:var(--red);border-color:var(--red);color:#000}
+.nota{color:var(--mut);font-size:12.5px;margin:0}
+.nota b{color:var(--txt)}
+.aviso{color:var(--warn);font:12.5px var(--mono);margin:0}
+.recientes{display:flex;flex-direction:column;gap:6px}
+.rec{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--in);text-align:left;width:100%}
+.rec span{flex:1;font:12px var(--mono);color:var(--con);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec small{color:var(--mut);font:11px var(--mono)}
+.pie{position:fixed;left:0;right:0;bottom:0;padding:10px calc(14px + var(--sr)) calc(10px + var(--sb)) calc(14px + var(--sl));background:rgba(0,0,0,.92);border-top:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.principal{width:100%;max-width:640px;margin:0 auto;display:block;height:58px;border-radius:10px;background:var(--red);color:#000;font:700 17px var(--mono);letter-spacing:.5px}
+.principal:active{background:var(--orange)}
+.principal:disabled{background:#3a3a3a;color:var(--mut)}
+/* Instalación */
+.paso{display:flex;gap:12px}
+.num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--red);color:#000;font:700 14px var(--mono);display:grid;place-items:center}
+.paso>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.paso h3{margin:3px 0 0;font-size:15px}
+.paso p{margin:0;color:#cfcfcf;font-size:14px}
+code,.cmd{font:12.5px var(--mono)}
+.cmd{display:block;white-space:pre-wrap;background:#050505;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--con);word-break:break-all;-webkit-user-select:all;user-select:all}
+ol.acciones{margin:0;padding-left:20px;color:#cfcfcf;font-size:14px;display:flex;flex-direction:column;gap:8px}
+ol.acciones b{color:var(--txt)}
+.var{display:inline-block;padding:1px 7px;border-radius:6px;background:#1e3a8a;color:#dbeafe;font:12px -apple-system,sans-serif}
+.toast{position:fixed;left:50%;bottom:calc(84px + var(--sb));transform:translateX(-50%);background:#222;border:1px solid var(--line);color:var(--txt);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.ver{opacity:1}
+label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="franja"></div>
+<header>
+  <h1>▶ YT_DOWNLOADER</h1>
+  <span class="ver">v3.1 iOS</span>
+  <button class="icono-btn" id="btnConfig" aria-label="Instalación y ajustes">⚙</button>
+</header>
+<div class="estado" id="estado">Descarga con a-Shell + Atajos, sin servidor</div>
+
+<!-- ============ DESCARGAR ============ -->
+<main id="vistaDescargar">
+  <section class="card">
+    <h2>🔗 URL DEL VIDEO</h2>
+    <div class="body">
+      <input id="url" class="campo" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…">
+      <div class="fila">
+        <button class="plano" id="btnPegar">⎘ PEGAR</button>
+        <button class="plano gris" id="btnLimpiar">✕ LIMPIAR</button>
+      </div>
+      <p class="aviso hidden" id="urlAviso">Eso no parece un link de YouTube.</p>
+      <p class="nota">En la app de YouTube toca <b>Compartir → Copiar enlace</b> y vuelve aquí a pegarlo.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>⚙ CALIDAD</h2>
+    <div class="body">
+      <div class="chips" id="chips"></div>
+      <p class="nota" id="notaCalidad"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>📋 RECIENTES</h2>
+    <div class="body">
+      <div class="recientes" id="recientes"></div>
+      <p class="nota" id="sinRecientes">Aquí aparecen tus últimas descargas. Toca una para repetirla.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>ℹ CÓMO FUNCIONA</h2>
+    <div class="body">
+      <p class="nota">Al tocar <b>DESCARGAR</b> se abre el Atajo <b id="nombreAtajo1">YT_DOWNLOADER</b>. a-Shell descarga el video en tu iPhone y el Atajo lo guarda en <b>Fotos</b> (o el MP3 en <b>Archivos</b>). Después vuelve a esta app.</p>
+      <p class="nota">¿Primera vez? Toca <b>⚙</b> arriba y sigue los 3 pasos de instalación.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ============ INSTALACIÓN ============ -->
+<main id="vistaConfig" class="hidden">
+  <section class="card">
+    <h2>🛠 INSTALACIÓN (UNA SOLA VEZ)</h2>
+    <div class="body" style="gap:18px">
+      <div class="paso"><span class="num">1</span><div>
+        <h3>Instala a-Shell</h3>
+        <p>Es gratis. Trae Python y ffmpeg, y es donde corre yt-dlp.</p>
+        <a class="plano" style="display:grid;place-items:center;text-decoration:none" href="https://apps.apple.com/app/id1473805438">ABRIR EN APP STORE</a>
+      </div></div>
+
+      <div class="paso"><span class="num">2</span><div>
+        <h3>Instala el motor</h3>
+        <p>Abre a-Shell, pega estas dos líneas, toca Enter y espera a que termine (1 a 3 minutos):</p>
+        <span class="cmd" id="cmdInstalar"></span>
+        <button class="plano" data-copiar="cmdInstalar">COPIAR COMANDO</button>
+        <p class="nota">Cuando YouTube cambie algo y deje de bajar, repite este mismo paso para actualizar.</p>
+      </div></div>
+
+      <div class="paso"><span class="num">3</span><div>
+        <h3>Crea el Atajo</h3>
+        <p>En la app <b>Atajos</b> toca <b>+</b>, ponle de nombre <b id="nombreAtajo2">YT_DOWNLOADER</b> (exacto, con guion bajo) y agrega estas acciones en orden:</p>
+        <ol class="acciones">
+          <li>Busca <b>a-Shell</b> y agrega <b>Execute Command</b>. Escribe este texto y reemplaza <span class="var">Entrada del atajo</span> tocando y eligiendo la variable <b>Entrada del atajo</b>:
+            <span class="cmd" id="cmdAtajo"></span>
+            <button class="plano" data-copiar="cmdAtajo" style="display:block;width:100%;margin:6px 0">COPIAR TEXTO</button>
+            Toca la flecha de la acción y cambia el modo a <b>In App</b>.</li>
+          <li>Agrega <b>Si</b>: <span class="var">Entrada del atajo</span> <b>contiene</b> <code>mp3</code>.</li>
+          <li>Dentro del <b>Si</b>: <b>Get File</b> (a-Shell) con el nombre <code>ytdl_ultimo.mp3</code> y luego <b>Guardar archivo</b>.</li>
+          <li>Dentro de <b>De lo contrario</b>: <b>Get File</b> con <code>ytdl_ultimo.mp4</code> y luego <b>Guardar en álbum de fotos</b>.</li>
+          <li>Toca <b>ⓘ</b> (abajo) y activa <b>Mostrar en hoja de compartir</b>. Así también descargas en 720p desde Compartir en la app de YouTube.</li>
+        </ol>
+      </div></div>
+
+      <div class="paso"><span class="num">✓</span><div>
+        <h3>Prueba</h3>
+        <p>Descarga un video corto en 360p. La primera vez Atajos te pide permisos para a-Shell y Fotos: acéptalos.</p>
+        <button class="plano verde" id="btnListo">YA LO INSTALÉ, IR A DESCARGAR</button>
+      </div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>⚙ AJUSTES</h2>
+    <div class="body">
+      <label class="nota" for="nombreAtajo">Nombre del Atajo (si le pusiste otro)</label>
+      <input id="nombreAtajo" class="campo" autocapitalize="off" spellcheck="false">
+      <p class="nota">Si 1080p o 720p fallan con error 403, prueba 360p o MP3: a-Shell no trae el motor JavaScript que YouTube exige para todas las calidades. En a-Shell verás el mensaje exacto del error.</p>
+    </div>
+  </section>
+</main>
+
+<div class="pie">
+  <button class="principal" id="btnDescargar">⬇ DESCARGAR VIDEO ⬇</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const SCRIPT_URL = 'https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py';
+const CALIDADES = [
+  { id: '720', txt: '720p', nota: 'HD, buen equilibrio entre calidad y peso.' },
+  { id: '1080', txt: '1080p', nota: 'Full HD. Si falla con 403, usa 720p o 360p.' },
+  { id: '480', txt: '480p', nota: 'Pesa menos, ideal con datos móviles.' },
+  { id: '360', txt: '360p', nota: 'La que más seguido funciona; archivo liviano.' },
+  { id: 'mp3', txt: 'MP3', nota: 'Solo audio. Se guarda en Archivos.' },
+];
+const $ = id => document.getElementById(id);
+const ls = {
+  get: (k, d) => { try { const v = localStorage.getItem('ytdl.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem('ytdl.' + k, JSON.stringify(v)); } catch {} },
+};
+let calidad = ls.get('calidad', '720');
+const atajo = () => ($('nombreAtajo').value.trim() || 'YT_DOWNLOADER');
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('ver');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('ver'), 2600);
+}
+
+// Saca el link de YouTube de cualquier texto pegado
+function extraerUrl(texto) {
+  const m = (texto || '').match(/https?:\/\/[^\s"'<>]+/i);
+  return m ? m[0] : (texto || '').trim();
+}
+const esYouTube = u => /^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(u);
+
+function pintarChips() {
+  $('chips').innerHTML = '';
+  for (const c of CALIDADES) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (c.id === calidad ? ' on' : '');
+    b.textContent = c.txt;
+    b.onclick = () => { calidad = c.id; ls.set('calidad', calidad); pintarChips(); };
+    $('chips').appendChild(b);
+  }
+  $('notaCalidad').textContent = CALIDADES.find(c => c.id === calidad)?.nota || '';
+  $('btnDescargar').textContent = calidad === 'mp3' ? '⬇ DESCARGAR MP3 ⬇' : '⬇ DESCARGAR VIDEO ⬇';
+}
+
+function pintarRecientes() {
+  const lista = ls.get('recientes', []);
+  $('recientes').innerHTML = '';
+  $('sinRecientes').classList.toggle('hidden', lista.length > 0);
+  for (const r of lista) {
+    const b = document.createElement('button');
+    b.className = 'rec';
+    b.innerHTML = '<span></span><small></small>';
+    b.querySelector('span').textContent = r.url.replace(/^https?:\/\/(www\.)?/, '');
+    b.querySelector('small').textContent = (CALIDADES.find(c => c.id === r.q)?.txt || r.q) + ' · ' + new Date(r.t).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' });
+    b.onclick = () => { $('url').value = r.url; calidad = r.q; ls.set('calidad', calidad); pintarChips(); validar(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    $('recientes').appendChild(b);
+  }
+}
+
+function validar() {
+  const u = extraerUrl($('url').value);
+  $('urlAviso').classList.toggle('hidden', !u || esYouTube(u));
+  return u && esYouTube(u) ? u : null;
+}
+
+function mostrar(vista) {
+  $('vistaDescargar').classList.toggle('hidden', vista !== 'descargar');
+  $('vistaConfig').classList.toggle('hidden', vista !== 'config');
+  document.querySelector('.pie').classList.toggle('hidden', vista !== 'descargar');
+  $('btnConfig').textContent = vista === 'config' ? '✕' : '⚙';
+  window.scrollTo(0, 0);
+}
+
+function actualizarTextos() {
+  const n = atajo();
+  $('nombreAtajo1').textContent = n;
+  $('nombreAtajo2').textContent = n;
+  $('cmdInstalar').textContent = `curl -L ${SCRIPT_URL} -o ~/Documents/ytdl.py\npython ~/Documents/ytdl.py instalar`;
+  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py "Entrada del atajo" atajo';
+}
+
+async function copiar(id) {
+  const txt = $(id).textContent;
+  try { await navigator.clipboard.writeText(txt); toast('Copiado'); }
+  catch {
+    const r = document.createRange(); r.selectNodeContents($(id));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    toast('Mantén presionado y copia');
+  }
+}
+
+// ---------- Eventos ----------
+$('btnPegar').onclick = async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    $('url').value = extraerUrl(t);
+    if (!validar()) toast('El portapapeles no tiene un link de YouTube');
+  } catch { $('url').focus(); toast('Mantén presionado el campo y toca Pegar'); }
+};
+$('btnLimpiar').onclick = () => { $('url').value = ''; validar(); };
+$('url').addEventListener('input', validar);
+$('url').addEventListener('paste', () => setTimeout(() => { $('url').value = extraerUrl($('url').value); validar(); }, 0));
+
+$('btnDescargar').onclick = () => {
+  const u = validar();
+  if (!u) { toast('Pega primero un link de YouTube'); $('url').focus(); return; }
+  const lista = ls.get('recientes', []).filter(r => !(r.url === u && r.q === calidad));
+  lista.unshift({ url: u, q: calidad, t: Date.now() });
+  ls.set('recientes', lista.slice(0, 10));
+  pintarRecientes();
+  $('estado').textContent = 'Abriendo Atajos…';
+  setTimeout(() => { $('estado').textContent = 'Descarga con a-Shell + Atajos, sin servidor'; }, 4000);
+  // El Atajo recibe "URL CALIDAD" como texto; ytdl.py separa ambas partes
+  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(atajo()) +
+    '&input=text&text=' + encodeURIComponent(u + ' ' + calidad);
+};
+
+$('btnConfig').onclick = () => mostrar($('vistaConfig').classList.contains('hidden') ? 'config' : 'descargar');
+$('btnListo').onclick = () => { ls.set('instalado', true); mostrar('descargar'); };
+$('nombreAtajo').value = ls.get('atajo', 'YT_DOWNLOADER');
+$('nombreAtajo').addEventListener('input', () => { ls.set('atajo', $('nombreAtajo').value.trim()); actualizarTextos(); });
+document.querySelectorAll('[data-copiar]').forEach(b => b.onclick = () => copiar(b.dataset.copiar));
+
+actualizarTextos();
+pintarChips();
+pintarRecientes();
+mostrar(ls.get('instalado', false) ? 'descargar' : 'config');
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
