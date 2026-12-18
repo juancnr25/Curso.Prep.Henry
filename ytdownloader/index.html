@@ -149,11 +149,10 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
           <li>Abre <b>Atajos</b> y toca <b>+</b> arriba a la derecha.</li>
           <li>Toca el título <b>Nuevo atajo</b> → <b>Renombrar</b> y escribe <b id="nombreAtajo2">YT_DOWNLOADER</b> exacto, con guion bajo y en mayúsculas.</li>
           <li>Toca <b>Buscar acciones</b>, escribe <b>a-Shell</b> y elige <b>Execute Command</b>. Si a-Shell no aparece, ábrelo una vez y vuelve.</li>
-          <li>Toca el campo de la acción y pega este texto:
+          <li>Toca el campo de la acción y pega este texto tal cual (no hay que cambiar nada):
             <span class="cmd" id="cmdAtajo"></span>
-            <button class="plano" data-copiar="cmdAtajo" style="display:block;width:100%;margin:6px 0">COPIAR TEXTO</button>
-            Borra la palabra <code>LINK</code> y, con el cursor en ese lugar, toca <span class="var">Entrada del atajo</span> en la barra sobre el teclado.</li>
-          <li>Todo debe quedar en <b>una sola línea</b> de la acción. En <b>¿Abrir la app para ejecutar los comandos?</b> elige la opción que abre a-Shell (no "automático").</li>
+            <button class="plano" data-copiar="cmdAtajo" style="display:block;width:100%;margin:6px 0">COPIAR TEXTO</button></li>
+          <li>Todo debe quedar en <b>un solo recuadro</b> de la acción. La PWA copia el link al portapapeles y el script lo lee de ahí; si iOS pregunta si a-Shell puede pegar, toca <b>Permitir</b>. En <b>¿Abrir la app para ejecutar los comandos?</b> elige la opción que abre a-Shell (no "automático").</li>
           <li>Toca <b>Listo</b>. Con esto ya descarga: el archivo queda en <b>Archivos → a-Shell → YT_DOWNLOADER</b>.</li>
         </ol>
       </div></div>
@@ -279,7 +278,7 @@ function actualizarTextos() {
   $('nombreAtajo1').textContent = n;
   $('nombreAtajo2').textContent = n;
   $('cmdInstalar').textContent = `curl -L ${SCRIPT_URL} -o ~/Documents/ytdl.py\npython ~/Documents/ytdl.py instalar`;
-  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py LINK atajo';
+  $('cmdAtajo').textContent = 'python ~/Documents/ytdl.py atajo';
 }
 
 async function copiar(id) {
@@ -313,9 +312,13 @@ $('btnDescargar').onclick = () => {
   pintarRecientes();
   $('estado').textContent = 'Abriendo Atajos…';
   setTimeout(() => { $('estado').textContent = 'Descarga con a-Shell + Atajos, sin servidor'; }, 4000);
-  // El Atajo recibe "URL CALIDAD" como texto; ytdl.py separa ambas partes
-  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(atajo()) +
-    '&input=text&text=' + encodeURIComponent(u + ' ' + calidad);
+  // ytdl.py lee "LINK CALIDAD" del portapapeles; también va como entrada del Atajo
+  const pedido = u + ' ' + calidad;
+  const abrir = () => {
+    location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(atajo()) +
+      '&input=text&text=' + encodeURIComponent(pedido);
+  };
+  (navigator.clipboard?.writeText(pedido) || Promise.reject()).then(abrir, abrir);
 };
 
 $('btnConfig').onclick = () => mostrar($('vistaConfig').classList.contains('hidden') ? 'config' : 'descargar');

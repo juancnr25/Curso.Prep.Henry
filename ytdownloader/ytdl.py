@@ -8,8 +8,9 @@ Uso en a-Shell:
   python ytdl.py "URL" 720                # 1080 | 720 | 480 | 360 | mp3
   python ytdl.py                          # te pregunta la URL y la calidad
 
-Desde el Atajo (Ejecutar comando, "En la app"):
-  python ~/Documents/ytdl.py "URL" 720 atajo
+Desde el Atajo (Execute Command, abriendo la app):
+  python ~/Documents/ytdl.py atajo
+  (toma "LINK CALIDAD" del portapapeles; la PWA lo copia antes de abrir el Atajo)
 El archivo queda en Archivos → a-Shell → YT_DOWNLOADER, y una copia en
 $SHORTCUTS/ytdl_ultimo.mp4 (o .mp3) para la acción "Get File" del Atajo.
 """
@@ -155,6 +156,19 @@ def descargar(url, calidad, desde_atajo):
     return 1
 
 
+def portapapeles():
+    """Texto del portapapeles (a-Shell trae el comando pbpaste)."""
+    for leer in (lambda: subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=10).stdout,
+                 lambda: os.popen("pbpaste").read()):
+        try:
+            t = leer()
+            if t and t.strip():
+                return t
+        except Exception:
+            pass
+    return ""
+
+
 def normalizar(c):
     c = c.strip().lower()
     if c in ("audio", "musica", "música"):
@@ -177,11 +191,21 @@ def main():
         return 0
 
     url = next((p for p in partes if p.startswith("http")), "")
+    if not url and desde_atajo:
+        # Sin link en el comando: lo toma del portapapeles (la PWA copia "LINK CALIDAD" antes de abrir el Atajo)
+        texto = portapapeles()
+        for q in ('"', "'", "\u201c", "\u201d", "\u2018", "\u2019"):
+            texto = texto.replace(q, " ")
+        extra = texto.split()
+        url = next((p for p in extra if p.startswith("http")), "")
+        if url:
+            print(f"Link tomado del portapapeles: {url}")
+            partes = partes + [p for p in extra if not p.startswith("http")]
     resto = [normalizar(p) for p in partes if not p.startswith("http")]
     calidad = next((r for r in resto if r in CALIDADES), "")
     if not url:
         if desde_atajo:
-            print("El Atajo no recibió un link de YouTube.")
+            print("No encontré un link de YouTube. Copia el link (Compartir → Copiar enlace) y vuelve a correr el Atajo.")
             os.system("open shortcuts://")
             return 1
         url = input("Link de YouTube: ").strip()
