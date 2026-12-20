@@ -1,0 +1,82 @@
+name: Compilar APK de David
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'david/**'
+      - 'david-apk/**'
+      - '.github/workflows/david-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: david-apk
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Copiar la app web
+        run: |
+          rm -rf www && mkdir www
+          cp -r ../david/. www/
+          rm -f www/sw.js www/README.md
+
+      - name: Crear proyecto Android
+        run: |
+          rm -rf android
+          npx cap add android
+
+      - name: Íconos, permisos, versión y firma
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: bash scripts/patch-android.sh
+
+      - name: Sincronizar web con Android
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: david-apk/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Renombrar APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk David.apk
+
+      - name: Guardar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: David-APK
+          path: david-apk/David.apk
+
+      - name: Publicar Release con el APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: david-apk-v${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: David APK (compilación ${{ github.run_number }})
+          body: |
+            APK de David para Android (Xiaomi 12). Instálalo encima de la versión anterior: conservas tus conversaciones y la memoria de David.
+          files: david-apk/David.apk
+          make_latest: false

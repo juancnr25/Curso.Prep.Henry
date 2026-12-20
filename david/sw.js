@@ -1,0 +1,42 @@
+/* David · service worker (offline-first). Sube VERSION en cada despliegue. */
+const VERSION = 'david-v3.0.0';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './vendor/katex/katex.min.js', './vendor/katex/katex.min.css'];
+const API = /(generativelanguage\.googleapis\.com|api\.groq\.com)/;
+const CDN = /(fonts\.googleapis\.com|fonts\.gstatic\.com)/;
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+// Solo borra cachés antiguos de David: el resto de apps del repo comparten este origen.
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((ks) => Promise.all(ks.filter((k) => k.startsWith('david-') && k !== VERSION).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (API.test(url.host)) return;
+  if (CDN.test(url.host)) {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok || res.type === 'opaque') { const cp = res.clone(); caches.open(VERSION).then((c) => c.put(req, cp)); }
+      return res;
+    })));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+  // Red primero para la página (actualizaciones al instante), caché si no hay conexión.
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).then((res) => {
+      const cp = res.clone(); caches.open(VERSION).then((c) => c.put('./index.html', cp)); return res;
+    }).catch(() => caches.match('./index.html')));
+    return;
+  }
+  e.respondWith(caches.match(req).then((hit) => {
+    const net = fetch(req).then((res) => { if (res.ok) { const cp = res.clone(); caches.open(VERSION).then((c) => c.put(req, cp)); } return res; }).catch(() => hit);
+    return hit || net;
+  }));
+});
