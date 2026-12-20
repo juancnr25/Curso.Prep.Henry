@@ -1,6 +1,6 @@
 /* David · service worker (offline-first). Sube VERSION en cada despliegue. */
-const VERSION = 'david-v3.0.0';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './vendor/katex/katex.min.js', './vendor/katex/katex.min.css'];
+const VERSION = 'david-v3.1.0';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/logo.svg', './vendor/katex/katex.min.js', './vendor/katex/katex.min.css'];
 const API = /(generativelanguage\.googleapis\.com|api\.groq\.com)/;
 const CDN = /(fonts\.googleapis\.com|fonts\.gstatic\.com)/;
 
@@ -28,6 +28,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/version.json')) return; // siempre fresco desde la red
   // Red primero para la página (actualizaciones al instante), caché si no hay conexión.
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then((res) => {

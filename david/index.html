@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="David">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +24,7 @@
   --bg:#F4F7F9; --card:#FFFFFF; --primary:#1565C0; --on-primary:#FFFFFF; --secondary:#26A69A;
   --text:#263238; --muted:#607D8B; --border:#E3E9ED; --user-bg:#E8F1FB; --code-bg:#F1F5F8;
   --danger:#C62828; --glow:none; --shadow:0 1px 3px rgba(38,50,56,.06),0 6px 20px rgba(38,50,56,.05);
-  --fact:#4CAF50; --evidence:#26A69A; --hypo:#F9A825; --spec:#EF6C00; --fs:18px;
+  --fact:#4CAF50; --evidence:#26A69A; --hypo:#F9A825; --spec:#EF6C00; --fs:16px;
 }
 :root[data-theme="oscuro"]{
   --bg:#121212; --card:#1E1E1E; --primary:#5E9CE6; --on-primary:#0b1220; --secondary:#4DB6AC;
@@ -58,35 +59,35 @@ html,body{height:100%}
 body{
   margin:0; background:var(--bg); color:var(--text); height:100dvh; overflow:hidden;
   font-family:'Inter','SF Pro Text',-apple-system,BlinkMacSystemFont,'Roboto',sans-serif;
-  font-size:var(--fs); line-height:1.7; -webkit-font-smoothing:antialiased;
+  font-size:var(--fs); line-height:1.62; -webkit-font-smoothing:antialiased;
   display:flex; flex-direction:column; transition:background .2s,color .2s;
 }
 button{font-family:inherit; cursor:pointer; color:inherit}
-.icon-btn{background:transparent; border:none; color:var(--muted); width:42px; height:42px; border-radius:12px; display:grid; place-items:center; transition:background .18s,color .18s; flex:none}
+.icon-btn{background:transparent; border:none; color:var(--muted); width:40px; height:40px; border-radius:12px; display:grid; place-items:center; transition:background .18s,color .18s; flex:none}
 .icon-btn:active{background:var(--border); color:var(--text)}
-.icon-btn svg,.send svg,.mic svg{width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.icon-btn svg,.send svg,.mic svg{width:21px; height:21px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
 
 header{
   flex:none; z-index:20; background:color-mix(in srgb,var(--bg) 88%,transparent);
   backdrop-filter:saturate(180%) blur(12px); -webkit-backdrop-filter:saturate(180%) blur(12px);
   border-bottom:1px solid var(--border);
-  padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 8px) 8px calc(env(safe-area-inset-left) + 10px);
+  padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 6px) 6px calc(env(safe-area-inset-left) + 10px);
   display:flex; align-items:center; gap:2px;
 }
 .brand{display:flex; align-items:center; gap:10px; min-width:0; flex:1; background:none; border:none; padding:0; text-align:left}
-.brand .dot{width:36px; height:36px; border-radius:12px; flex:none; background:linear-gradient(135deg,var(--primary),var(--secondary)); display:grid; place-items:center; box-shadow:var(--shadow)}
-.brand .dot svg{width:20px; height:20px; stroke:var(--on-primary); fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round}
+.brand .dot{width:34px; height:34px; border-radius:10px; flex:none; overflow:hidden; box-shadow:var(--shadow)}
+.brand .dot img,.empty .hero img{width:100%; height:100%; display:block}
 .brand .txt{min-width:0}
-.brand h1{font-size:19px; margin:0; font-weight:650; letter-spacing:-.01em; line-height:1.25; text-shadow:var(--glow)}
-.brand .sub{font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3}
+.brand h1{font-size:17.5px; margin:0; font-weight:650; letter-spacing:-.01em; line-height:1.25; text-shadow:var(--glow)}
+.brand .sub{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3}
 
 main{flex:1; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior:contain}
-.thread{max-width:740px; margin:0 auto; padding:20px calc(env(safe-area-inset-right) + 16px) 12px calc(env(safe-area-inset-left) + 16px)}
-.msg{margin:0 0 24px; animation:rise .22s ease}
+.thread{max-width:740px; margin:0 auto; padding:16px calc(env(safe-area-inset-right) + 14px) 10px calc(env(safe-area-inset-left) + 14px)}
+.msg{margin:0 0 20px; animation:rise .22s ease}
 @keyframes rise{from{opacity:0; transform:translateY(6px)}to{opacity:1; transform:none}}
-.msg .role{font-size:12px; font-weight:600; color:var(--muted); margin:0 2px 6px; letter-spacing:.04em; text-transform:uppercase}
+.msg .role{font-size:11px; font-weight:600; color:var(--muted); margin:0 2px 6px; letter-spacing:.04em; text-transform:uppercase}
 .msg.user{display:flex; flex-direction:column; align-items:flex-end}
-.bubble-user{background:var(--user-bg); color:var(--text); padding:12px 16px; border-radius:20px 20px 6px 20px; max-width:86%; white-space:pre-wrap; word-wrap:break-word; text-shadow:var(--glow)}
+.bubble-user{background:var(--user-bg); color:var(--text); padding:10px 14px; border-radius:18px 18px 5px 18px; max-width:86%; white-space:pre-wrap; word-wrap:break-word; text-shadow:var(--glow)}
 .prose{max-width:68ch; word-wrap:break-word; text-shadow:var(--glow)}
 .prose > *:first-child{margin-top:0}
 .prose > *:last-child{margin-bottom:0}
@@ -130,38 +131,37 @@ main{flex:1; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touc
 .msg-tools button{font-size:12.5px; color:var(--muted); background:transparent; border:1px solid var(--border); border-radius:9px; padding:5px 11px; transition:.15s}
 .msg-tools button:active{color:var(--text); border-color:var(--muted)}
 .sug{display:flex; flex-direction:column; gap:8px; margin-top:14px}
-.sug button{text-align:left; background:var(--card); border:1px solid var(--border); color:var(--text); border-radius:14px; padding:10px 14px; font-size:15px; line-height:1.4; box-shadow:var(--shadow); transition:transform .18s,border-color .18s; text-shadow:var(--glow)}
+.sug button{text-align:left; background:var(--card); border:1px solid var(--border); color:var(--text); border-radius:13px; padding:9px 12px; font-size:14px; line-height:1.4; box-shadow:var(--shadow); transition:transform .18s,border-color .18s; text-shadow:var(--glow)}
 .sug button::before{content:'↳ '; color:var(--secondary)}
 .sug button:active{transform:scale(.98); border-color:var(--secondary)}
 
-.empty{max-width:640px; margin:0 auto; padding:26px 18px; text-align:center}
-.empty .hero{width:68px; height:68px; border-radius:22px; margin:6px auto 18px; background:linear-gradient(135deg,var(--primary),var(--secondary)); display:grid; place-items:center; box-shadow:var(--shadow)}
-.empty .hero svg{width:36px; height:36px; stroke:var(--on-primary); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
-.empty h2{font-size:27px; margin:0 0 8px; font-weight:650; letter-spacing:-.02em; line-height:1.25; text-shadow:var(--glow)}
-.empty p{color:var(--muted); margin:0 auto 20px; max-width:44ch; font-size:16px; line-height:1.6}
-.legend{display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:0 auto 22px; max-width:520px}
-.legend span{font-size:13px; padding:5px 11px; border-radius:20px; border:1px solid var(--border); background:var(--card); color:var(--muted)}
-.chips{display:grid; grid-template-columns:1fr 1fr; gap:10px}
-.chip{background:var(--card); border:1px solid var(--border); color:var(--text); border-radius:16px; padding:13px 14px; font-size:14.5px; line-height:1.4; text-align:left; box-shadow:var(--shadow); transition:transform .18s,border-color .18s; text-shadow:var(--glow)}
+.empty{max-width:640px; margin:0 auto; padding:14px 6px 8px; text-align:center}
+.empty .hero{width:58px; height:58px; border-radius:17px; margin:4px auto 14px; overflow:hidden; box-shadow:var(--shadow)}
+.empty h2{font-size:22px; margin:0 0 6px; font-weight:650; letter-spacing:-.02em; line-height:1.25; text-shadow:var(--glow)}
+.empty p{color:var(--muted); margin:0 auto 14px; max-width:40ch; font-size:14.5px; line-height:1.55}
+.legend{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:0 auto 16px; max-width:520px}
+.legend span{font-size:12px; padding:3px 9px; border-radius:20px; border:1px solid var(--border); background:var(--card); color:var(--muted)}
+.chips{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.chip{background:var(--card); border:1px solid var(--border); color:var(--text); border-radius:14px; padding:10px 11px; font-size:13.5px; line-height:1.35; text-align:left; box-shadow:var(--shadow); transition:transform .18s,border-color .18s; text-shadow:var(--glow)}
 .chip:active{transform:scale(.97); border-color:var(--secondary)}
-.chip b{display:block; font-size:18px; margin-bottom:4px}
-.cta{display:inline-block; margin-top:6px; background:var(--primary); color:var(--on-primary); border:none; border-radius:14px; padding:12px 18px; font-weight:600; font-size:15px}
+.chip b{display:block; font-size:16px; margin-bottom:2px}
+.cta{display:inline-block; margin-top:4px; background:var(--primary); color:var(--on-primary); border:none; border-radius:14px; padding:12px 18px; font-weight:600; font-size:15px}
 
 /* Composer */
-.composer-wrap{flex:none; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-top:1px solid var(--border); padding:8px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px)}
-.toolsrow{max-width:740px; margin:0 auto 8px; display:flex; gap:8px; align-items:center; overflow-x:auto; scrollbar-width:none}
+.composer-wrap{flex:none; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-top:1px solid var(--border); padding:6px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 10px)}
+.toolsrow{max-width:740px; margin:0 auto 6px; display:flex; gap:6px; align-items:center; overflow-x:auto; scrollbar-width:none}
 .toolsrow::-webkit-scrollbar{display:none}
 .depth{display:flex; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:3px; flex:none}
-.depth button{border:none; background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:6px 11px; border-radius:9px; white-space:nowrap}
+.depth button{border:none; background:transparent; color:var(--muted); font-size:12.5px; font-weight:600; padding:5px 9px; border-radius:9px; white-space:nowrap}
 .depth button.on{background:var(--primary); color:var(--on-primary)}
-.pill{flex:none; border:1px solid var(--border); background:var(--card); color:var(--muted); font-size:13px; font-weight:600; border-radius:12px; padding:7px 12px; white-space:nowrap}
+.pill{flex:none; border:1px solid var(--border); background:var(--card); color:var(--muted); font-size:12.5px; font-weight:600; border-radius:12px; padding:6px 10px; white-space:nowrap}
 .pill.on{border-color:var(--secondary); color:var(--text); background:color-mix(in srgb,var(--secondary) 16%,var(--card))}
 .pill.off{opacity:.45}
-.composer{max-width:740px; margin:0 auto; display:flex; align-items:flex-end; gap:6px; background:var(--card); border:1px solid var(--border); border-radius:24px; padding:5px 5px 5px 16px; box-shadow:var(--shadow); transition:border-color .18s}
+.composer{max-width:740px; margin:0 auto; display:flex; align-items:flex-end; gap:6px; background:var(--card); border:1px solid var(--border); border-radius:22px; padding:4px 4px 4px 14px; box-shadow:var(--shadow); transition:border-color .18s}
 .composer:focus-within{border-color:var(--secondary)}
-#input{flex:1; border:none; outline:none; resize:none; background:transparent; color:var(--text); font-family:inherit; font-size:17px; line-height:1.5; max-height:180px; padding:9px 0; text-shadow:var(--glow)}
+#input{flex:1; border:none; outline:none; resize:none; background:transparent; color:var(--text); font-family:inherit; font-size:16px; line-height:1.45; max-height:160px; padding:8px 0; text-shadow:var(--glow)}
 #input::placeholder{color:var(--muted); text-shadow:none}
-.send,.mic{width:42px; height:42px; border-radius:50%; border:none; display:grid; place-items:center; flex:none; transition:transform .15s,background .2s}
+.send,.mic{width:38px; height:38px; border-radius:50%; border:none; display:grid; place-items:center; flex:none; transition:transform .15s,background .2s}
 .send{background:var(--primary); color:var(--on-primary)}
 .send:disabled{background:var(--border); color:var(--muted)}
 .send:not(:disabled):active,.mic:active{transform:scale(.9)}
@@ -170,7 +170,7 @@ main{flex:1; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touc
 .mic.rec{background:var(--danger); color:#fff; animation:recpulse 1.2s infinite}
 .mic.busy{color:var(--secondary)}
 @keyframes recpulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--danger) 25%,transparent)}}
-.hint{max-width:740px; margin:6px auto 0; text-align:center; font-size:11.5px; color:var(--muted)}
+.hint{max-width:740px; margin:4px auto 0; text-align:center; font-size:10.5px; color:var(--muted)}
 
 /* Hojas */
 .scrim{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:40; opacity:0; pointer-events:none; transition:opacity .2s}
@@ -251,7 +251,7 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
 <body>
 <header>
   <button class="brand" id="brandBtn" aria-label="Ajustes del modelo">
-    <div class="dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.6.8-2.8 1.6-3.6C10 9.5 11 11 11 11s-.3-3.5 1-8z"/><path d="M8 20h8"/></svg></div>
+    <div class="dot" aria-hidden="true"><img src="icons/logo.svg" alt=""></div>
     <div class="txt"><h1>David</h1><div class="sub" id="modelLabel">Configura tu proveedor</div></div>
   </button>
   <button class="icon-btn" id="histBtn" aria-label="Historial"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg></button>
@@ -275,7 +275,7 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
     <button class="pill" id="voicePill" aria-pressed="false">🔊 Voz</button>
   </div>
   <div class="composer">
-    <textarea id="input" rows="1" placeholder="Cuéntale a David qué te da curiosidad…" enterkeyhint="send" aria-label="Mensaje"></textarea>
+    <textarea id="input" rows="1" placeholder="¿Qué te da curiosidad hoy?" enterkeyhint="send" aria-label="Mensaje"></textarea>
     <button class="mic" id="micBtn" aria-label="Dictar"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="send" id="sendBtn" aria-label="Enviar" disabled><svg viewBox="0 0 24 24" id="sendIcon"><path d="M7 11l5-5 5 5M12 6v12"/></svg></button>
   </div>
@@ -318,7 +318,7 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
 
   <h4>Apariencia</h4>
   <div class="themes" id="themeGrid"></div>
-  <div class="field" style="margin-top:14px"><label for="fsRange">Tamaño de letra: <span id="fsVal"></span></label><input type="range" id="fsRange" min="15" max="23" step="1"></div>
+  <div class="field" style="margin-top:14px"><label for="fsRange">Tamaño de letra: <span id="fsVal"></span></label><input type="range" id="fsRange" min="13" max="22" step="1"></div>
 
   <h4>Voz</h4>
   <div class="row"><div class="lbl">Leer respuestas en voz alta<small>David te habla al terminar cada respuesta.</small></div><label class="switch"><input type="checkbox" id="autoVoiceT"><span></span></label></div>
@@ -329,6 +329,10 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
   <div class="field" style="margin-top:10px"><label for="profileTa">Lo que David sabe de ti (puedes editarlo)</label><textarea id="profileTa" placeholder="Aún no hay notas. Se irán llenando mientras conversan."></textarea>
     <button class="btn btn-ghost" id="clearProfile">Borrar la memoria de David</button></div>
   <div class="field"><label for="extraTa">Instrucciones extra para David (opcional)</label><textarea id="extraTa" placeholder="Ej.: usa ejemplos de electrónica y de la selva peruana; háblame como a un técnico."></textarea></div>
+
+  <h4>Actualizaciones</h4>
+  <div class="row"><div class="lbl">Versión <b id="verLbl">…</b><small id="updNote">David se actualiza solo cuando lo abres con internet.</small></div><button class="close" id="updBtn">Buscar</button></div>
+  <button class="btn btn-line" id="restoreBtn" hidden>Volver a la versión que trae el APK</button>
 
   <h4>Otros</h4>
   <div class="row"><div class="lbl">Vibración al tocar<small>Respuesta háptica al escribir y al tocar botones.</small></div><label class="switch"><input type="checkbox" id="hapticT"><span></span></label></div>
@@ -376,7 +380,7 @@ const Convs={
 
 /* ================= Estado ================= */
 const DEFAULTS={ provider:"gemini", model:{gemini:"gemini-3.8-flash",groq:"openai/gpt-oss-120b"}, custom:{gemini:"",groq:""},
-  theme:"auto", fs:18, depth:"explicativo", web:false, fallback:true, autoVoice:false, rate:1, memory:true, haptics:true, name:"", extra:"" };
+  theme:"auto", fs:16, uiv:2, depth:"explicativo", web:false, fallback:true, autoVoice:false, rate:1, memory:true, haptics:true, name:"", extra:"" };
 let settings=JSON.parse(JSON.stringify(DEFAULTS));
 let keys={gemini:"",groq:""};
 let profile="";
@@ -581,7 +585,7 @@ function renderEmpty(){
   const name=settings.name.trim();
   const picks=STARTERS.slice().sort(()=>Math.random()-.5).slice(0,4);
   const d=document.createElement("div"); d.className="empty";
-  d.innerHTML=`<div class="hero"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.6.8-2.8 1.6-3.6C10 9.5 11 11 11 11s-.3-3.5 1-8z"/><path d="M8 20h8"/></svg></div>
+  d.innerHTML=`<div class="hero"><img src="icons/logo.svg" alt=""></div>
     <h2>${greeting()}${name?", "+esc(name):""}. Soy David.</h2>
     <p>${profile.trim()&&settings.memory?"Qué bueno verte de nuevo. ¿Qué te tiene curioso hoy?":"Me encanta entender cómo funciona la realidad y contártelo bien, con detalle y sin humo. Siempre te diré qué tan seguro estoy:"}</p>
     <div class="legend"><span>🟢 Hecho</span><span>🟡 Evidencia</span><span>🟠 Hipótesis</span><span>🔴 Especulación</span></div>
@@ -1047,8 +1051,124 @@ function setupInstall(){
   btn.addEventListener("click",async()=>{ if(!deferredPrompt) return; deferredPrompt.prompt(); try{await deferredPrompt.userChoice;}catch(e){} deferredPrompt=null; btn.hidden=true; });
 }
 
+/* ================= Actualización automática del APK =================
+   El APK descarga los archivos nuevos desde GitHub, verifica su SHA-256 y cambia
+   la carpeta que sirve Capacitor (WebView.setServerBasePath). El origen sigue siendo
+   https://localhost, así que claves, conversaciones y memoria no se pierden.
+   La versión nueva solo queda fija (persistServerBasePath) si arranca bien.          */
+const UPD_BASES=["https://juancnr25.github.io/Curso.Prep.Henry/david/","https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/david/"];
+let localVer=null, updBusy=false, pendingUpd=null, lastCheck=0;
+async function getLocalVersion(){
+  if(localVer) return localVer;
+  try{ const r=await fetch("version.json",{cache:"no-store"}); localVer=r.ok?await r.json():null; }catch(e){}
+  return localVer||(localVer={version:"0",apk:"0",files:{}});
+}
+function cmpVer(a,b){ const x=String(a).split(".").map(n=>parseInt(n,10)||0), y=String(b).split(".").map(n=>parseInt(n,10)||0);
+  for(let i=0;i<Math.max(x.length,y.length);i++){ const d=(x[i]||0)-(y[i]||0); if(d) return d>0?1:-1; } return 0; }
+async function sha256(bytes){ const h=await crypto.subtle.digest("SHA-256",bytes); return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join(""); }
+async function fetchRemote(path,bust){
+  let last=null;
+  for(const base of UPD_BASES){
+    try{ const r=await fetch(base+path+"?v="+encodeURIComponent(bust),{cache:"no-store"}); if(r.ok) return r; last=httpErr(r.status,"HTTP "+r.status); }
+    catch(e){ last=e; }
+  }
+  throw last||new Error("sin conexión");
+}
+async function apkVersion(){ try{ const i=await CP("App").getInfo(); return i.version||"0"; }catch(e){ return "0"; } }
+function isIdle(){ return !streaming&&!input.value.trim()&&!sheet.classList.contains("open")&&!histSheet.classList.contains("open")&&speaking<0&&!rec&&!sr; }
+async function checkUpdate(manual){
+  if(!NATIVE||!CP("WebView")||!CP("Filesystem")||updBusy) return;
+  updBusy=true; lastCheck=Date.now();
+  const note=$("#updNote");
+  try{
+    const cur=await getLocalVersion();
+    const rv=await (await fetchRemote("version.json",Date.now())).json();
+    if(!rv||!rv.version||!rv.files||cmpVer(rv.version,cur.version)<=0){ if(manual) toast("Ya tienes la última versión ("+cur.version+")"); return; }
+    if(!manual&&(await DB.get("updSkip"))===rv.version) return;
+    if(rv.apk&&cmpVer(rv.apk,await apkVersion())>0){
+      note.innerHTML='La versión '+esc(rv.version)+' necesita el APK nuevo: <a href="https://github.com/juancnr25/Curso.Prep.Henry/releases" target="_blank" rel="noopener">descárgalo aquí</a> e instálalo encima.';
+      if(manual||(await DB.get("updApkNotice"))!==rv.version){ toast("Hay un APK nuevo de David. Instálalo encima del actual.",4000); DB.set("updApkNotice",rv.version); }
+      return;
+    }
+    if(manual) toast("Descargando David "+rv.version+"…");
+    note.textContent="Descargando la versión "+rv.version+"…";
+    const FS=CP("Filesystem"), dir="david-www/"+rv.version;
+    for(const [path,hash] of Object.entries(rv.files)){
+      let bytes=null;
+      if(cur.files&&cur.files[path]===hash){
+        try{ const r=await fetch(path,{cache:"no-store"}); if(r.ok){ const b=new Uint8Array(await r.arrayBuffer()); if(await sha256(b)===hash) bytes=b; } }catch(e){}
+      }
+      if(!bytes){
+        const b=new Uint8Array(await (await fetchRemote(path,rv.version)).arrayBuffer());
+        if(await sha256(b)!==hash) throw new Error("Huella distinta en "+path);
+        bytes=b;
+      }
+      await FS.writeFile({path:dir+"/"+path,data:b64(bytes),directory:"DATA",recursive:true});
+    }
+    await FS.writeFile({path:dir+"/version.json",data:JSON.stringify(rv),directory:"DATA",encoding:"utf8",recursive:true});
+    const {uri}=await FS.getUri({path:dir,directory:"DATA"});
+    pendingUpd={path:decodeURIComponent(uri.replace(/^file:\/\//,"")),version:rv.version};
+    await DB.set("updPending",pendingUpd);
+    if(manual||isIdle()) applyUpdate();
+    else{ note.textContent="La versión "+rv.version+" está lista: se instala cuando salgas de la app."; toast("David "+rv.version+" listo. Se instala al salir de la app.",3000); }
+  }catch(e){
+    console.warn("actualización",e);
+    note.textContent="No pude buscar actualizaciones. Lo intento de nuevo la próxima vez.";
+    if(manual) toast("No pude buscar actualizaciones");
+  }finally{ updBusy=false; }
+}
+async function applyUpdate(){
+  if(!pendingUpd) return;
+  const u=pendingUpd; pendingUpd=null;
+  await DB.set("updJustApplied",u.version);
+  if(!document.hidden) toast("Actualizando David a la versión "+u.version+"…",1500);
+  setTimeout(()=>CP("WebView").setServerBasePath({path:u.path}),document.hidden?0:700);
+}
+async function cleanupOld(keep){
+  try{ const {files}=await CP("Filesystem").readdir({path:"david-www",directory:"DATA"});
+    for(const f of files){ const n=typeof f==="string"?f:f.name; if(n!==keep&&n!==(pendingUpd&&pendingUpd.version)) await CP("Filesystem").rmdir({path:"david-www/"+n,directory:"DATA",recursive:true}).catch(()=>{}); }
+  }catch(e){}
+}
+async function bootUpdater(){
+  const cur=await getLocalVersion();
+  $("#verLbl").textContent=cur.version;
+  if(!NATIVE){ $("#updNote").textContent="La app web se actualiza sola cada vez que la abres con internet."; return; }
+  if(!CP("WebView")) return;
+  try{
+    // Arrancó bien: deja fija la carpeta actual (descargada o la del APK).
+    await CP("WebView").persistServerBasePath();
+    const {path}=await CP("WebView").getServerBasePath();
+    const running=String(path||"").includes("/david-www/");
+    $("#restoreBtn").hidden=!running;
+    const just=await DB.get("updJustApplied");
+    if(just){ await DB.set("updJustApplied",null); await DB.set("updPending",null); toast("✓ David se actualizó a la versión "+cur.version,3200); }
+    const pend=await DB.get("updPending");
+    if(pend&&cmpVer(pend.version,cur.version)>0){
+      try{ await CP("Filesystem").stat({path:"david-www/"+pend.version+"/index.html",directory:"DATA"}); pendingUpd=pend; applyUpdate(); return; }
+      catch(e){ await DB.set("updPending",null); }
+    }else if(pend) await DB.set("updPending",null);
+    cleanupOld(running?cur.version:"");
+    setTimeout(()=>checkUpdate(false),2500);
+  }catch(e){ console.warn("actualizador",e); }
+}
+document.addEventListener("visibilitychange",()=>{
+  if(!NATIVE) return;
+  if(document.hidden&&pendingUpd&&!streaming) applyUpdate();
+  else if(!document.hidden&&Date.now()-lastCheck>30*60*1000) checkUpdate(false);
+});
+$("#updBtn").addEventListener("click",async()=>{
+  if(NATIVE){ checkUpdate(true); return; }
+  try{ const r=await navigator.serviceWorker.getRegistration(); if(r) await r.update(); }catch(e){}
+  toast("Buscando la última versión…"); setTimeout(()=>location.reload(),900);
+});
+$("#restoreBtn").addEventListener("click",async()=>{
+  if(!confirm("¿Volver a la versión que trae el APK? Tus conversaciones se conservan.")) return;
+  const cur=await getLocalVersion(); await DB.set("updSkip",cur.version); await DB.set("updPending",null);
+  CP("WebView").setServerAssetPath({path:"public"});
+});
+
 /* ================= Eventos ================= */
-function autoGrow(){ input.style.height="auto"; input.style.height=Math.min(input.scrollHeight,180)+"px"; if(!streaming) sendBtn.disabled=!input.value.trim(); }
+function autoGrow(){ input.style.height="auto"; input.style.height=Math.min(input.scrollHeight,160)+"px"; if(!streaming) sendBtn.disabled=!input.value.trim(); }
 input.addEventListener("input",()=>{ autoGrow(); hap(4); });
 input.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&matchMedia("(pointer:fine)").matches){ e.preventDefault(); send(); } });
 sendBtn.addEventListener("click",()=>{ if(streaming){ if(abortCtrl) abortCtrl.abort(); } else send(); });
@@ -1096,9 +1216,11 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden&&rec) rec.
     if(last){ const c=await Convs.get(last); if(c){ messages=c.messages||[]; convId=c.id; convCreated=c.createdAt; } }
   }catch(e){ console.warn("DB",e); }
   if(!PROVIDERS[settings.provider]) settings.provider="gemini";
-  if(!(settings.fs>=15&&settings.fs<=23)) settings.fs=18;
+  if(settings.uiv!==2){ settings.fs=16; settings.uiv=2; saveSettings(); }
+  if(!(settings.fs>=13&&settings.fs<=22)) settings.fs=16;
   if(!THEMES.some(t=>t.id===settings.theme)) settings.theme="auto";
   applyTheme(); updateHeader(); setupInstall(); renderThread(); autoGrow();
+  bootUpdater();
 })();
 if("serviceWorker" in navigator&&!NATIVE&&location.protocol!=="file:") addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>

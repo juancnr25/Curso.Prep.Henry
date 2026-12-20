@@ -22,7 +22,8 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
 - **Etiquetas epistémicas** 🟢 hecho · 🟡 evidencia · 🟠 hipótesis · 🔴 especulación.
 - **Respaldo automático:** si un proveedor falla o se satura, responde el otro.
 - **7 temas:** Auto, Claro, Oscuro, Neón (negro + verde neón), Azul, Rojo y Blanco sobre negro total.
-- Historial con búsqueda, exportar a PDF, «Otra respuesta», tamaño de letra y vibración configurables.
+- Historial con búsqueda, exportar a PDF, «Otra respuesta», tamaño de letra (13 a 22 px, 16 por defecto) y vibración configurables.
+- En el APK la letra no depende del tamaño de fuente del sistema (MIUI la agrandaba); la controlas desde Ajustes.
 
 ## Motores (verificados en diciembre de 2026)
 
@@ -44,6 +45,21 @@ Notas técnicas:
 - No se envía `temperature` (Gemini 4 Argon y los modelos de razonamiento la ignoran o la rechazan).
 - GPT‑OSS en Groq usa `include_reasoning: false`; `reasoning_format` no es compatible con esos modelos.
 - La clave de Gemini va en la cabecera `x-goog-api-key`, no en la URL.
+
+## Actualizaciones automáticas del APK (desde la 3.1.0)
+
+El APK ya no necesita reinstalarse para recibir cambios de la app:
+
+1. Al abrirlo con internet, David lee `version.json` de GitHub Pages (o de `raw.githubusercontent.com` si Pages falla).
+2. Descarga solo los archivos cuya huella SHA-256 cambió y verifica cada uno.
+3. Cambia la carpeta que sirve Capacitor (`WebView.setServerBasePath`) cuando no estás escribiendo, o al salir de la app.
+   El origen sigue siendo `https://localhost`: claves, conversaciones y memoria se conservan.
+4. La versión nueva solo queda fija (`persistServerBasePath`) si arranca bien. Si fallara, la siguiente apertura vuelve a la anterior.
+5. Al instalar un APK nuevo, Capacitor vuelve solo a los archivos que trae ese APK.
+
+Para publicar un cambio: edita `david/`, ejecuta `python3 david-apk/scripts/make-version.py` (sube la versión y recalcula las huellas) y haz push.
+Si cambias algo nativo (plugins, `MainActivity`), usa `--apk X.Y.Z` para que la app pida instalar el APK nuevo.
+El workflow falla si olvidas regenerar `version.json`.
 
 ## Almacenamiento
 

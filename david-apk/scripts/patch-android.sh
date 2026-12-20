@@ -12,6 +12,10 @@ for d in android-res/*/; do d="${d%/}"
   cp "$d"/*.png "$RES/$(basename "$d")/"
 done
 
+# Actividad propia: fija el zoom de texto en 100 % (MIUI agranda las letras del WebView)
+JAVA=android/app/src/main/java/com/jc/david
+mkdir -p "$JAVA" && cp native/MainActivity.java "$JAVA/MainActivity.java"
+
 # Permisos: vibración (háptica) y micrófono (dictado por voz)
 for p in android.permission.VIBRATE android.permission.RECORD_AUDIO android.permission.MODIFY_AUDIO_SETTINGS; do
   grep -q "$p" "$MANIFEST" || sed -i "s#</manifest>#    <uses-permission android:name=\"$p\" />\n</manifest>#" "$MANIFEST"

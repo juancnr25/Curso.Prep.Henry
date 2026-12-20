@@ -33,6 +33,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Verificar version.json (actualizaciones automáticas)
+        run: python3 scripts/make-version.py --check
+
       - name: Instalar dependencias
         run: npm install
 
@@ -77,6 +80,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: David APK (compilación ${{ github.run_number }})
           body: |
-            APK de David para Android (Xiaomi 12). Instálalo encima de la versión anterior: conservas tus conversaciones y la memoria de David.
+            APK de David para Android (Xiaomi 12). Instálalo encima de la versión anterior: conservas tus conversaciones y la memoria de David. Desde la 3.1.0 los cambios de la app llegan solos sin reinstalar; solo hace falta un APK nuevo cuando cambia la parte nativa.
           files: david-apk/David.apk
           make_latest: false
