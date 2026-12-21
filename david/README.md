@@ -32,7 +32,8 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
 - **Modo conversación** (🎙 Hablar): manos libres. Detecta cuándo terminas de hablar, transcribe (Whisper de Groq o Gemini),
   responde corto y en tono de charla, lo dice en voz alta y vuelve a escucharte. Toca el círculo para interrumpir.
 - **Respaldo y sincronización** (Ajustes): exporta o importa un archivo JSON, o sincroniza con un código entre el Xiaomi y el iPhone.
-  Se sincronizan conversaciones, memoria, rutas, repasos, nombre e instrucciones; las claves de API no viajan.
+  Se sincronizan conversaciones, memoria, rutas, repasos, nombre, instrucciones y (desde la 3.2.2, con un interruptor) las claves de API.
+  Las claves viajan solo dentro del paquete cifrado; el archivo de respaldo exportado nunca las incluye.
 - **Rutas de aprendizaje** (🎓): David diseña de 6 a 10 lecciones, enseña conversando, comprueba con preguntas y al terminar
   cada lección crea tarjetas de repaso con repetición espaciada (la insignia roja avisa cuando tienes repasos pendientes).
 - **Diagramas**: David dibuja esquemas con Mermaid (procesos, ciclos, secuencias) o SVG (circuitos sencillos).

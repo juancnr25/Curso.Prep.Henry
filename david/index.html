@@ -420,7 +420,8 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
   <h4>Respaldo y sincronización</h4>
   <div class="field"><label for="syncCode">Código de sincronización</label>
     <div class="keyrow"><input type="password" id="syncCode" placeholder="Crea un código o pega el de tu otro teléfono" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="icon-btn" data-reveal="syncCode" aria-label="Mostrar"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-    <p class="note" id="syncNote">Usa el mismo código en el Xiaomi y en el iPhone: conversaciones, memoria y rutas se mantienen iguales en ambos. Todo viaja cifrado con tu código; sin él nadie puede leerlo. Las claves de API no se sincronizan.</p>
+    <p class="note" id="syncNote">Usa el mismo código en el Xiaomi y en el iPhone: conversaciones, memoria y rutas se mantienen iguales en ambos. Todo viaja cifrado con tu código; sin él nadie puede leerlo.</p>
+    <div class="row"><div class="lbl">Sincronizar también mis claves de API<small>Pegas tus claves una sola vez y llegan cifradas a tu otro teléfono. Guarda tu código como una contraseña: quien lo tenga puede usar tus claves.</small></div><label class="switch"><input type="checkbox" id="syncKeysT"><span></span></label></div>
     <div class="btnrow"><button class="btn btn-line" id="syncNew">Crear código</button><button class="btn btn-line" id="syncCopy">Copiar</button><button class="btn btn-primary" id="syncNowBtn">Sincronizar</button></div></div>
   <div class="btnrow"><button class="btn btn-line" id="exportBtn">⬇️ Exportar respaldo</button><button class="btn btn-line" id="importBtn">⬆️ Importar respaldo</button></div>
 
@@ -475,7 +476,7 @@ const Convs={
 
 /* ================= Estado ================= */
 const DEFAULTS={ provider:"gemini", model:{gemini:"gemini-3.8-flash",groq:"openai/gpt-oss-120b"}, custom:{gemini:"",groq:""},
-  theme:"auto", fs:16, uiv:2, syncCode:"", lastSync:0, personalAt:0, depth:"explicativo", web:false, fallback:true, autoVoice:false, rate:1, memory:true, haptics:true, name:"", extra:"" };
+  theme:"auto", fs:16, uiv:2, syncCode:"", lastSync:0, personalAt:0, syncKeys:true, keysAt:0, depth:"explicativo", web:false, fallback:true, autoVoice:false, rate:1, memory:true, haptics:true, name:"", extra:"" };
 let settings=JSON.parse(JSON.stringify(DEFAULTS));
 let keys={gemini:"",groq:""};
 let profile="";
@@ -1203,7 +1204,7 @@ function openSettings(){
   $("#rateRange").value=settings.rate; $("#rateVal").textContent=settings.rate.toFixed(2)+"×";
   $("#profileTa").value=profile; $("#extraTa").value=settings.extra;
   $("#themeGrid").innerHTML=THEMES.map(t=>`<button data-t="${t.id}" class="${settings.theme===t.id?"on":""}"><span class="sw" style="background:${t.bg};color:${t.fg}">Aa</span>${t.name}</button>`).join("");
-  $("#syncCode").value=settings.syncCode||"";
+  $("#syncCode").value=settings.syncCode||""; $("#syncKeysT").checked=settings.syncKeys!==false;
   if(settings.lastSync) syncStatus("✓ Última sincronización: "+relTime(settings.lastSync).toLowerCase()+".");
   histSheet.classList.remove("open"); $("#routesSheet").classList.remove("open"); sheet.classList.add("open"); scrim.classList.add("open");
 }
@@ -1448,7 +1449,9 @@ async function buildPayload(forSync){
   for(const c of idx){ const full=await Convs.get(c.id); if(!full) continue;
     convs.push(forSync?Object.assign({},full,{messages:full.messages.map(m=>{ if(!m.img) return m; const x=Object.assign({},m); delete x.img; return x; })}):full); }
   return {app:"david",v:1,at:Date.now(),convs,tomb:(await DB.get("tomb"))||[],profile,profileAt:(await DB.get("profileAt"))||0,
-    routes:(await DB.get("routes"))||[],cards:(await DB.get("cards"))||[],personal:{name:settings.name,extra:settings.extra,at:settings.personalAt||0}};
+    routes:(await DB.get("routes"))||[],cards:(await DB.get("cards"))||[],personal:{name:settings.name,extra:settings.extra,at:settings.personalAt||0},
+    // Las claves solo viajan en la sincronización (cifrada); nunca en el archivo de respaldo exportado.
+    keys:forSync&&settings.syncKeys!==false?{gemini:keys.gemini||"",groq:keys.groq||"",at:settings.keysAt||0}:undefined};
 }
 function mergeById(local,remote,stamp){
   const map=new Map((local||[]).map(x=>[x.id,x])); let ch=0;
@@ -1475,6 +1478,14 @@ async function mergePayload(p){
   if((p.profileAt||0)>((await DB.get("profileAt"))||0)){ profile=p.profile||""; await DB.set("profile",profile); await DB.set("profileAt",p.profileAt); changed++; }
   const R=mergeById(await DB.get("routes"),p.routes,"updatedAt"), K=mergeById(await DB.get("cards"),p.cards,"upd");
   if(R.ch||K.ch){ await DB.set("routes",R.list); await DB.set("cards",K.list); changed+=R.ch+K.ch; await loadLearning(); }
+  if(p.keys&&settings.syncKeys!==false){
+    let kc=0;
+    ["gemini","groq"].forEach(k=>{ const rv=(p.keys[k]||"").trim(); if(!rv||rv===keys[k]) return;
+      if(!keys[k]||(p.keys.at||0)>(settings.keysAt||0)){ keys[k]=rv; kc++; } });
+    if(kc){ if((p.keys.at||0)>(settings.keysAt||0)) settings.keysAt=p.keys.at; saveSettings(); changed++;
+      ["gemini","groq"].forEach(k=>{ const i=$("#key_"+k); if(i) i.value=keys[k]||""; });
+      updateHeader(); if(!messages.length&&!streaming) renderThread(); toast("🔑 Recibí tus claves de API desde tu otro teléfono",3000); }
+  }
   if(p.personal&&(p.personal.at||0)>(settings.personalAt||0)){ settings.name=p.personal.name||""; settings.extra=p.personal.extra||""; settings.personalAt=p.personal.at; saveSettings(); changed++; }
   return changed;
 }
@@ -1820,7 +1831,8 @@ $("#nameIn").addEventListener("input",e=>{ settings.name=e.target.value.slice(0,
 $("#provSel").addEventListener("change",()=>{ settings.provider=$("#provSel").value; fillModels(); saveSettings(); updateHeader(); });
 $("#modelSel").addEventListener("change",()=>{ settings.model[$("#provSel").value]=$("#modelSel").value; updateModelNote(); saveSettings(); updateHeader(); });
 $("#customModel").addEventListener("input",e=>{ settings.custom[$("#provSel").value]=e.target.value.trim(); saveSettings(); updateHeader(); });
-["gemini","groq"].forEach(p=>$("#key_"+p).addEventListener("input",e=>{ keys[p]=e.target.value.trim(); saveSettings(); updateHeader(); }));
+["gemini","groq"].forEach(p=>$("#key_"+p).addEventListener("input",e=>{ keys[p]=e.target.value.trim(); settings.keysAt=Date.now(); saveSettings(); updateHeader(); scheduleSync(); }));
+$("#syncKeysT").addEventListener("change",e=>{ settings.syncKeys=e.target.checked; saveSettings(); scheduleSync(); toast(settings.syncKeys?"Tus claves se sincronizarán cifradas":"Tus claves ya no se sincronizan",2200); });
 $("#fallbackT").addEventListener("change",e=>{ settings.fallback=e.target.checked; saveSettings(); });
 $("#autoVoiceT").addEventListener("change",e=>{ settings.autoVoice=e.target.checked; saveSettings(); updateHeader(); });
 $("#memoryT").addEventListener("change",e=>{ settings.memory=e.target.checked; saveSettings(); });
