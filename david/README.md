@@ -25,6 +25,27 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
 - Historial con búsqueda, exportar a PDF, «Otra respuesta», tamaño de letra (13 a 22 px, 16 por defecto) y vibración configurables.
 - En el APK la letra no depende del tamaño de fuente del sistema (MIUI la agrandaba); la controlas desde Ajustes.
 
+## Novedades 3.2.0
+
+- **Fotos** (📷 en la barra de escribir): toma una foto o elige una de la galería. David describe lo que ve y explica cómo funciona.
+  Usa Gemini (los modelos de Groq de David no leen imágenes). La foto se comprime a 1280 px antes de enviarse.
+- **Modo conversación** (🎙 Hablar): manos libres. Detecta cuándo terminas de hablar, transcribe (Whisper de Groq o Gemini),
+  responde corto y en tono de charla, lo dice en voz alta y vuelve a escucharte. Toca el círculo para interrumpir.
+- **Respaldo y sincronización** (Ajustes): exporta o importa un archivo JSON, o sincroniza con un código entre el Xiaomi y el iPhone.
+  Se sincronizan conversaciones, memoria, rutas, repasos, nombre e instrucciones; las claves de API no viajan.
+- **Rutas de aprendizaje** (🎓): David diseña de 6 a 10 lecciones, enseña conversando, comprueba con preguntas y al terminar
+  cada lección crea tarjetas de repaso con repetición espaciada (la insignia roja avisa cuando tienes repasos pendientes).
+- **Diagramas**: David dibuja esquemas con Mermaid (procesos, ciclos, secuencias) o SVG (circuitos sencillos).
+  Mermaid viene incluido (`vendor/mermaid.min.js`) y solo se carga la primera vez que aparece un diagrama. El SVG se sanea:
+  sin scripts, eventos ni enlaces externos.
+
+## Sincronización (Supabase, proyecto CUADERNILL)
+
+- Tabla `public.david_sync` con RLS y sin políticas; solo se accede por `david_sync_get(p_id)` y `david_sync_put(p_id, p_data, p_device)`.
+- El teléfono cifra todo con AES-GCM usando una clave derivada del código (PBKDF2, 150 000 iteraciones); Supabase solo guarda texto cifrado.
+- `p_id` es el SHA-256 del código con otra sal, así que el identificador no revela la clave. Tope: 50 respaldos de 12 MB.
+- Fusión: cada conversación gana por su fecha de modificación; los borrados viajan como lápidas durante 120 días.
+
 ## Motores (verificados en diciembre de 2026)
 
 | Proveedor | Modelo | Uso |
