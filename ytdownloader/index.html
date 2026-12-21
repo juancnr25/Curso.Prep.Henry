@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>YT_DOWNLOADER</title>
-<meta name="description" content="YT_DOWNLOADER para iPhone: descarga videos de YouTube con a-Shell y Atajos.">
+<meta name="description" content="YT_DOWNLOADER para iPhone: descarga videos de YouTube, TikTok, Instagram, Facebook, X y más con a-Shell y Atajos.">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -49,6 +49,9 @@ main{padding:4px calc(14px + var(--sr)) 0 calc(14px + var(--sl));display:flex;fl
 .chip.on{background:var(--red);border-color:var(--red);color:#000}
 .nota{color:var(--mut);font-size:12.5px;margin:0}
 .nota b{color:var(--txt)}
+.sitio{margin:0;font:700 12.5px var(--mono);color:var(--ok)}
+.sitios{display:flex;flex-wrap:wrap;gap:6px}
+.sitios span{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--in);font:12px var(--mono);color:#cfcfcf}
 .aviso{color:var(--warn);font:12.5px var(--mono);margin:0}
 .recientes{display:flex;flex-direction:column;gap:6px}
 .rec{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--in);text-align:left;width:100%}
@@ -78,23 +81,24 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
 <div class="franja"></div>
 <header>
   <h1>▶ YT_DOWNLOADER</h1>
-  <span class="ver">v3.1 iOS</span>
+  <span class="ver">v3.2 iOS</span>
   <button class="icono-btn" id="btnConfig" aria-label="Instalación y ajustes">⚙</button>
 </header>
-<div class="estado" id="estado">Descarga con a-Shell + Atajos, sin servidor</div>
+<div class="estado" id="estado">YouTube, TikTok, Instagram, Facebook, X y más · sin servidor</div>
 
 <!-- ============ DESCARGAR ============ -->
 <main id="vistaDescargar">
   <section class="card">
     <h2>🔗 URL DEL VIDEO</h2>
     <div class="body">
-      <input id="url" class="campo" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…">
+      <input id="url" class="campo" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Link de YouTube, TikTok, Instagram…">
       <div class="fila">
         <button class="plano" id="btnPegar">⎘ PEGAR</button>
         <button class="plano gris" id="btnLimpiar">✕ LIMPIAR</button>
       </div>
-      <p class="aviso hidden" id="urlAviso">Eso no parece un link de YouTube.</p>
-      <p class="nota">En la app de YouTube toca <b>Compartir → Copiar enlace</b> y vuelve aquí a pegarlo.</p>
+      <p class="aviso hidden" id="urlAviso">Eso no parece un link. Debe empezar con https://</p>
+      <p class="sitio hidden" id="urlSitio"></p>
+      <p class="nota">En YouTube, TikTok, Instagram, Facebook o X toca <b>Compartir → Copiar enlace</b> y vuelve aquí a pegarlo.</p>
     </div>
   </section>
 
@@ -103,6 +107,18 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
     <div class="body">
       <div class="chips" id="chips"></div>
       <p class="nota" id="notaCalidad"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>🌐 SITIOS</h2>
+    <div class="body">
+      <div class="sitios">
+        <span>YouTube</span><span>TikTok</span><span>Instagram</span><span>Facebook</span><span>X / Twitter</span>
+        <span>Vimeo</span><span>Twitch</span><span>Reddit</span><span>Dailymotion</span><span>SoundCloud</span><span>Pinterest</span><span>+1000</span>
+      </div>
+      <p class="nota">Si el link es una publicación de <b>solo fotos</b> (carrusel de Instagram, imágenes de X o Pinterest), se bajan las fotos a <b>a-Shell → YT_DOWNLOADER → fotos</b>.</p>
+      <p class="nota">Contenido privado o que pide iniciar sesión: necesita un archivo <b>cookies.txt</b> en a-Shell. Los videos públicos bajan sin nada extra.</p>
     </div>
   </section>
 
@@ -117,7 +133,7 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
   <section class="card">
     <h2>ℹ CÓMO FUNCIONA</h2>
     <div class="body">
-      <p class="nota">Al tocar <b>DESCARGAR</b> se abre el Atajo <b id="nombreAtajo1">YT_DOWNLOADER</b>. a-Shell descarga el video en tu iPhone y el Atajo lo guarda en <b>Fotos</b> (o el MP3 en <b>Archivos</b>). Después vuelve a esta app.</p>
+      <p class="nota">Al tocar <b>DESCARGAR</b> se abre el Atajo <b id="nombreAtajo1">YT_DOWNLOADER</b>. a-Shell descarga el video en tu iPhone y lo deja en <b>Archivos → a-Shell → YT_DOWNLOADER</b>. Después vuelve a esta app.</p>
       <p class="nota">¿Primera vez? Toca <b>⚙</b> arriba y sigue los 3 pasos de instalación.</p>
     </div>
   </section>
@@ -139,7 +155,7 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
         <p>Abre a-Shell, pega estas dos líneas, toca Enter y espera a que termine (1 a 3 minutos):</p>
         <span class="cmd" id="cmdInstalar"></span>
         <button class="plano" data-copiar="cmdInstalar">COPIAR COMANDO</button>
-        <p class="nota">Cuando YouTube cambie algo y deje de bajar, repite este mismo paso para actualizar.</p>
+        <p class="nota">Instala yt-dlp (videos) y gallery-dl (fotos). Cuando un sitio deje de bajar, repite este mismo paso para actualizar.</p>
       </div></div>
 
       <div class="paso"><span class="num">3</span><div>
@@ -195,7 +211,7 @@ label.sw{display:flex;align-items:center;gap:10px;font-size:14px}
 const SCRIPT_URL = 'https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py';
 const CALIDADES = [
   { id: '720', txt: '720p', nota: 'HD, buen equilibrio entre calidad y peso.' },
-  { id: '1080', txt: '1080p', nota: 'Full HD. Si falla con 403, usa 720p o 360p.' },
+  { id: '1080', txt: '1080p', nota: 'Full HD. En YouTube, si falla con 403, usa 720p o 360p.' },
   { id: '480', txt: '480p', nota: 'Pesa menos, ideal con datos móviles.' },
   { id: '360', txt: '360p', nota: 'La que más seguido funciona; archivo liviano.' },
   { id: 'mp3', txt: 'MP3', nota: 'Solo audio. Se guarda en Archivos.' },
@@ -219,6 +235,17 @@ function extraerUrl(texto) {
   return m ? m[0] : (texto || '').trim();
 }
 const esYouTube = u => /^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(u);
+const esLink = u => /^https?:\/\/[^\s/]+\.[^\s]{2,}/i.test(u);
+const SITIOS = [
+  [/youtu\.?be/i, 'YouTube'], [/tiktok\./i, 'TikTok'], [/instagram\./i, 'Instagram'], [/(facebook|fb)\.(com|watch)/i, 'Facebook'],
+  [/(twitter|x)\.com/i, 'X / Twitter'], [/vimeo\./i, 'Vimeo'], [/twitch\./i, 'Twitch'], [/reddit\.|redd\.it/i, 'Reddit'],
+  [/dailymotion\.|dai\.ly/i, 'Dailymotion'], [/soundcloud\./i, 'SoundCloud'], [/pinterest\.|pin\.it/i, 'Pinterest'],
+  [/threads\.(net|com)/i, 'Threads'], [/kick\.com/i, 'Kick'], [/bilibili\./i, 'Bilibili'],
+];
+function sitioDe(u) {
+  for (const [re, n] of SITIOS) if (re.test(u)) return n;
+  try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
 // Deja el link limpio (https://youtu.be/ID): sin "&" ni espacios, así el Atajo no necesita comillas
 function limpiarUrl(u) {
   try {
@@ -253,7 +280,7 @@ function pintarRecientes() {
     b.className = 'rec';
     b.innerHTML = '<span></span><small></small>';
     b.querySelector('span').textContent = r.url.replace(/^https?:\/\/(www\.)?/, '');
-    b.querySelector('small').textContent = (CALIDADES.find(c => c.id === r.q)?.txt || r.q) + ' · ' + new Date(r.t).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' });
+    b.querySelector('small').textContent = sitioDe(r.url) + ' · ' + (CALIDADES.find(c => c.id === r.q)?.txt || r.q) + ' · ' + new Date(r.t).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' });
     b.onclick = () => { $('url').value = r.url; calidad = r.q; ls.set('calidad', calidad); pintarChips(); validar(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     $('recientes').appendChild(b);
   }
@@ -261,8 +288,13 @@ function pintarRecientes() {
 
 function validar() {
   const u = extraerUrl($('url').value);
-  $('urlAviso').classList.toggle('hidden', !u || esYouTube(u));
-  return u && esYouTube(u) ? limpiarUrl(u) : null;
+  const ok = !!u && esLink(u);
+  $('urlAviso').classList.toggle('hidden', !u || ok);
+  $('urlSitio').classList.toggle('hidden', !ok);
+  if (ok) $('urlSitio').textContent = '✔ ' + sitioDe(u);
+  if (!ok) return null;
+  // Los links de YouTube se dejan limpios; los de otros sitios se usan tal cual
+  return esYouTube(u) ? limpiarUrl(u) : u;
 }
 
 function mostrar(vista) {
@@ -296,7 +328,7 @@ $('btnPegar').onclick = async () => {
   try {
     const t = await navigator.clipboard.readText();
     $('url').value = extraerUrl(t);
-    if (!validar()) toast('El portapapeles no tiene un link de YouTube');
+    if (!validar()) toast('El portapapeles no tiene un link');
   } catch { $('url').focus(); toast('Mantén presionado el campo y toca Pegar'); }
 };
 $('btnLimpiar').onclick = () => { $('url').value = ''; validar(); };
@@ -305,13 +337,13 @@ $('url').addEventListener('paste', () => setTimeout(() => { $('url').value = ext
 
 $('btnDescargar').onclick = () => {
   const u = validar();
-  if (!u) { toast('Pega primero un link de YouTube'); $('url').focus(); return; }
+  if (!u) { toast('Pega primero el link del video'); $('url').focus(); return; }
   const lista = ls.get('recientes', []).filter(r => !(r.url === u && r.q === calidad));
   lista.unshift({ url: u, q: calidad, t: Date.now() });
   ls.set('recientes', lista.slice(0, 10));
   pintarRecientes();
   $('estado').textContent = 'Abriendo Atajos…';
-  setTimeout(() => { $('estado').textContent = 'Descarga con a-Shell + Atajos, sin servidor'; }, 4000);
+  setTimeout(() => { $('estado').textContent = 'YouTube, TikTok, Instagram, Facebook, X y más · sin servidor'; }, 4000);
   // ytdl.py lee "LINK CALIDAD" del portapapeles; también va como entrada del Atajo
   const pedido = u + ' ' + calidad;
   const abrir = () => {
