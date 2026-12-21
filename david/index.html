@@ -120,6 +120,9 @@ main{flex:1; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touc
 .cursor::after{content:'▍'; color:var(--secondary); animation:blink 1s steps(2) infinite; margin-left:1px}
 @keyframes blink{50%{opacity:0}}
 .thinking{display:flex; align-items:center; gap:10px; color:var(--muted); font-size:15px}
+.thinking .tsec{font-variant-numeric:tabular-nums; font-size:13px; opacity:.8}
+.tsum{font-size:13px; color:var(--muted); margin-top:6px; line-height:1.45; font-style:italic}
+.tswitch{margin-top:10px; border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:11px; padding:8px 12px; font-size:13.5px; font-weight:600}
 .thinking i{width:8px; height:8px; border-radius:50%; background:var(--secondary); display:inline-block; animation:pulse 1.2s infinite ease-in-out}
 .thinking i:nth-child(2){animation-delay:.15s} .thinking i:nth-child(3){animation-delay:.3s}
 @keyframes pulse{0%,80%,100%{transform:scale(.5); opacity:.4} 40%{transform:scale(1); opacity:1}}
@@ -392,10 +395,12 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
     <p class="note">Útil cuando salga un modelo nuevo y aún no esté en la lista.</p></div>
   <div class="field"><label for="key_gemini">Clave de Gemini</label>
     <div class="keyrow"><input type="password" id="key_gemini" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="icon-btn" data-reveal="key_gemini" aria-label="Mostrar"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-    <p class="note">Gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></p></div>
+    <p class="note">Gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></p>
+    <button class="btn btn-line" data-test="gemini">Probar conexión con Gemini</button><p class="note" id="test_gemini"></p></div>
   <div class="field"><label for="key_groq">Clave de Groq</label>
     <div class="keyrow"><input type="password" id="key_groq" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="icon-btn" data-reveal="key_groq" aria-label="Mostrar"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-    <p class="note">Gratis en <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. Con Groq también funciona el dictado por voz.</p></div>
+    <p class="note">Gratis en <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. Con Groq también funciona el dictado por voz.</p>
+    <button class="btn btn-line" data-test="groq">Probar conexión con Groq</button><p class="note" id="test_groq"></p></div>
   <div class="row"><div class="lbl">Respaldo automático<small>Si un proveedor falla o se satura, responde el otro.</small></div><label class="switch"><input type="checkbox" id="fallbackT"><span></span></label></div>
 
   <h4>Apariencia</h4>
@@ -479,7 +484,9 @@ let streaming=false, abortCtrl=null;
 
 /* ================= Motores (verificados dic-2026) ================= */
 const OAI_DELTA=o=>(o.choices&&o.choices[0]&&o.choices[0].delta&&o.choices[0].delta.content)||"";
-const LEVEL={charla:"low",explicativo:"medium",profundo:"high"};
+const LEVEL={charla:"low",explicativo:"medium",profundo:"high"};          // Groq: hardware muy rápido
+const GLEVEL={charla:"low",explicativo:"low",profundo:"high"};          // Gemini: «low» minimiza la espera hasta la primera palabra
+const TIMEOUTS={first:45000,firstDeep:120000,firstFast:25000,idle:40000}; // sin respuesta en este tiempo, se corta y se prueba el otro motor
 const GROQ_TOK={charla:4096,explicativo:8192,profundo:16384};
 
 function geminiCaps(id){
@@ -496,10 +503,10 @@ const PROVIDERS={
       {id:"gemini-3.5-flash-lite",label:"Gemini 3.5 Flash-Lite · veloz y económico",note:"El más barato y rápido. Bueno para charlas ligeras."},
       {id:"gemini-2.5-flash",label:"Gemini 2.5 Flash · legado",note:"Google lo restringió a cuentas que ya lo usaban. Si te da error, elige 3.8 Flash."}
     ],
-    request({msgs,model,key,system,depth,web}){
+    request({msgs,model,key,system,depth,web,noThink}){
       const caps=geminiCaps(model);
       const gc={maxOutputTokens:caps.max};
-      if(caps.think) gc.thinkingConfig={thinkingLevel:LEVEL[depth]||"medium"};
+      if(caps.think&&!noThink) gc.thinkingConfig={thinkingLevel:GLEVEL[depth]||"low",includeThoughts:true};
       const body={ systemInstruction:{parts:[{text:system}]},
         contents:msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[...(m.imgs||[]).map(d=>({inline_data:{mime_type:"image/jpeg",data:d.split(",")[1]}})),{text:m.content||"(foto)"}]})),
         generationConfig:gc };
@@ -517,6 +524,8 @@ const PROVIDERS={
         if(gm.searchEntryPoint&&gm.searchEntryPoint.renderedContent) acc.searchHtml=gm.searchEntryPoint.renderedContent;
       }
       const parts=(c.content&&c.content.parts)||[];
+      const th=parts.filter(p=>p.thought&&typeof p.text==="string").map(p=>p.text).join("");
+      if(th) acc.thought=(acc.thought||"")+th;
       return parts.filter(p=>!p.thought&&typeof p.text==="string").map(p=>p.text).join("");
     }
   },
@@ -767,25 +776,41 @@ function refreshLastExtras(){
 /* ================= Conversación ================= */
 async function streamChat(prov,model,msgs,depth,web,body,signal,extra){
   const P=PROVIDERS[prov], key=keys[prov]; extra=extra||{};
-  const req=P.request({msgs,model,key,system:buildSystem({web,depth,voice:extra.voice,lesson:lessonPrompt()}),depth,web});
-  const res=await fetch(req.url,{method:"POST",headers:req.headers,body:JSON.stringify(req.body),signal});
-  if(!res.ok){ let t=""; try{t=await res.text();}catch(e){} throw httpErr(res.status,shortErr(t)||("HTTP "+res.status)); }
-  const acc={text:"",sources:[],searchHtml:"",finish:""};
-  const reader=res.body.getReader(), dec=new TextDecoder(); let buf="";
-  const handle=line=>{
-    line=line.replace(/\r$/,""); if(!line.startsWith("data:")) return;
-    const pl=line.slice(5).trim(); if(!pl||pl==="[DONE]") return;
-    let o; try{o=JSON.parse(pl);}catch(e){return;}
-    const piece=P.parse(o,acc);
-    if(piece){ if(!acc.text){ body.classList.add("cursor"); body.innerHTML=""; } acc.text+=piece; body.textContent=acc.text; scrollDown(); }
-  };
-  for(;;){
-    const {value,done}=await reader.read(); if(done) break;
-    buf+=dec.decode(value,{stream:true}); let k;
-    while((k=buf.indexOf("\n"))>=0){ handle(buf.slice(0,k)); buf=buf.slice(k+1); }
-  }
-  if(buf.trim()) handle(buf);
-  return acc;
+  const req=P.request({msgs,model,key,system:buildSystem({web,depth,voice:extra.voice,lesson:lessonPrompt()}),depth,web,noThink:extra.noThink});
+  const ctl=new AbortController(), onAbort=()=>ctl.abort(); signal.addEventListener("abort",onAbort);
+  let why="";
+  const firstMs=prov==="gemini"&&geminiCaps(model).think?(depth==="profundo"?TIMEOUTS.firstDeep:TIMEOUTS.first):TIMEOUTS.firstFast;
+  let timer=setTimeout(()=>{ why="first"; ctl.abort(); },firstMs);
+  const bump=()=>{ clearTimeout(timer); timer=setTimeout(()=>{ why="idle"; ctl.abort(); },TIMEOUTS.idle); };
+  if(extra.kick) extra.kick.fn=()=>{ why="switch"; ctl.abort(); };
+  const acc={text:"",sources:[],searchHtml:"",finish:"",thought:""};
+  try{
+    const res=await fetch(req.url,{method:"POST",headers:req.headers,body:JSON.stringify(req.body),signal:ctl.signal});
+    if(!res.ok){ let t=""; try{t=await res.text();}catch(e){} throw httpErr(res.status,shortErr(t)||("HTTP "+res.status)); }
+    const reader=res.body.getReader(), dec=new TextDecoder(); let buf="";
+    const handle=line=>{
+      line=line.replace(/\r$/,""); if(!line.startsWith("data:")) return;
+      const pl=line.slice(5).trim(); if(!pl||pl==="[DONE]") return;
+      let o; try{o=JSON.parse(pl);}catch(e){return;}
+      const before=acc.thought.length, piece=P.parse(o,acc);
+      if(piece){ if(!acc.text){ body.classList.add("cursor"); body.innerHTML=""; extra.gotText=true; } acc.text+=piece; body.textContent=acc.text; scrollDown(); }
+      else if(!acc.text&&acc.thought.length>before){ const ts=body.querySelector(".tsum"); if(ts){ const t=acc.thought.replace(/[*#_`>]/g,"").replace(/\s+/g," ").trim(); ts.textContent="💭 "+(t.length>170?"…"+t.slice(-170):t); } }
+    };
+    for(;;){
+      const {value,done}=await reader.read(); if(done) break;
+      bump();
+      buf+=dec.decode(value,{stream:true}); let k;
+      while((k=buf.indexOf("\n"))>=0){ handle(buf.slice(0,k)); buf=buf.slice(k+1); }
+    }
+    if(buf.trim()) handle(buf);
+    return acc;
+  }catch(e){
+    if(e.name==="AbortError"&&why){
+      if(why==="switch") throw httpErr(597,"cambio pedido");
+      throw httpErr(504,why==="first"?"sin respuesta en "+Math.round(firstMs/1000)+" s":"la respuesta se detuvo");
+    }
+    throw e;
+  }finally{ clearTimeout(timer); signal.removeEventListener("abort",onAbort); }
 }
 function shortErr(t){ if(!t) return ""; try{ let j=JSON.parse(t); if(Array.isArray(j)) j=j[0]||{}; return (j.error&&(j.error.message||String(j.error)))||j.message||t.slice(0,220); }catch(e){ return t.slice(0,220); } }
 function normHistory(msgs){
@@ -808,6 +833,7 @@ function friendlyErr(e,prov){
   if(s===401||s===403) return "La clave de "+PROVIDERS[prov].label+" no es válida o no tiene acceso a este modelo.";
   if(s===404) return "Ese modelo no existe o ya no está disponible. Elige otro en Ajustes.";
   if(s===429) return "Llegaste al límite de uso de "+PROVIDERS[prov].label+". Espera un minuto o cambia de proveedor.";
+  if(s===504) return PROVIDERS[prov].label+" tardó demasiado ("+esc(e.message)+"). Revisa tu señal, usa el modo «Charla» o prueba con "+PROVIDERS[otherProv(prov)].label+". En Ajustes tienes «Probar conexión».";
   return "El servidor de "+PROVIDERS[prov].label+" tuvo un problema ("+s+"). Intenta de nuevo.";
 }
 async function send(fromRegen,opts){
@@ -831,12 +857,20 @@ async function send(fromRegen,opts){
   const depth=settings.depth;
   const w=document.createElement("div"); w.className="msg assistant"; w.dataset.idx=messages.length;
   w.innerHTML='<div class="role">David</div>'; const body=document.createElement("div"); body.className="prose";
-  body.innerHTML='<div class="thinking"><i></i><i></i><i></i> <span>'+(depth==="profundo"?"pensando a fondo…":"pensando…")+'</span></div>';
+  const thinkHtml=label=>'<div class="thinking"><i></i><i></i><i></i> <span>'+label+'</span> <span class="tsec"></span></div><div class="tsum"></div><button class="tswitch" hidden></button>';
+  body.innerHTML=thinkHtml(depth==="profundo"?"pensando a fondo…":"pensando…");
   w.appendChild(body); thread.appendChild(w); scrollDown(true);
   setStreaming(true); abortCtrl=new AbortController();
+  const kick={}, t0=Date.now();
+  const tick=setInterval(()=>{
+    const sec=body.querySelector(".tsec"); if(!sec){ return; }
+    const el=Math.round((Date.now()-t0)/1000); sec.textContent=el>=2?el+" s":"";
+    const sw=body.querySelector(".tswitch"), alt=otherProv(prov);
+    if(sw&&sw.hidden&&el>=8&&keys[alt]&&kick.fn&&!(alt==="groq"&&hasImgs(history.slice(-1)))){ sw.hidden=false; sw.textContent="⚡ Responder con "+PROVIDERS[alt].label+" ahora"; sw.onclick=()=>{ sw.disabled=true; kick.fn(); }; }
+  },1000);
   const history=normHistory(messages.slice(-24));
   let acc=null, via="";
-  const extra={voice:!!opts.voice};
+  const extra={voice:!!opts.voice,kick};
   if(hasImgs(history.slice(-1))&&prov==="groq"){
     if(keys.gemini){ prov="gemini"; via="Usé Gemini porque puede ver fotos."; }
     else{ setStreaming(false); abortCtrl=null; body.innerHTML='<div class="err"><b>No puedo ver la foto.</b><br>Los modelos de Groq de David no leen imágenes. Añade tu clave gratuita de Gemini en Ajustes y vuelve a intentarlo.</div>'; return -1; }
@@ -847,14 +881,21 @@ async function send(fromRegen,opts){
       if(!acc.text) throw httpErr(acc.finish==="MAX_TOKENS"?599:598,acc.finish||"vacío");
     }catch(e){
       if(e.name==="AbortError") throw e;
-      const alt=otherProv(prov);
-      if(settings.fallback&&keys[alt]&&RETRYABLE(e)&&!(acc&&acc.text)){
-        via="Respondió "+PROVIDERS[alt].label+" porque "+PROVIDERS[prov].label+" no estaba disponible.";
-        body.innerHTML='<div class="thinking"><i></i><i></i><i></i> <span>probando con '+PROVIDERS[alt].label+'…</span></div>';
-        if(alt==="groq"&&hasImgs(history.slice(-1))) throw e;
-        prov=alt; acc=await streamChat(prov,activeModel(prov),history,depth,settings.web&&prov==="gemini",body,abortCtrl.signal,extra);
+      if(extra.gotText&&e.status===504) throw e;
+      // Gemini rechazó la configuración de razonamiento: se reintenta una vez sin ella.
+      if(prov==="gemini"&&e.status===400&&/think/i.test(e.message||"")){
+        extra.noThink=true; body.innerHTML=thinkHtml("reintentando…");
+        acc=await streamChat(prov,activeModel(prov),history,depth,settings.web,body,abortCtrl.signal,extra);
         if(!acc.text) throw httpErr(598,"vacío");
-      }else throw e;
+      }else{
+        const alt=otherProv(prov);
+        if((settings.fallback||e.status===597)&&keys[alt]&&RETRYABLE(e)&&!(alt==="groq"&&hasImgs(history.slice(-1)))){
+          via=e.status===597?"Respondió "+PROVIDERS[alt].label+" porque se lo pediste.":e.status===504?"Respondió "+PROVIDERS[alt].label+" porque "+PROVIDERS[prov].label+" tardó demasiado.":"Respondió "+PROVIDERS[alt].label+" porque "+PROVIDERS[prov].label+" no estaba disponible.";
+          body.innerHTML=thinkHtml("probando con "+PROVIDERS[alt].label+"…");
+          extra.kick={}; prov=alt; acc=await streamChat(prov,activeModel(prov),history,depth,settings.web&&prov==="gemini",body,abortCtrl.signal,extra);
+          if(!acc.text) throw httpErr(598,"vacío");
+        }else throw e;
+      }
     }
     return await finishAssistant(w,body,acc,via,prov,opts);
   }catch(e){
@@ -862,6 +903,8 @@ async function send(fromRegen,opts){
     if(e.name==="AbortError"){
       const part=body.textContent&&!body.querySelector(".thinking")?body.textContent:"";
       if(part){ return await finishAssistant(w,body,{text:part,sources:[],searchHtml:""},"(detenido)",prov,opts); } else w.remove();
+    }else if(e.status===504&&extra.gotText&&body.textContent){
+      return await finishAssistant(w,body,{text:body.textContent,sources:[],searchHtml:""},"(la respuesta se cortó por la conexión)",prov,opts);
     }else{
       let msg=friendlyErr(e,prov);
       if(e.status===598) msg="El modelo no devolvió texto. Prueba de nuevo o cambia de modelo.";
@@ -871,7 +914,7 @@ async function send(fromRegen,opts){
       rb.addEventListener("click",()=>{ w.remove(); send(true); }); t.appendChild(rb); w.appendChild(t);
     }
     return -1;
-  }finally{ setStreaming(false); abortCtrl=null; }
+  }finally{ clearInterval(tick); setStreaming(false); abortCtrl=null; }
 }
 async function finishAssistant(w,body,acc,via,prov,opts){
   opts=opts||{};
@@ -1214,6 +1257,36 @@ function setupInstall(){
   btn.hidden=!deferredPrompt;
   btn.addEventListener("click",async()=>{ if(!deferredPrompt) return; deferredPrompt.prompt(); try{await deferredPrompt.userChoice;}catch(e){} deferredPrompt=null; btn.hidden=true; });
 }
+
+/* ================= Probar conexión ================= */
+async function testProvider(p){
+  const note=$("#test_"+p), model=activeModel(p);
+  if(!keys[p]){ note.textContent="Primero pega tu clave de "+PROVIDERS[p].label+"."; return; }
+  note.textContent="Probando "+model+"…";
+  const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),30000), t0=performance.now();
+  try{
+    let txt="";
+    if(p==="gemini"){
+      const caps=geminiCaps(model), gc={maxOutputTokens:caps.think?8192:256};
+      if(caps.think) gc.thinkingConfig={thinkingLevel:"low"};
+      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{method:"POST",signal:ctl.signal,
+        headers:{"content-type":"application/json","x-goog-api-key":keys.gemini},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Responde solo con la palabra: listo"}]}],generationConfig:gc})});
+      if(!r.ok) throw httpErr(r.status,shortErr(await r.text()));
+      const j=await r.json(), c=((j.candidates||[])[0]||{}).content; txt=c&&c.parts?c.parts.filter(x=>!x.thought).map(x=>x.text||"").join(""):"";
+    }else{
+      const body={model,max_completion_tokens:400,messages:[{role:"user",content:"Responde solo con la palabra: listo"}]};
+      if(/gpt-oss/.test(model)){ body.reasoning_effort="low"; body.include_reasoning=false; }
+      const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal:ctl.signal,headers:{"content-type":"application/json","authorization":"Bearer "+keys.groq},body:JSON.stringify(body)});
+      if(!r.ok) throw httpErr(r.status,shortErr(await r.text()));
+      const j=await r.json(); txt=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||"";
+    }
+    const sec=((performance.now()-t0)/1000).toFixed(1);
+    note.textContent=txt.trim()?"✓ "+PROVIDERS[p].label+" respondió en "+sec+" s con "+model+".":"⚠ "+PROVIDERS[p].label+" contestó en "+sec+" s pero sin texto. Prueba otro modelo.";
+  }catch(e){
+    note.textContent="✗ "+(e.name==="AbortError"?"No respondió en 30 s. Revisa tu señal o prueba otro modelo.":friendlyErr(e,p)+(e.message&&e.status!==400?" Detalle: "+e.message:""));
+  }finally{ clearTimeout(to); }
+}
+$$("[data-test]").forEach(b=>b.addEventListener("click",()=>testProvider(b.dataset.test)));
 
 /* ================= Fotos ================= */
 function readImage(file){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image(); im.onload=()=>{ URL.revokeObjectURL(u); res(im); }; im.onerror=e=>{ URL.revokeObjectURL(u); rej(e); }; im.src=u; }); }
