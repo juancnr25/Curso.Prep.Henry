@@ -243,6 +243,9 @@ input[type=range]{width:100%; accent-color:var(--secondary)}
 .diagram svg{max-width:100%; height:auto}
 .diagram.svgd{background:#fff; color:#111}
 .dg-wait{font-size:13px; color:var(--muted); padding:14px}
+.diagram.fail{background:transparent; padding:8px 12px; text-align:left}
+.diagram.fail summary{font-size:13px; color:var(--muted); cursor:pointer; line-height:1.45}
+.diagram.fail pre{margin:.6em 0 0; font-size:12px}
 /* Rutas */
 .icon-btn{position:relative}
 .badge{position:absolute; top:4px; right:3px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:var(--danger); color:#fff; font-size:10.5px; font-weight:700; line-height:17px; text-align:center}
@@ -602,7 +605,7 @@ Para predicciones (AGI, fusión, cáncer, longevidad, computación cuántica, es
     explicativo:`MODO EXPLICAR\nExplica con detalle y por capas (intuición, mecanismo, ejemplo concreto, implicación). Entre 300 y 650 palabras cuando el tema lo merezca; menos si la pregunta es simple. Usa negritas para los conceptos clave y una tabla cuando compares cosas.\n\n`,
     profundo:`MODO A FONDO\nLa persona quiere comprender en profundidad. Haz una explicación exhaustiva y rigurosa: mecanismos completos, ecuaciones clave explicadas símbolo por símbolo, órdenes de magnitud, historia del descubrimiento, debates abiertos, malentendidos comunes y sus orígenes, e implicaciones. Organiza con subtítulos (##) y tablas cuando ayuden. Hasta 1300 palabras si hace falta, sin relleno.\n\n`
   })[depth]||"";
-  if(!voice) s+=`DIAGRAMAS\nCuando un esquema aclare de verdad (un proceso, un ciclo, una cadena de causas, un circuito sencillo, una comparación de flujos), incluye UN diagrama. Para procesos y relaciones usa un bloque \`\`\`mermaid (flowchart LR o TD, sequenceDiagram o stateDiagram-v2) con etiquetas cortas en español y sin paréntesis ni comillas dentro de las etiquetas. Para circuitos o geometría usa un bloque \`\`\`svg con viewBox, fondo claro, trazos negros o de color y textos breves. Nunca más de un diagrama por respuesta.\n\n`;
+  if(!voice) s+=`DIAGRAMAS\nCuando un esquema aclare de verdad (un proceso, un ciclo, una cadena de causas, un circuito sencillo, una comparación de flujos), incluye UN diagrama. Para procesos y relaciones usa un bloque \`\`\`mermaid (flowchart LR o TD, sequenceDiagram o stateDiagram-v2) con etiquetas cortas en español y SIEMPRE entre comillas dobles, por ejemplo A[\"Evaporación\"] --> B[\"Nubes (condensación)\"]; nunca pongas comillas dentro de una etiqueta. Para circuitos o geometría usa un bloque \`\`\`svg con viewBox, fondo claro, trazos negros o de color y textos breves. Nunca más de un diagrama por respuesta.\n\n`;
   s+=`FOTOS\nSi la persona envía una foto, primero di qué ves con precisión (objetos, textos, marcas, valores impresos, colores, estado). Luego responde lo que pregunta y explica cómo funciona lo que aparece. En electrónica identifica componentes y lecturas, y sugiere fallas probables con prudencia; si algo implica riesgo eléctrico, dilo.\n\n`;
   if(lesson) s+=lesson+"\n\n";
   if(voice) s+=`MODO VOZ (manda sobre el formato)\nLa persona te está escuchando en voz alta, como en una llamada. Responde como hablarías: frases cortas y naturales, sin Markdown, sin listas, sin tablas, sin emojis, sin fórmulas escritas (dilas con palabras) y sin diagramas. Entre 40 y 130 palabras, salvo que te pidan más. Termina con una pregunta corta o una invitación a seguir.\n\n`;
@@ -679,17 +682,42 @@ function sanitizeSvg(src){
 }
 let mermaidReady=null, mmdSeq=0;
 function isDarkTheme(){ const t=settings.theme; return ["oscuro","neon","azul","rojo","blanco"].includes(t)||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches); }
-async function renderDiagrams(el){
+// Repara los errores típicos que cometen los modelos al escribir Mermaid (etiquetas sin comillas con paréntesis, comillas tipográficas…)
+function repairMermaid(c){
+  let t=c.replace(/\r/g,"").replace(/[“”«»]/g,'"').replace(/[‘’]/g,"'").replace(/^\s*```\s*mermaid\s*/i,"").replace(/```\s*$/,"").trim();
+  const q=x=>'"'+x.replace(/"/g,"'").trim()+'"';
+  // Aplica un reemplazo sin tocar lo que ya está entre comillas.
+  const safe=(line,re,fn)=>{ const keep=[]; const m=line.replace(/"[^"\n]*"/g,x=>{ keep.push(x); return "\u0001"+(keep.length-1)+"\u0001"; });
+    return m.replace(re,fn).replace(/\u0001(\d+)\u0001/g,(x,i)=>keep[+i]); };
+  return t.split("\n").map(line=>{
+    if(/^\s*(%%|classDef|class |style |linkStyle|click |subgraph|end\b|direction|sequenceDiagram|participant|actor|Note|loop|alt|else|opt|par|rect|autonumber)/.test(line)) return line;
+    line=safe(line,/\|([^|\n"]+?)\|/g,(m,lab)=>"|"+q(lab)+"|");
+    line=safe(line,/([A-Za-z0-9_]+)\[(?!["\[(\u0001])([^\]\n]+?)\]/g,(m,id,lab)=>id+"["+q(lab)+"]");
+    line=safe(line,/([A-Za-z0-9_]+)\((?![("\[\u0001])([^()\n]+?)\)(?!\))/g,(m,id,lab)=>id+"("+q(lab)+")");
+    line=safe(line,/([A-Za-z0-9_]+)\{(?![{"\u0001])([^{}\n]+?)\}/g,(m,id,lab)=>id+"{"+q(lab)+"}");
+    return line;
+  }).join("\n");
+}
+async function mermaidOk(code){ try{ return (await window.mermaid.parse(code,{suppressErrors:true}))!==false; }catch(e){ return false; } }
+function cleanMermaidLeftovers(){ document.querySelectorAll('body > [id^="dmmd"], body > svg[id^="mmd"], body > div > svg[aria-roledescription="error"]').forEach(x=>x.remove()); }
+// Mermaid no tolera dibujos simultáneos: todo pasa por una fila.
+let mmdQueue=Promise.resolve();
+function renderDiagrams(el){ mmdQueue=mmdQueue.then(()=>renderDiagramsNow(el)).catch(()=>{}); return mmdQueue; }
+async function renderDiagramsNow(el){
   const nodes=[...el.querySelectorAll(".diagram.mmd:not([data-done])")]; if(!nodes.length) return;
+  const fail=(n,code)=>{ n.classList.add("fail"); n.innerHTML='<details><summary>📊 David intentó dibujar un diagrama, pero no se pudo. Toca para ver su código.</summary><pre><code>'+esc(code)+'</code></pre></details>'; };
   try{
     if(!mermaidReady) mermaidReady=loadScript("vendor/mermaid.min.js");
     await mermaidReady;
-    window.mermaid.initialize({startOnLoad:false,securityLevel:"strict",theme:isDarkTheme()?"dark":"default",fontFamily:"Inter,-apple-system,Roboto,sans-serif",flowchart:{htmlLabels:false,curve:"basis"}});
-  }catch(e){ nodes.forEach(n=>{ n.dataset.done="1"; n.innerHTML="<pre><code>"+esc(n.dataset.code)+"</code></pre>"; }); return; }
+    window.mermaid.initialize({startOnLoad:false,securityLevel:"strict",suppressErrorRendering:true,theme:isDarkTheme()?"dark":"default",fontFamily:"Inter,-apple-system,Roboto,sans-serif",flowchart:{htmlLabels:false,curve:"basis"}});
+  }catch(e){ nodes.forEach(n=>{ n.dataset.done="1"; fail(n,n.dataset.code); }); return; }
   for(const n of nodes){
     n.dataset.done="1";
-    try{ const {svg}=await window.mermaid.render("mmd"+(++mmdSeq),n.dataset.code); n.innerHTML=svg; }
-    catch(e){ n.innerHTML='<div class="dg-wait">No pude dibujar este diagrama; este es su código:</div><pre><code>'+esc(n.dataset.code)+"</code></pre>"; document.querySelectorAll("#dmmd"+mmdSeq).forEach(x=>x.remove()); }
+    let code=n.dataset.code.trim();
+    if(!(await mermaidOk(code))){ const fixed=repairMermaid(code); if(await mermaidOk(fixed)) code=fixed; else { fail(n,code); cleanMermaidLeftovers(); continue; } }
+    try{ const {svg}=await window.mermaid.render("mmd"+(++mmdSeq),code); n.innerHTML=svg; }
+    catch(e){ fail(n,code); }
+    cleanMermaidLeftovers();
   }
 }
 function setProse(body,md){ body.innerHTML=renderMarkdown(md); tagEpistemic(body); renderDiagrams(body); }

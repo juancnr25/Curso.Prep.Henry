@@ -1,10 +1,10 @@
 {
- "version": "3.2.2",
+ "version": "3.2.3",
  "apk": "3.1.0",
  "files": {
-  "index.html": "55ca9d7c1d74ac40cb0a1d4899a58d1b750b3b87cc5ab268a1f2bcf87b7b0645",
+  "index.html": "1f2f82e716d1f22fd4c47e99e14a7be9f524999c5890d7ab77b6ac1cf895e0c5",
   "manifest.webmanifest": "ad41926ad8806e099be2d0f16eff0417a8341cc8ba14a810b598aeeaa553307c",
-  "sw.js": "b254a3084967b110997938ea508fda1ac1715c803861d7d0b08e0e4052e68efc",
+  "sw.js": "c95cc2ad5d722f4b8f5812663d5c2e37a7d4c880ae3a7146db8e0a7dcb27f73e",
   "icons/apple-touch-icon.png": "f41329728e16043c0edc80d08a4b3298cec0c5ac57b135a7eb7c2a641a31a10b",
   "icons/icon-192.png": "e85bd0eb4ef122ec351aea68bac49b5d97cb137fa66323d2f05057ee2a34e189",
   "icons/icon-512.png": "23a1d979653e72edf45171a99033d3f44b251e84c77c18a0da1ea8eeb211f94e",

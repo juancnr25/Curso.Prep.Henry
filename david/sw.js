@@ -1,5 +1,5 @@
 /* David · service worker (offline-first). Sube VERSION en cada despliegue. */
-const VERSION = 'david-v3.2.2';
+const VERSION = 'david-v3.2.3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/logo.svg', './vendor/katex/katex.min.js', './vendor/katex/katex.min.css'];
 const API = /(generativelanguage\.googleapis\.com|api\.groq\.com)/;
 const CDN = /(fonts\.googleapis\.com|fonts\.gstatic\.com)/;
