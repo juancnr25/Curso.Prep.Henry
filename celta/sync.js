@@ -231,6 +231,36 @@ async function enviar() {
   if (fallo) throw fallo;
 }
 
+/* ---- buzón: libros nuevos que Claude deja para esta clave ----
+   Cada archivo llega cifrado con su propia llave; solo quien tiene tu clave de sincronización recibe esa llave.
+   Un fallo aquí nunca detiene la sincronización: se intenta otra vez más tarde. */
+let buzonT = 0;
+async function buzon() {
+  if (Date.now() - buzonT < 300000) return;
+  const r = await rpc('lector_buzon_ver', {p_space:sp}); if (!r.ok) return;
+  let falta = false;
+  for (const x of r.libros) {
+    const id = 'buzon-' + x.id, vis = 'z:' + x.id;
+    if (await rec(vis)) continue;
+    const st = await rec('b:' + RID(id));                                    // otro equipo ya lo recibió, o lo quitaste
+    if ((st && st.ver) || await A.tieneLibro(id)) { await setRec(vis, 1); continue; }
+    try {
+      estado('ocupado', 'Recibiendo «' + x.t + '»');
+      const q = await fetch(x.url, {cache:'no-store'}); if (!q.ok) throw err('http');
+      const u = new Uint8Array(await q.arrayBuffer()), k = await crypto.subtle.importKey('raw', Uint8Array.from(x.k.match(/../g), h => parseInt(h, 16)), 'AES-GCM', false, ['decrypt']);
+      const z = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:u.slice(0, 12), additionalData:te.encode(x.id)}, k, u.slice(12)));
+      const b = await A.importar(td.decode((await ff()).gunzipSync(z))); b.id = id;
+      // Si ya lo habías cargado a mano, no se repite
+      const fp = await sha(J([b.title, b.units.map(u => [u.num || '', u.title || '', u.sub || '', u.part || '', u.paras])])); let ya = false;
+      for (const c of await recKeys('b:')) { const m = await rec(c); if (m && !m.del && m.meta && m.meta.fp === fp) ya = true; }
+      if (!ya) for (const i of await A.ids()) if (await huella(i) === fp) { ya = true; break; }
+      if (!ya) { await A.ponerLibro(b); await A.refrescar(); A.llego(b.title); }
+      await setRec(vis, 1);
+    } catch (e) { falta = true; console.warn('buzón', x.id, e); }
+  }
+  if (!falta) buzonT = Date.now();
+}
+
 /* ---- ciclo ---- */
 let corriendo = null, otra = false, tmr = 0, sondeo = 0, est = {s:'off', msg:'', t:0};
 function estado(s, msg) { est = {s, msg:msg || '', t: s === 'ok' ? Date.now() : est.t}; A.alCambiar(est); }
@@ -243,7 +273,7 @@ function correr() {
     try { if (est.s !== 'ok') estado('ocupado', 'Sincronizando…'); await conCandado(async () => {
       // Al salir de la app, la página va primero: iOS da muy poco tiempo
       if (document.hidden) for (const id of [...dirty]) { const b = await rec('b:' + RID(id)); if (b && b.ver && !b.del) await mandarPos(id); }
-      await bajar(); await enviar();
+      await bajar(); if (!document.hidden) try { await buzon(); } catch (e) { console.warn('buzón', e); } await enviar();
     }); if (sp === mio) estado('ok'); }
     catch (e) {
       if (sp !== mio) return;
@@ -269,13 +299,13 @@ async function conectar(k, crear) {
   // Reconexión: se vuelve a comparar todo sin tomar como borrado lo que falte aquí
   await delRec('cursor'); for (const p of ['p:', 'n:']) for (const x of await recKeys(p)) await delRec(x);
   const s0 = await rec('s:-'); if (s0) await setRec('s:-', {base:s0.base, pend:s0.pend, w:s0.w}); full = true; dirtyS = true; est.t = 0;
-  arrancar(); return clave;
+  buzonT = 0; arrancar(); return clave;
 }
 return {
   get activa() { return !!sp || !!A.leer(KK); }, get clave() { return clave || A.leer(KK); }, get estado() { return est; }, equipo:DEV,
   iniciar() { return this.lista = this._ini(); },
   async _ini() { const k = A.leer(KK); if (!k) return; clave = k; try { const d = await derivar(k); sp = d.sp; aes = d.aes; } catch (e) { return estado('error', 'Este navegador no permite cifrar los datos.'); } arrancar(); },
-  crear: () => conectar(nueva(), true), conectar: k => conectar(k, false), ahora: () => { full = true; dirtyS = true; return correr(); },
+  crear: () => conectar(nueva(), true), conectar: k => conectar(k, false), ahora: () => { full = true; buzonT = 0; dirtyS = true; return correr(); },
   desconectar() { clearInterval(sondeo); clearTimeout(tmr); tmr = 0; sp = aes = clave = null; A.borrar(KK); dirty.clear(); estado('off'); },
   tocar(que, id) { if (!sp) return; if (que === 's') { dirtyS = true; return pronto(60000); } if (id) dirty.add(id); pronto(que === 'p' ? 2500 : que === 'b' ? 600 : 4000); },
   async quitado(id) { if (!A.leer(KK)) return; if (!sp) await this.lista; if (sp) { await setRec('q:' + RID(id), 1); dirty.delete(id); pronto(300); } },

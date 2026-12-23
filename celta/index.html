@@ -632,7 +632,7 @@ html[data-theme="dark"] .sw.dark{box-shadow:inset 0 0 0 1px #4a4a4e}
 <div id="hint">Toca el borde derecho o izquierdo para pasar página.<br>Toca el centro para abrir el menú.</div>
 
 <script src="vendor/freehand.js?v=1"></script>
-<script src="sync.js?v=1"></script>
+<script src="sync.js?v=2"></script>
 <script>
 (() => {
 'use strict';
@@ -1117,7 +1117,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 addEventListener('pagehide', () => { savePos(); saveFoto(); Ink.flush(); Vida.off(); });
 
 /* ---- vigía: detecta si iOS cerró la app mientras leías ---- */
-const VERSION = 12;
+const VERSION = 13;
 const Vida = (() => {
   const KV = 'lector-viva', KC = 'lector-caidas';
   let log = ls.get(KC) || [];
@@ -2091,6 +2091,7 @@ Sync = window.LectorSync && LectorSync({
   leer: k => ls.get(k), guardar: (k, v) => ls.set(k, v), borrar: k => ls.del(k),
   ids: () => Repo.ids(), libro: id => Repo.get(id), tieneLibro: async id => (await Repo.ids()).includes(id),
   ponerLibro: b => Repo.put(b), refrescar,
+  importar: async t => (await loadImporter()).importFile(new File([t], 'libro.json')), llego: t => flashBig('Libro nuevo en tu biblioteca', t),
   pos: id => ls.get(KP + id),
   // Llega una página más reciente desde otro equipo
   ponerPos(id, R, dev){
