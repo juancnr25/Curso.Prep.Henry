@@ -1,4 +1,4 @@
-const VERSION = 'lector-v10';
+const VERSION = 'lector-v11';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'importers.js?v=3', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/fflate.mjs', 'vendor/freehand.js?v=1', 'tex/grano.png?v=1', 'tex/manchas.png?v=1', 'tex/fibra.png?v=1', 'fonts/literata-latin-400-normal.woff2', 'fonts/literata-latin-500-normal.woff2', 'fonts/literata-latin-600-normal.woff2', 'fonts/literata-latin-400-italic.woff2', 'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-500-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting()));

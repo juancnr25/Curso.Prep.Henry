@@ -29,8 +29,8 @@
   --tex:none 0 0/auto; --page-h:600px; --pad-x:28px; --pad-y:20px;
 }
 html[data-theme="dark"]{
-  --desk:#0d0d0f; --paper:#18181b; --ink:#d9d4ca; --muted:#7c786f; --rule:#2e2d2b;
-  --accent:#d7926b; --panel:rgba(30,30,34,.94); --panel-ink:#e6e1d7; --shadow:0 10px 40px rgba(0,0,0,.6);
+  --desk:#000; --paper:#000; --ink:#d9d4ca; --muted:#8a867c; --rule:#2e2d2b; --line:#29292c;
+  --accent:#d7926b; --panel:#000; --panel-ink:#e6e1d7; --shadow:none; --sh:rgba(255,255,255,.13);
 }
 html[data-theme="paper"]{
   --desk:#3a2e24; --paper:#efe1c3; --ink:#3a2c1d; --muted:#8c7556; --rule:#cdb68e;
@@ -74,7 +74,7 @@ body{font-family:var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavio
 .flow p.fig{text-indent:0;text-align:center;margin:.9em 0;break-inside:avoid;-webkit-column-break-inside:avoid}
 .flow p.fig img{display:block;width:100%;height:auto;max-height:calc(var(--page-h) * .74);object-fit:contain;margin:0 auto}
 .flow p.fig .cap{display:block;font-size:.78em;line-height:1.35;color:var(--muted);font-style:italic;margin-top:.5em;text-align:center}
-html[data-theme="dark"] .flow p.fig img{filter:invert(.88) hue-rotate(180deg)}
+html[data-theme="dark"] .flow p.fig img{filter:invert(1) hue-rotate(180deg)}
 .flow p.first.cap::first-letter{float:left;font-size:3.35em;line-height:.82;padding:.06em .08em 0 0;color:var(--accent);font-weight:500}
 .fullpage{height:var(--page-h);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-after:column;-webkit-column-break-after:always;break-inside:avoid;overflow:hidden}
 .cover h1{font-family:var(--font);font-weight:500;font-size:2.4em;line-height:1.08;margin:0 0 .5em;letter-spacing:-.01em}
@@ -150,7 +150,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .sw{border:2px solid transparent;border-radius:14px;height:64px;cursor:pointer;display:flex;align-items:flex-end;justify-content:center;padding:8px;font:600 12px/1 var(--ui);box-shadow:inset 0 0 0 1px rgba(127,127,127,.3)}
 .sw[aria-pressed=true]{border-color:var(--accent)}
 .sw.light{background:#fff;color:#222}
-.sw.dark{background:#18181b;color:#ddd}
+.sw.dark{background:#000;color:#ddd}
 .sw.paper{background-color:#efe1c3;color:#3a2c1d;background-image:radial-gradient(ellipse,rgba(0,0,0,0) 50%,rgba(120,84,40,.25) 100%)}
 .sizer{display:flex;align-items:center;gap:12px}
 .sizer .a{font-family:Georgia,serif;width:28px;text-align:center;opacity:.8}
@@ -178,7 +178,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
 /* ===== Extras del lector genérico ===== */
 :root{--desk-ink:#26231f;--card:#fff}
-html[data-theme="dark"]{--desk-ink:#e2ddd3;--card:#1f1f23}
+html[data-theme="dark"]{--desk-ink:#e2ddd3;--card:#000}
 html[data-theme="paper"]{--desk-ink:#f1e5ca;--card:#efe1c3}
 .chead .ttl{font-weight:500;font-size:1.55em;line-height:1.2;text-wrap:balance}
 .chead .num + .sub,.chead .ttl + .sub{margin-top:.6em}
@@ -446,6 +446,25 @@ body.pnl #inkbar{transform:translate(-50%,170%);visibility:hidden}
 #hlList .ink-th{display:block;margin-top:6px;max-width:100%;height:auto;max-height:90px;color:var(--panel-ink,inherit)}
 #hlList .ntx{font:14px/1.45 var(--ui);margin-top:6px;opacity:.9;white-space:pre-wrap}
 #hlList .kind{font:600 10.5px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin-bottom:5px}
+
+/* ===== Tema oscuro: negro puro =====
+   En reposo no hay grises ni sombras: hoja, escritorio, barras y paneles van en #000 y los
+   separa una línea fina. Al girar, la hoja se distingue por su borde y un brillo leve. */
+html[data-theme="dark"]{color-scheme:dark}
+html[data-theme="dark"] .sheet::before,html[data-theme="dark"] .sheet.spread::after{display:none}
+html[data-theme="dark"] .leafwrap:not(.quiet)>.sheet,html[data-theme="dark"] .leafback,html[data-theme="dark"] .spreadleaf>.sheet{box-shadow:inset 0 0 0 1px var(--line)}
+html[data-theme="dark"] .leaf .shade{background:linear-gradient(90deg,rgba(255,255,255,.01) 0%,rgba(255,255,255,.13) 100%)}
+html[data-theme="dark"] .leafback .shade{background:linear-gradient(270deg,rgba(255,255,255,.01) 0%,rgba(255,255,255,.1) 100%)}
+html[data-theme="dark"] .under-shade{background:none}
+html[data-theme="dark"] .bar,html[data-theme="dark"] .panel,html[data-theme="dark"] .sheetmenu,html[data-theme="dark"] #busy .card{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 0 0 1px var(--line)}
+html[data-theme="dark"] .card,html[data-theme="dark"] #motiv{box-shadow:inset 0 0 0 1px var(--line)}
+html[data-theme="dark"] #inkbar,html[data-theme="dark"] #selmenu,html[data-theme="dark"] #hint,html[data-theme="dark"] #toast:not(.big){background:#000;box-shadow:0 0 0 1px #3a3a3d}
+html[data-theme="dark"] .bcover{box-shadow:0 0 0 1px var(--line)}
+html[data-theme="dark"] #toast:not(.on),html[data-theme="dark"] .sheetmenu:not(.on){box-shadow:none}
+html[data-theme="dark"] .seg,html[data-theme="dark"] .tabs{background:#000;box-shadow:inset 0 0 0 1px var(--line)}
+html[data-theme="dark"] .seg button[aria-pressed=true],html[data-theme="dark"] #toc .tabs button[aria-pressed=true]{background:#2a2a2d;box-shadow:none}
+html[data-theme="dark"] .ach .a,html[data-theme="dark"] .hc{background-color:rgba(127,127,127,.12)}
+html[data-theme="dark"] .sw.dark{box-shadow:inset 0 0 0 1px #4a4a4e}
 </style>
 </head>
 <body class="lib">
@@ -622,7 +641,7 @@ function applyStyle(){
   r.style.setProperty('--font', FONTS[S.font] || FONTS.literata);
   r.style.setProperty('--pad-x', Math.round(Math.max(20, Math.min(56, innerWidth * 0.065))) + 'px');
   flow.classList.toggle('justify', S.al === 'justify');
-  document.querySelector('meta[name=theme-color]').setAttribute('content', {light:'#e7e5e1', dark:'#0d0d0f', paper:'#3a2e24'}[S.theme]);
+  document.querySelector('meta[name=theme-color]').setAttribute('content', {light:'#e7e5e1', dark:'#000000', paper:'#3a2e24'}[S.theme]);
 }
 
 /* ================= Lector ================= */
@@ -678,7 +697,7 @@ function unitHTML(i){
   u.paras.forEach((p, k) => {
     if (p.charCodeAt(0) === 0xE000) {
       const f = (B.figs || [])[parseInt(p.slice(1), 10)];
-      if (f) { h += `<p data-i="${k}" class="fig"><img src="${esc(f.src)}" alt="${esc(f.alt || f.cap || '')}">${f.cap ? `<span class="cap">${esc(f.cap)}</span>` : ''}</p>`; return; }
+      if (f) { h += `<p data-i="${k}" class="fig"><img decoding="sync"${f.w && f.h ? ` width="${f.w}" height="${f.h}"` : ''} src="${esc(f.src)}" alt="${esc(f.alt || f.cap || '')}">${f.cap ? `<span class="cap">${esc(f.cap)}</span>` : ''}</p>`; return; }
     }
     if (p.charCodeAt(0) === 0xE001) { h += `<p data-i="${k}" class="sh">${HL.markup(i, k, p.slice(1))}</p>`; return; }
     let cls = '';
@@ -707,9 +726,31 @@ function measure(){
 }
 function countPages(){ const f = flow.getBoundingClientRect(), r = flow.querySelector('.end').getBoundingClientRect(); return Math.max(1, Math.floor((r.left - f.left + 2) / (W + GAP)) + 1); }
 function pageOf(el){ const r = el.getClientRects()[0] || el.getBoundingClientRect(); const f = flow.getBoundingClientRect(); return Math.max(0, Math.floor((r.left - f.left + 2) / (W + GAP))); }
+// Las figuras cargan después del texto. Con su tamaño puesto de antemano el capítulo ocupa
+// desde el inicio todas sus páginas; sin él se contaban de menos y se perdía el final.
+function figSizes(book){
+  const todo = (book.figs || []).filter(f => f && f.src && !(f.w && f.h));
+  if (!todo.length) return Promise.resolve();
+  const all = todo.map(f => new Promise(ok => {
+    const im = new Image();
+    im.onload = () => { if (im.naturalWidth && im.naturalHeight) { f.w = im.naturalWidth; f.h = im.naturalHeight; } ok(); };
+    im.onerror = ok; im.src = f.src;
+  }));
+  return Promise.race([Promise.all(all), new Promise(ok => setTimeout(ok, 2500))]);
+}
+// Respaldo: si una figura igual cambia el largo del capítulo al cargar, se recuentan las páginas.
+function recount(){
+  if (!BOOK || cur.u < 0) return;
+  const n = countPages(); if (n === cur.pages) return;
+  const last = cur.last, a = cur.a, d = cur.dirty; cur.pages = n;
+  if (last) { show(n - 1); cur.last = true; }
+  else if (!d && a) goTo(cur.u, a);
+  else show(cur.page);
+}
+flow.addEventListener('load', e => { if (e.target.tagName === 'IMG') recount(); }, true);
 function renderUnit(i){ flow.style.transform = 'translateX(0)'; flow.innerHTML = unitHTML(i); cur.u = i; paraEls = Array.from(flow.querySelectorAll('p[data-i]')); cur.pages = countPages(); }
 function show(page){
-  cur.page = Math.max(0, Math.min(cur.pages - 1, page)); cur.dirty = true;
+  cur.page = Math.max(0, Math.min(cur.pages - 1, page)); cur.dirty = true; cur.last = false;
   flow.style.transform = `translateX(${-cur.page * (W + GAP)}px)`;
   const u = units[cur.u], inf = info[cur.u];
   runR.textContent = u.front ? '' : (inf.part ? inf.part + ' · ' : '') + inf.label;
@@ -756,7 +797,8 @@ function goTo(u, a, opts){
   else if (opts.page != null) page = opts.page;
   else { const A = normA(a), el = paraEls[A.p]; if (el && (A.p > 0 || A.c > 0)) page = A.c > 0 ? charPage(el, Math.min(A.c, Math.max(0, el.textContent.length - 1))) : pageOf(el); }
   show(page);
-  if (a !== 'last' && opts.page == null) { cur.a = normA(a); cur.dirty = false; }
+  if (a === 'last') cur.last = true;
+  else if (opts.page == null) { cur.a = normA(a); cur.dirty = false; }
 }
 const sig = () => [W, H, S.fs, S.font, S.lh, S.al, SPREAD ? 2 : 1].join('|');
 function progress(){ return (before[cur.u] + uChars[cur.u] * ((cur.page + 1) / cur.pages)) / tot; }
@@ -840,7 +882,7 @@ function turn(dir){
   const old = makeLeaf(); stage.appendChild(old.w);
   apply();
   let leaf = old, under = null;
-  if (dir < 0) { leaf = makeLeaf(); stage.appendChild(leaf.w); under = old; under.w.style.zIndex = 4; }
+  if (dir < 0) { leaf = makeLeaf(); stage.appendChild(leaf.w); under = old; under.w.classList.add('quiet'); under.w.style.zIndex = 4; }
   const ushade = document.createElement('div'); ushade.className = 'under-shade';
   ushade.style.gridArea = '1/1'; ushade.style.position = 'relative';
   ushade.style.width = sheet.offsetWidth + 'px'; ushade.style.height = sheet.offsetHeight + 'px';
@@ -887,8 +929,8 @@ function spreadTurn(dir, apply, stage){
   const leaf = document.createElement('div'); leaf.className = 'spreadleaf'; leaf.style.width = w; leaf.style.height = h;
   leaf.append(front, back); stage.appendChild(leaf);
   const fs = front.querySelector('.shade'), bs = back.querySelector('.shade');
-  fs.style.background = `linear-gradient(${fwd ? 90 : 270}deg,rgba(0,0,0,.35) 50%,rgba(0,0,0,0) 85%)`;
-  bs.style.background = `linear-gradient(${fwd ? 270 : 90}deg,rgba(0,0,0,.35) 50%,rgba(0,0,0,0) 85%)`;
+  fs.style.background = `linear-gradient(${fwd ? 90 : 270}deg,var(--sh,rgba(0,0,0,.35)) 50%,rgba(0,0,0,0) 85%)`;
+  bs.style.background = `linear-gradient(${fwd ? 270 : 90}deg,var(--sh,rgba(0,0,0,.35)) 50%,rgba(0,0,0,0) 85%)`;
   const o = {duration:760, easing:'cubic-bezier(.45,.05,.35,1)', fill:'forwards'};
   const end = fwd ? -180 : 180;
   anims.push(leaf.animate([{transform:'rotateY(0deg)'},{transform:`rotateY(${end * .5}deg) translateZ(30px)`, offset:.5},{transform:`rotateY(${end}deg)`}], o));
@@ -908,7 +950,7 @@ function updateUI(){
   $('#pageL').textContent = u.front ? '' : `${cur.page + 1}/${cur.pages}`;
   $('#topSub').textContent = u.front ? (BOOK.author || '') : (inf.part ? inf.part + ' · ' : '') + inf.label;
   if (!scrubbing) { scrub.value = Math.round(p * 1000); scrub.style.setProperty('--v', (p * 100) + '%'); $('#scrubLabel').textContent = ''; }
-  document.querySelectorAll('#tocList button').forEach(b => b.classList.toggle('cur', +b.dataset.u === cur.u || (units[cur.u].cont && +b.dataset.u === chapterStart(cur.u))));
+  document.querySelectorAll('#tocList button').forEach(b => b.classList.toggle('cur', +b.dataset.u === cur.u || !!(units[cur.u].cont && +b.dataset.u === chapterStart(cur.u))));
 }
 function chapterStart(i){ while (i > 0 && units[i].cont) i--; return i; }
 scrub.addEventListener('input', () => {
@@ -1024,7 +1066,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 addEventListener('pagehide', () => { savePos(); saveFoto(); Ink.flush(); Vida.off(); });
 
 /* ---- vigía: detecta si iOS cerró la app mientras leías ---- */
-const VERSION = 10;
+const VERSION = 11;
 const Vida = (() => {
   const KV = 'lector-viva', KC = 'lector-caidas';
   let log = ls.get(KC) || [];
@@ -1052,7 +1094,7 @@ function fontsReady(){
 async function openBook(id, restart){
   const book = await Repo.get(id); if (!book) return false;
   prepare(book);
-  const [fuente] = await Promise.all([fontsReady(), Ink.load(id)]); Ink.sync();
+  const [fuente] = await Promise.all([fontsReady(), Ink.load(id), figSizes(book)]); Ink.sync();
   if (!fuente && document.fonts) document.fonts.ready.then(() => { if (BOOK === book) relayout(); });
   document.title = book.title + ' · Lector';
   $('#topTitle').textContent = book.title; runL.textContent = book.title;

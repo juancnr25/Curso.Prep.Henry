@@ -15,6 +15,21 @@ done
 # Permiso de vibración (respuesta háptica al tocar)
 grep -q 'android.permission.VIBRATE' "$MANIFEST" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' "$MANIFEST"
 
+# Barras del sistema (hora y navegación) en negro, para que el tema oscuro no deje franjas grises
+STYLES="$RES/values/styles.xml"
+grep -q 'android:navigationBarColor' "$STYLES" || python3 - "$STYLES" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+a = '<item name="android:background">@null</item>'
+assert s.count(a) == 1, 'cambió la plantilla de estilos'
+s = s.replace(a, a + """
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@android:color/black</item>""")
+open(p, 'w', encoding='utf-8').write(s)
+PY
+
 # Versión: versionName desde package.json, versionCode crece con cada compilación
 VNAME=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")
 VCODE=${VERSION_CODE:-1}

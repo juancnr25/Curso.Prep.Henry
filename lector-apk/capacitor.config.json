@@ -3,5 +3,5 @@
   "appName": "Lector",
   "webDir": "www",
   "server": { "androidScheme": "https" },
-  "android": { "backgroundColor": "#2b3a30" }
+  "android": { "backgroundColor": "#000000" }
 }
