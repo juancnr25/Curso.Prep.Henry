@@ -74,7 +74,8 @@ body{font-family:var(--ui);-webkit-font-smoothing:antialiased;overscroll-behavio
 .flow p.fig{text-indent:0;text-align:center;margin:.9em 0;break-inside:avoid;-webkit-column-break-inside:avoid}
 .flow p.fig img{display:block;width:100%;height:auto;max-height:calc(var(--page-h) * .74);object-fit:contain;margin:0 auto}
 .flow p.fig .cap{display:block;font-size:.78em;line-height:1.35;color:var(--muted);font-style:italic;margin-top:.5em;text-align:center}
-html[data-theme="dark"] .flow p.fig img{filter:invert(1) hue-rotate(180deg)}
+/* Solo se invierten los dibujos (SVG); las fotos quedan como son */
+html[data-theme="dark"] .flow p.fig img[src^="data:image/svg"]{filter:invert(1) hue-rotate(180deg)}
 .flow p.first.cap::first-letter{float:left;font-size:3.35em;line-height:.82;padding:.06em .08em 0 0;color:var(--accent);font-weight:500}
 .fullpage{height:var(--page-h);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-after:column;-webkit-column-break-after:always;break-inside:avoid;overflow:hidden}
 .cover h1{font-family:var(--font);font-weight:500;font-size:2.4em;line-height:1.08;margin:0 0 .5em;letter-spacing:-.01em}
@@ -1117,7 +1118,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 addEventListener('pagehide', () => { savePos(); saveFoto(); Ink.flush(); Vida.off(); });
 
 /* ---- vigía: detecta si iOS cerró la app mientras leías ---- */
-const VERSION = 13;
+const VERSION = 14;
 const Vida = (() => {
   const KV = 'lector-viva', KC = 'lector-caidas';
   let log = ls.get(KC) || [];
