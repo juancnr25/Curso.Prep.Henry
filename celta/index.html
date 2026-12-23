@@ -192,6 +192,8 @@ body.lib #stage,body.lib #top,body.lib #bottom{visibility:hidden}
 #library{position:fixed;inset:0;z-index:40;overflow:auto;-webkit-overflow-scrolling:touch;color:var(--desk-ink);font-family:var(--ui);display:none;
   padding:calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
 body.lib #library{display:block}
+body.lib .scrim{z-index:50}
+body.lib .panel{z-index:51}
 .libhead{display:flex;align-items:center;gap:10px;max-width:1100px;margin:0 auto 18px}
 .libhead h1{flex:1;margin:0;font:600 28px/1.1 'Literata',Georgia,serif;letter-spacing:-.01em}
 .libhead .ibtn{color:var(--desk-ink)}
@@ -447,6 +449,39 @@ body.pnl #inkbar{transform:translate(-50%,170%);visibility:hidden}
 #hlList .ntx{font:14px/1.45 var(--ui);margin-top:6px;opacity:.9;white-space:pre-wrap}
 #hlList .kind{font:600 10.5px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin-bottom:5px}
 
+/* ===== Sincronización ===== */
+#btnSync{position:relative}
+#btnSync::after{content:"";position:absolute;right:7px;top:8px;width:9px;height:9px;border-radius:50%;background:#8e8e93;display:none}
+#btnSync[data-s=ok]::after{display:block;background:#34c759}
+#btnSync[data-s=ocupado]::after{display:block;background:#0a84ff;animation:late 1s infinite alternate}
+#btnSync[data-s=sinred]::after{display:block;background:#ff9f0a}
+#btnSync[data-s=error]::after{display:block;background:#ff453a}
+@keyframes late{to{opacity:.25}}
+#sync{left:0;right:0;bottom:0;margin:0 auto;max-width:560px;border-radius:20px 20px 0 0;transform:translateY(105%);padding:10px 20px calc(24px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto;font-size:15px;line-height:1.5}
+#sync.on{transform:none}
+#sync h2{font:600 21px/1.2 'Literata',Georgia,serif;margin:4px 0 6px}
+#sync p{margin:0 0 14px;opacity:.82}
+#sync .cl{font:600 20px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em;text-align:center;padding:14px 8px;border-radius:14px;border:1px solid rgba(127,127,127,.4);user-select:all;-webkit-user-select:all;margin:0 0 12px;word-break:break-word}
+#sync input{width:100%;box-sizing:border-box;font:600 17px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.03em;text-align:center;text-transform:uppercase;padding:14px 10px;border-radius:14px;border:1px solid rgba(127,127,127,.45);background:transparent;color:inherit;margin:0 0 10px}
+#sync .b1,#sync .b2{display:block;width:100%;border:0;border-radius:13px;padding:14px;font:600 15px/1.1 var(--ui);cursor:pointer;margin:0 0 10px;background:var(--accent);color:#fff}
+html[data-theme="dark"] #sync .b1{color:#1a1a1a}
+#sync .b2{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px rgba(127,127,127,.4)}
+#sync button:disabled{opacity:.5}
+#sync .two{display:flex;gap:10px}
+#sync .o{display:flex;align-items:center;gap:12px;font-size:12px;opacity:.6;margin:8px 0 16px}
+#sync .o::before,#sync .o::after{content:"";flex:1;height:1px;background:currentColor;opacity:.35}
+#sync .er{color:#e5533d;margin:0 0 10px;opacity:1}
+#sync .er:empty{display:none}
+#sync .es{display:flex;gap:10px;align-items:center;margin:0 0 14px}
+#sync .es i{flex:none;width:10px;height:10px;border-radius:50%;background:#34c759}
+#sync .es[data-s=ocupado] i{background:#0a84ff}#sync .es[data-s=sinred] i{background:#ff9f0a}#sync .es[data-s=error] i{background:#ff453a}
+#sync small{display:block;font-size:12.5px;line-height:1.5;opacity:.65}
+#salto{position:fixed;z-index:26;left:50%;width:max-content;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-180%);visibility:hidden;display:flex;align-items:center;gap:6px;max-width:min(94vw,520px);padding:7px 7px 7px 16px;border-radius:16px;background:rgba(24,24,26,.95);color:#fff;font:14px/1.3 var(--ui);transition:transform .3s cubic-bezier(.3,.7,.3,1),visibility 0s .3s}
+#salto.on{transform:translate(-50%,0);visibility:visible;transition-delay:0s}
+#salto button{flex:none;border:0;border-radius:11px;padding:11px 14px;font:600 14px/1 var(--ui);background:#fff;color:#111;cursor:pointer}
+#salto .x{background:transparent;color:#fff;padding:11px 10px}
+body.lib #salto{display:none}
+
 /* ===== Tema oscuro: negro puro =====
    En reposo no hay grises ni sombras: hoja, escritorio, barras y paneles van en #000 y los
    separa una línea fina. Al girar, la hoja se distingue por su borde y un brillo leve. */
@@ -458,7 +493,7 @@ html[data-theme="dark"] .leafback .shade{background:linear-gradient(270deg,rgba(
 html[data-theme="dark"] .under-shade{background:none}
 html[data-theme="dark"] .bar,html[data-theme="dark"] .panel,html[data-theme="dark"] .sheetmenu,html[data-theme="dark"] #busy .card{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 0 0 1px var(--line)}
 html[data-theme="dark"] .card,html[data-theme="dark"] #motiv{box-shadow:inset 0 0 0 1px var(--line)}
-html[data-theme="dark"] #inkbar,html[data-theme="dark"] #selmenu,html[data-theme="dark"] #hint,html[data-theme="dark"] #toast:not(.big){background:#000;box-shadow:0 0 0 1px #3a3a3d}
+html[data-theme="dark"] #inkbar,html[data-theme="dark"] #selmenu,html[data-theme="dark"] #hint,html[data-theme="dark"] #salto,html[data-theme="dark"] #toast:not(.big){background:#000;box-shadow:0 0 0 1px #3a3a3d}
 html[data-theme="dark"] .bcover{box-shadow:0 0 0 1px var(--line)}
 html[data-theme="dark"] #toast:not(.on),html[data-theme="dark"] .sheetmenu:not(.on){box-shadow:none}
 html[data-theme="dark"] .seg,html[data-theme="dark"] .tabs{background:#000;box-shadow:inset 0 0 0 1px var(--line)}
@@ -473,6 +508,7 @@ html[data-theme="dark"] .sw.dark{box-shadow:inset 0 0 0 1px #4a4a4e}
 <main id="library">
   <div class="libhead">
     <h1>Biblioteca</h1>
+    <button class="ibtn" id="btnSync" aria-label="Sincronizar equipos"><svg viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.02A4 4 0 0 1 17.5 18.5z"/></svg></button>
     <button class="ibtn" id="btnStats" aria-label="Estadísticas"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
     <button class="ibtn" id="libSet" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 19 9.5 5h1L16 19M6.2 14h7.6"/><path d="M17 19l2.5-6.5h.5L22.5 19M18 17h3.8" stroke-width="1.5"/></svg></button>
     <button class="addbtn" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>
@@ -590,10 +626,13 @@ html[data-theme="dark"] .sw.dark{box-shadow:inset 0 0 0 1px #4a4a4e}
   <div class="sthead"><button class="ibtn" id="stBack" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Tu lectura</h1></div>
   <div id="stBody"></div>
 </section>
+<section class="panel" id="sync" aria-label="Sincronizar equipos"><div class="grab"></div><div id="syncBody"></div></section>
+<div id="salto" role="status"><span></span><button class="ir"></button><button class="x" aria-label="Cerrar">✕</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="hint">Toca el borde derecho o izquierdo para pasar página.<br>Toca el centro para abrir el menú.</div>
 
 <script src="vendor/freehand.js?v=1"></script>
+<script src="sync.js?v=1"></script>
 <script>
 (() => {
 'use strict';
@@ -603,7 +642,10 @@ const FONTS = {literata:"'Literata', Georgia, 'Iowan Old Style', serif", garamon
 let GAP = 48, SPREAD = false;
 const wantSpread = () => S.layout === 'two' ? innerWidth >= 600 : S.layout === 'one' ? false : (innerWidth >= 900 && innerWidth > innerHeight);
 const KS = 'lector-ajustes', KP = 'lector-pos-';
-const ls = { get(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e) { return null; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }, del(k){ try { localStorage.removeItem(k); } catch(e) {} } };
+let Sync = null;
+// Cada guardado avisa a la sincronización qué cambió
+function aviso(k){ if (!Sync) return; if (k.startsWith(KP)) Sync.tocar('p', k.slice(KP.length)); else if (k.startsWith('lector-hl-')) Sync.tocar('n', k.slice(10)); else if (k === 'lector-stats') Sync.tocar('s'); }
+const ls = { get(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e) { return null; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} aviso(k); }, del(k){ try { localStorage.removeItem(k); } catch(e) {} } };
 
 /* ================= Repositorio (IndexedDB) ================= */
 const Repo = (() => {
@@ -618,10 +660,11 @@ const Repo = (() => {
   return {
     put: book => tx(['books','shelf'], 'readwrite', t => { t.objectStore('books').put(book); t.objectStore('shelf').put({id:book.id, title:book.title, author:book.author || '', cover:book.cover || null, added:book.added, chars:book.chars, source:book.source || ''}); }),
     list: () => tx(['shelf'], 'readonly', t => req(t.objectStore('shelf').getAll())),
+    ids: () => tx(['shelf'], 'readonly', t => req(t.objectStore('shelf').getAllKeys())),
     get: id => tx(['books'], 'readonly', t => req(t.objectStore('books').get(id))),
     del: id => tx(['books','shelf','notes'], 'readwrite', t => { t.objectStore('books').delete(id); t.objectStore('shelf').delete(id); t.objectStore('notes').delete(id); }),
     getInk: id => tx(['notes'], 'readonly', t => req(t.objectStore('notes').get(id))),
-    putInk: rec => tx(['notes'], 'readwrite', t => { t.objectStore('notes').put(rec); }),
+    putInk: rec => tx(['notes'], 'readwrite', t => { t.objectStore('notes').put(rec); }).then(() => { if (Sync) Sync.tocar('n', rec.id); }),
   };
 })();
 
@@ -802,7 +845,15 @@ function goTo(u, a, opts){
 }
 const sig = () => [W, H, S.fs, S.font, S.lh, S.al, SPREAD ? 2 : 1].join('|');
 function progress(){ return (before[cur.u] + uChars[cur.u] * ((cur.page + 1) / cur.pages)) / tot; }
-function savePos(){ if (!BOOK || cur.u < 0) return; ls.set(KP + BOOK.id, {u:cur.u, a:getAnchor(), pg:cur.page, sig:sig(), f:progress(), t:Date.now()}); clearTimeout(fotoT); fotoT = setTimeout(saveFoto, 1200); }
+// t = última vez que cambiaste de página (la usa la sincronización); o = última vez que abriste el libro
+let movido = false;
+function savePos(quieto){
+  if (!BOOK || cur.u < 0) return;
+  const a = getAnchor(), o = ls.get(KP + BOOK.id) || {}, q = normA(o.a), igual = quieto === true || (o.u === cur.u && q.p === a.p && q.c === a.c), now = Date.now();
+  if (!igual) movido = true;
+  ls.set(KP + BOOK.id, {u:cur.u, a, pg:cur.page, sig:sig(), f:progress(), t: igual ? o.t || 1 : now, o:now});
+  clearTimeout(fotoT); fotoT = setTimeout(saveFoto, 1200);
+}
 let fotoT = 0;
 function saveFoto(){
   clearTimeout(fotoT); if (!BOOK || cur.u < 0) return;
@@ -822,7 +873,7 @@ function relayout(){
   const s0 = sig(), p0 = cur.page, n0 = cur.pages, u0 = cur.u, d0 = cur.dirty;
   applyStyle(); measure(); renderUnit(u);
   if (u === u0 && sig() === s0 && cur.pages === n0) { show(p0); cur.a = a; cur.dirty = d0; } else goTo(u, a);
-  savePos();
+  savePos(true);
 }
 function locate(frac){
   const target = frac * tot;
@@ -1066,7 +1117,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 addEventListener('pagehide', () => { savePos(); saveFoto(); Ink.flush(); Vida.off(); });
 
 /* ---- vigía: detecta si iOS cerró la app mientras leías ---- */
-const VERSION = 11;
+const VERSION = 12;
 const Vida = (() => {
   const KV = 'lector-viva', KC = 'lector-caidas';
   let log = ls.get(KC) || [];
@@ -1106,8 +1157,8 @@ async function openBook(id, restart){
   if (p && p.off != null) { const L = locate(p.off / tot); p = {u:L.u, a:L.a}; }
   if (!p || !(p.u >= 0 && p.u < units.length)) p = {u: book.units.length ? 1 : 0, a:0};
   goTo(p.u, p.a || 0, {force:true, page: p.sig === sig() ? p.pg : null});
-  hideFoto();
-  savePos(); Stats.start();
+  hideFoto(); movido = false;
+  savePos(!restart); Stats.start();
   ls.set('lector-ultimo', id);
   if (!(history.state && history.state.book)) history.pushState({book:id}, '');
   let seen = ls.get('lector-hint'); if (!seen) { ls.set('lector-hint', 1); const h = $('#hint'); setTimeout(() => h.classList.add('on'), 400); setTimeout(() => h.classList.remove('on'), 4200); }
@@ -1133,7 +1184,7 @@ let shelfCache = [];
 async function renderShelf(){
   let list = [];
   try { list = await Repo.list(); } catch(e) {}
-  list.forEach(b => { const p = ls.get(KP + b.id); b._f = p && p.f || 0; b._t = p && p.t || b.added; });
+  list.forEach(b => { const p = ls.get(KP + b.id); b._f = p && p.f || 0; b._t = p && Math.max(p.o || 0, p.t || 0) || b.added; });
   list.sort((a, b) => b._t - a._t);
   shelfCache = list;
   $('#empty').hidden = list.length > 0;
@@ -1154,8 +1205,8 @@ $('#bookMenu').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const act = b.dataset.act, id = menuId; closePanels();
   if (act === 'open') openBook(id);
-  else if (act === 'restart') { ls.del(KP + id); openBook(id, true); }
-  else if (act === 'delete') { const t = (shelfCache.find(x => x.id === id) || {}).title; if (confirm(`¿Quitar "${t}" de la biblioteca? Se borra de este dispositivo.`)) { await Repo.del(id); ls.del(KP + id); renderShelf(); } }
+  else if (act === 'restart') { ls.set(KP + id, {t:1}); openBook(id, true); }
+  else if (act === 'delete') { const t = (shelfCache.find(x => x.id === id) || {}).title; if (confirm(Sync && Sync.activa ? `¿Quitar "${t}" de todos tus equipos? Se borran también sus subrayados y notas.` : `¿Quitar "${t}" de la biblioteca? Se borra de este dispositivo.`)) { await Repo.del(id); ls.del(KP + id); ls.del('lector-hl-' + id); if (Sync) await Sync.quitado(id); renderShelf(); } }
 });
 
 /* ---- importar ---- */
@@ -1180,6 +1231,7 @@ async function importFiles(files){
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e) {}
     } catch (e) { errors.push(`${f.name}: ${e && e.message || e}`); }
   }
+  if (Sync && lastId) Sync.tocar('b');
   await renderShelf();
   if (errors.length) { st.textContent = ''; bar.style.width = '0'; err.textContent = errors.join('\n'); ok.hidden = false; buzz(30); }
   else { busy.classList.remove('on'); if (files.length === 1 && lastId) openBook(lastId); }
@@ -1411,7 +1463,16 @@ const Stats = (() => {
     save(); render();
   });
   $('#stBody').addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) return; const host = t.closest('.card').querySelector('.tip'); if (host) host.textContent = t.dataset.tip; });
-  return {act, start, onTurn, renderStrip, open, close, isDone: id => !!ST.done[id]};
+  // para la sincronización
+  const COPIA = () => JSON.parse(JSON.stringify({days:ST.days, books:ST.books, done:ST.done, goals:ST.goals, best:ST.best || 0, ach:ST.ach}));
+  function poner(o){ Object.assign(ST, o); ST.goals = Object.assign({daily:20, week:5, year:12}, ST.goals); save(); if (document.body.classList.contains('st')) render(); else if (document.body.classList.contains('lib')) renderStrip(); }
+  function renombrar(a, b){
+    const x = ST.books[a], y = ST.books[b];
+    if (x) { ST.books[b] = y ? Object.assign({}, y, {s:(y.s || 0) + (x.s || 0), w:(y.w || 0) + (x.w || 0)}) : x; delete ST.books[a]; }
+    if (ST.done[a]) { ST.done[b] = ST.done[b] || ST.done[a]; delete ST.done[a]; }
+    save();
+  }
+  return {act, start, onTurn, renderStrip, open, close, copia:COPIA, poner, renombrar, isDone: id => !!ST.done[id]};
 })();
 $('#btnStats').addEventListener('click', () => Stats.open());
 $('#stBack').addEventListener('click', () => Stats.close());
@@ -1543,7 +1604,7 @@ const HL = (() => {
     const hl = b.dataset.tab === 'hl'; $('#tocList').hidden = hl; $('#hlList').hidden = !hl; if (hl) renderList();
   });
   return {segs: selSegments, markup, add, addSeg, attachNote, detachNote, offsetIn, openFor, recolor, remove, renderList, groupText, rerender,
-    all: () => list().slice(), setAll: a => write(a), group: g => list().filter(h => h.g === g), byId: id => list().find(h => h.id === id),
+    all: () => list().slice(), setAll: a => write(a), soltar: () => { cacheId = null; cache = null; }, group: g => list().filter(h => h.g === g), byId: id => list().find(h => h.id === id),
     get target(){ return target; }, mode:null};
 })();
 
@@ -1697,6 +1758,8 @@ const Ink = (() => {
   }
   function save(){ clearTimeout(saveT); const d = data; saveT = setTimeout(() => { saveT = 0; Repo.putInk(d).catch(() => flash('No se pudo guardar la escritura')); }, 350); }
   function flush(){ if (saveT) { clearTimeout(saveT); saveT = 0; Repo.putInk(data).catch(() => {}); } }
+  const peek = () => ({ink:data.ink, notes:data.notes});
+  function adopt(o){ data.ink = o.ink; data.notes = o.notes; undo = []; lastStroke = null; updUndo(); clearTimeout(saveT); saveT = 0; return Repo.putInk(data); }
   function snap(){ undo.push(JSON.stringify({ink:data.ink, notes:data.notes, hl:HL.all()})); if (undo.length > 40) undo.shift(); updUndo(); }
   function undoOne(){ const s = undo.pop(); if (!s) return; const o = JSON.parse(s); data.ink = o.ink; data.notes = o.notes; HL.setAll(o.hl); save(); HL.rerender(); updUndo(); buzz(8); }
   function updUndo(){ const b = $('#inkUndo'); if (b) b.disabled = !undo.length; }
@@ -1941,7 +2004,7 @@ const Ink = (() => {
   });
   $('#btnInk').addEventListener('click', () => { setUI(false); bar_(!barOn); if (barOn && !ls.get('lector-tip-pen')) { ls.set('lector-tip-pen', 1); flashBig('Escribe con el Apple Pencil', 'Una línea recta debajo del texto se vuelve subrayado. Con el marcador, resaltas.'); } });
 
-  return {load, save, flush, render, sync, fingerOn, busy: () => !!drawing || Date.now() < penUntil, bar: bar_, colorCss, groups, thumb, dropGroup, note, putNote, dropNote, noteThumb, strokeD, pathTag, decode, bbox, snap,
+  return {peek, adopt, load, save, flush, render, sync, fingerOn, busy: () => !!drawing || Date.now() < penUntil, bar: bar_, colorCss, groups, thumb, dropGroup, note, putNote, dropNote, noteThumb, strokeD, pathTag, decode, bbox, snap,
     get data(){ return data; }};
 })();
 function flashBig(a, b){ const t = $('#toast'); t.innerHTML = `<b>${esc(a)}</b><span>${esc(b)}</span>`; t.classList.remove('big'); t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 4200); }
@@ -2014,7 +2077,94 @@ const Notes = (() => {
   return {open, close, get open_(){ return box.classList.contains('on'); }};
 })();
 
-window.__lectorTest = {Dict, HL, Ink, Notes, S, cur: () => cur, goTo, turn, pageClone, saveFoto, paraEls: () => paraEls};
+/* ================= Sincronizar equipos ================= */
+const crudo = o => JSON.parse(JSON.stringify(o));
+const abierto = id => !!BOOK && BOOK.id === id;
+let refrT = 0;
+const refrescar = () => { clearTimeout(refrT); refrT = setTimeout(() => { if (document.body.classList.contains('lib')) renderShelf(); }, 250); };
+let saltoFn = null, saltoT = 0;
+function salto(txt, boton, fn){ const e = $('#salto'); e.firstElementChild.textContent = txt; e.querySelector('.ir').textContent = boton; saltoFn = fn; e.classList.add('on'); clearTimeout(saltoT); saltoT = setTimeout(cerrarSalto, 15000); }
+function cerrarSalto(){ $('#salto').classList.remove('on'); saltoFn = null; clearTimeout(saltoT); }
+$('#salto').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const f = saltoFn; cerrarSalto(); if (b.classList.contains('ir') && f) f(); });
+function irA(x){ if (!BOOK) return; finishAnims(); hideSel(); goTo(x.u, x.a); savePos(); }
+Sync = window.LectorSync && LectorSync({
+  leer: k => ls.get(k), guardar: (k, v) => ls.set(k, v), borrar: k => ls.del(k),
+  ids: () => Repo.ids(), libro: id => Repo.get(id), tieneLibro: async id => (await Repo.ids()).includes(id),
+  ponerLibro: b => Repo.put(b), refrescar,
+  pos: id => ls.get(KP + id),
+  // Llega una página más reciente desde otro equipo
+  ponerPos(id, R, dev){
+    const L = ls.get(KP + id) || {}, N = {t:R.t, f:R.f, o:L.o}; for (const k of ['u', 'a', 'off']) if (R[k] != null) N[k] = R[k];
+    if (!abierto(id) || cur.u < 0) { ls.set(KP + id, N); refrescar(); return; }
+    if (R.u == null || R.u >= units.length) return;
+    const antes = {u:cur.u, a:getAnchor()}, A = normA(R.a);
+    if (dev === null || (antes.u === R.u && antes.a.p === A.p && antes.a.c === A.c)) { ls.set(KP + id, Object.assign(L, {t:R.t})); return; }
+    const en = dev === 'otro equipo' ? 'En otro equipo' : `En tu ${dev}`;
+    if (!movido && !Ink.busy() && !Notes.open_) {
+      ls.set(KP + id, Object.assign(L, {t:R.t})); finishAnims(); goTo(R.u, A); savePos(true);
+      salto(`${en} llegaste hasta aquí (${Math.round((R.f || 0) * 100)} %)`, 'Volver', () => irA(antes));
+    } else salto(`${en} vas en el ${Math.round((R.f || 0) * 100)} %`, 'Ir ahí', () => irA(R));
+  },
+  ocupado: id => abierto(id) && (Ink.busy() || Notes.open_ || getComputedStyle($('#selmenu')).display !== 'none'),
+  async notas(id){ const i = abierto(id) ? Ink.peek() : await Repo.getInk(id) || {}; return crudo({hl:ls.get('lector-hl-' + id) || [], ink:i.ink || [], notes:i.notes || []}); },
+  async ponerNotas(id, M){
+    ls.set('lector-hl-' + id, M.hl); HL.soltar();
+    if (!abierto(id)) return Repo.putInk({id, ink:M.ink, notes:M.notes});
+    const p = Ink.adopt({ink:M.ink, notes:M.notes}); HL.rerender(); if ($('#toc').classList.contains('on')) HL.renderList(); await p;
+  },
+  stats: () => Stats.copia(), ponerStats: o => Stats.poner(o),
+  statsVacio: () => ({days:{}, books:{}, done:{}, goals:{daily:20, week:5, year:12}, best:0, ach:{}}),
+  async quitarLibro(id){
+    const b = shelfCache.find(x => x.id === id), t = b && b.title, hay = (await Repo.ids()).includes(id);
+    if (abierto(id)) closeBook(true);
+    await Repo.del(id); ls.del(KP + id); ls.del('lector-hl-' + id); HL.soltar(); refrescar();
+    if (hay && t) flash(`«${t}» se quitó desde otro equipo`);
+  },
+  // El mismo libro existía aquí con otro código: pasa a usar el de la nube, con sus notas y su avance
+  async renombrar(a, b){
+    if (abierto(a)) { savePos(); Ink.flush(); }
+    const bk = await Repo.get(a), i = abierto(a) ? crudo(Ink.peek()) : await Repo.getInk(a), hl = ls.get('lector-hl-' + a), p = ls.get(KP + a);
+    bk.id = b; await Repo.put(bk); if (i) await Repo.putInk({id:b, ink:i.ink || [], notes:i.notes || []});
+    if (hl) ls.set('lector-hl-' + b, hl); if (p) ls.set(KP + b, p); Stats.renombrar(a, b);
+    if (ls.get('lector-ultimo') === a) ls.set('lector-ultimo', b);
+    if (abierto(a)) { BOOK.id = b; await Ink.load(b); }
+    HL.soltar(); await Repo.del(a); ls.del('lector-hl-' + a); ls.del(KP + a); refrescar();
+  },
+  alCambiar(){ pintarSync(); },
+});
+let syncErr = '', syncOcup = false;
+const hace = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : `a las ${new Date(t).toLocaleTimeString('es-PE', {hour:'2-digit', minute:'2-digit'})}`; };
+function syncTxt(){ const e = Sync.estado; return e.s === 'ok' ? `Todo al día, ${hace(e.t)}` : e.msg || 'Conectando…'; }
+function pintarSync(){
+  if (!Sync) return;
+  const on = Sync.activa, e = Sync.estado; $('#btnSync').dataset.s = on ? e.s : '';
+  $('#libfoot').textContent = on ? `Tus libros se guardan aquí y, cifrados, en tu Supabase. ${syncTxt()}.`.replace('..', '.') : 'Tus libros se guardan solo en este dispositivo. Toca la nube para tenerlos en todos tus equipos.';
+  const B = $('#syncBody'); if (!$('#sync').classList.contains('on')) return;
+  if (on) {
+    if (B.dataset.v !== 'on') { B.dataset.v = 'on'; B.innerHTML = `<h2>Equipos sincronizados</h2><div class="es"><i></i><span></span></div><p>Escribe esta clave en tus otros equipos. Desde ahí se copian tus libros, la página en la que vas, subrayados, notas y estadísticas.</p><div class="cl"></div><div class="two"><button class="b1" data-y="copiar">Copiar clave</button><button class="b2" data-y="ahora">Sincronizar ahora</button></div><button class="b2" data-y="fuera">Desconectar este equipo</button><small>Guarda la clave: quien la tenga puede leer tus libros y notas, y sin ella nadie puede recuperarlos de la nube. Al desconectar, tus libros se quedan en este equipo.</small>`; }
+    B.querySelector('.cl').textContent = Sync.clave || ''; B.querySelector('.es').dataset.s = e.s; B.querySelector('.es span').textContent = syncTxt();
+  } else {
+    if (B.dataset.v !== 'off') { B.dataset.v = 'off'; B.innerHTML = `<h2>Sincroniza tus equipos</h2><p>Tus libros, la página en la que vas, subrayados, notas y estadísticas, iguales en tu iPad, tus celulares y tu PC.</p><button class="b1" data-y="crear">Crear mi clave</button><div class="o">o, si ya la creaste en otro equipo</div><input id="syncK" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Clave de sincronización"><p class="er"></p><button class="b2" data-y="conectar">Conectar con esta clave</button><small>Sin correo ni contraseña. Todo se cifra en tu equipo antes de subir.</small>`; }
+    B.querySelector('.er').textContent = syncErr; B.querySelectorAll('button').forEach(b => b.disabled = syncOcup);
+  }
+}
+async function syncUsar(fn){ syncErr = ''; syncOcup = true; pintarSync(); try { await fn(); } catch(e) { syncErr = e.code === 'red' ? 'No hay conexión con Supabase. Revisa tu internet.' : e.message; } syncOcup = false; pintarSync(); }
+if (Sync) {
+  $('#btnSync').addEventListener('click', () => { syncErr = ''; openPanel('#sync'); pintarSync(); });
+  $('#syncBody').addEventListener('click', async e => {
+    const b = e.target.closest('[data-y]'); if (!b) return; const y = b.dataset.y;
+    if (y === 'crear') syncUsar(() => Sync.crear());
+    else if (y === 'conectar') syncUsar(() => Sync.conectar($('#syncK').value));
+    else if (y === 'ahora') Sync.ahora();
+    else if (y === 'copiar') { try { await navigator.clipboard.writeText(Sync.clave); flash('Clave copiada'); } catch(_) { const g = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#syncBody .cl')); g.removeAllRanges(); g.addRange(rg); flash('Mantén presionada la clave para copiarla'); } }
+    else if (y === 'fuera' && confirm('¿Desconectar este equipo? Tus libros y notas se quedan aquí, pero dejan de sincronizarse.')) { Sync.desconectar(); pintarSync(); }
+  });
+  $('#syncBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'syncK') { e.target.blur(); syncUsar(() => Sync.conectar(e.target.value)); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) movido = false; }, true);
+  setInterval(() => { if ($('#sync').classList.contains('on') || document.body.classList.contains('lib')) pintarSync(); }, 20000);
+}
+
+window.__lectorTest = {Sync, Repo, Stats, Dict, HL, Ink, Notes, S, cur: () => cur, goTo, turn, pageClone, saveFoto, paraEls: () => paraEls};
 
 /* ================= Inicio ================= */
 applyStyle(); syncControls();
@@ -2027,7 +2177,7 @@ applyStyle(); syncControls();
   if (last && await openBook(last).catch(() => false)) { if (ligero) { syncControls(); flashBig('Cambié el efecto de página a Deslizar', 'iOS cerró el lector dos veces por falta de memoria. Puedes volver a Hoja 3D en Ajustes.'); } return; }
   hideFoto(); document.body.classList.add('lib'); ls.del('lector-ultimo');
   await renderShelf();
-})();
+})().finally(() => { pintarSync(); if (Sync) Sync.iniciar(); });
 if ('serviceWorker' in navigator && !window.Capacitor) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();
 </script>
