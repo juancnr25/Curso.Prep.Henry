@@ -1,7 +1,7 @@
-const VERSION = 'lector-v9';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'importers.js?v=3', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/fflate.mjs', 'vendor/freehand.js?v=1', 'fonts/literata-latin-400-normal.woff2', 'fonts/literata-latin-500-normal.woff2', 'fonts/literata-latin-600-normal.woff2', 'fonts/literata-latin-400-italic.woff2', 'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-500-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'lector-v10';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'importers.js?v=3', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/fflate.mjs', 'vendor/freehand.js?v=1', 'tex/grano.png?v=1', 'tex/manchas.png?v=1', 'tex/fibra.png?v=1', 'fonts/literata-latin-400-normal.woff2', 'fonts/literata-latin-500-normal.woff2', 'fonts/literata-latin-600-normal.woff2', 'fonts/literata-latin-400-italic.woff2', 'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-500-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('lector-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -20,10 +20,11 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
-  // Página: red primero (para recibir actualizaciones), caché si no hay conexión
+  // Página: copia guardada primero, así abre al instante aunque la señal sea mala.
+  // Las versiones nuevas llegan con este archivo (VERSION) y se usan en la siguiente apertura.
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(x => x.put('index.html', c)); return r; })
-      .catch(() => caches.match('index.html')));
+    if (!/\/(index\.html)?$/.test(url.pathname)) return;
+    e.respondWith(caches.open(VERSION).then(c => c.match('index.html')).then(hit => hit || fetch(req)));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
