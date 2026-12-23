@@ -633,7 +633,7 @@ html[data-theme="dark"] .sw.dark{box-shadow:inset 0 0 0 1px #4a4a4e}
 <div id="hint">Toca el borde derecho o izquierdo para pasar página.<br>Toca el centro para abrir el menú.</div>
 
 <script src="vendor/freehand.js?v=1"></script>
-<script src="sync.js?v=2"></script>
+<script src="sync.js?v=3"></script>
 <script>
 (() => {
 'use strict';
@@ -645,7 +645,7 @@ const wantSpread = () => S.layout === 'two' ? innerWidth >= 600 : S.layout === '
 const KS = 'lector-ajustes', KP = 'lector-pos-';
 let Sync = null;
 // Cada guardado avisa a la sincronización qué cambió
-function aviso(k){ if (!Sync) return; if (k.startsWith(KP)) Sync.tocar('p', k.slice(KP.length)); else if (k.startsWith('lector-hl-')) Sync.tocar('n', k.slice(10)); else if (k === 'lector-stats') Sync.tocar('s'); }
+function aviso(k){ if (!Sync) return; if (k.startsWith(KP)) Sync.tocar('p', k.slice(KP.length)); else if (k.startsWith('lector-hl-')) Sync.tocar('n', k.slice(10)); else if (k === 'lector-stats2') Sync.tocar('s'); }
 const ls = { get(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e) { return null; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} aviso(k); }, del(k){ try { localStorage.removeItem(k); } catch(e) {} } };
 
 /* ================= Repositorio (IndexedDB) ================= */
@@ -920,6 +920,7 @@ function makeLeaf(){
 }
 function turn(dir){
   if (!BOOK) return;
+  Stats.tick();
   hideSel();
   finishAnims();
   let tu = cur.u, tp = cur.page + dir;
@@ -1118,7 +1119,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 addEventListener('pagehide', () => { savePos(); saveFoto(); Ink.flush(); Vida.off(); });
 
 /* ---- vigía: detecta si iOS cerró la app mientras leías ---- */
-const VERSION = 14;
+const VERSION = 15;
 const Vida = (() => {
   const KV = 'lector-viva', KC = 'lector-caidas';
   let log = ls.get(KC) || [];
@@ -1167,7 +1168,7 @@ async function openBook(id, restart){
 }
 function closeBook(fromPop){
   if (fromPop !== true && history.state && history.state.book) { setUI(false); closePanels(); history.back(); return; }
-  savePos(); finishAnims(); setUI(false); closePanels(); Ink.flush(); Ink.bar(false);
+  Stats.salir(); savePos(); finishAnims(); setUI(false); closePanels(); Ink.flush(); Ink.bar(false);
   BOOK = null; ls.del('lector-ultimo'); hideSel(); Ink.render(); Ink.sync();
   document.title = 'Lector';
   document.body.classList.add('lib');
@@ -1264,54 +1265,85 @@ async function migrate(){
 
 /* ================= Estadísticas, metas y logros ================= */
 const Stats = (() => {
-  const KST = 'lector-stats';
-  const ST = Object.assign({days:{}, books:{}, done:{}, goals:{daily:20, week:5, year:12}, best:0, ach:{}}, ls.get(KST) || {});
-  ST.goals = Object.assign({daily:20, week:5, year:12}, ST.goals || {});
-  const save = () => ls.set(KST, ST);
+  /* Cada equipo guarda SOLO su propio tiempo en D.eq[equipo]; el total es la suma de los equipos.
+     Al sincronizar se toma el valor mayor de cada contador, así repetir una sincronización nunca suma dos veces. */
+  const KST = 'lector-stats2';
+  const META = {daily:20, week:5, year:12, t:0};
+  const YO = ls.get('lector-equipo') || (() => { const x = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); ls.set('lector-equipo', x); return x; })();
+  const D = Object.assign({eq:{}, hist:null, usa:{v:false, t:0}, done:{}, goals:Object.assign({}, META), ach:{}}, ls.get(KST) || (() => {
+    // Primera vez con esta versión: el registro anterior podía tener tiempo de más. Se guarda aparte y no se suma.
+    const v = ls.get('lector-stats'); if (!v) return {};
+    return {hist:{days:v.days || {}, books:v.books || {}}, done:v.done || {}, goals:Object.assign({}, META, v.goals)};
+  })());
+  const ST = {days:{}, books:{}, done:{}, goals:{}, ach:{}};
+  const yo = () => D.eq[YO] || (D.eq[YO] = {n:'', days:{}, books:{}});
+  function vista(){
+    ST.days = {}; ST.books = {}; ST.done = D.done; ST.goals = D.goals; ST.ach = D.ach;
+    for (const f of [...Object.values(D.eq), ...(D.usa.v && D.hist ? [D.hist] : [])]) {
+      for (const [k, x] of Object.entries(f.days || {})) { const d = ST.days[k] || (ST.days[k] = {s:0, p:0, w:0, h:new Array(24).fill(0)}); d.s += x.s || 0; d.p += x.p || 0; d.w += x.w || 0; (x.h || []).forEach((v, i) => d.h[i] += v || 0); }
+      for (const [k, x] of Object.entries(f.books || {})) { const b = ST.books[k] || (ST.books[k] = {s:0, w:0}); b.s += x.s || 0; b.w += x.w || 0; }
+    }
+  }
+  vista();
+  const save = () => { vista(); ls.set(KST, D); };
   const pad = n => String(n).padStart(2, '0');
   const dk = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-  const day = (k = dk()) => ST.days[k] || (ST.days[k] = {s:0, p:0, w:0, h:new Array(24).fill(0)});
+  const day = (k = dk()) => ST.days[k] || {s:0, p:0, w:0, h:new Array(24).fill(0)};
   const DIAS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'], MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-  const fmtMin = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)} min`; };
+  const fmtMin = s => { const m = Math.floor(s / 60); return s > 0 && m < 1 ? 'menos de 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)} min`; };
   const fmtNum = n => Math.round(n).toLocaleString('es-PE');
-  let lastAct = 0, lastTick = 0;
-  const IDLE = 5 * 60000;
 
-  /* --- registro de tiempo --- */
-  function act(){ lastAct = Date.now(); }
-  function start(){ lastTick = Date.now(); act(); }
-  function tick(){
-    const now = Date.now(), dt = Math.min(15, (now - (lastTick || now)) / 1000); lastTick = now;
-    if (!BOOK || document.hidden || document.body.classList.contains('lib') || document.body.classList.contains('st') || now - lastAct > IDLE || dt <= 0) return;
-    const d = day(), goal = ST.goals.daily * 60, before = d.s;
-    d.s += dt; d.h[new Date().getHours()] += dt;
-    const b = ST.books[BOOK.id] || (ST.books[BOOK.id] = {s:0, w:0, first:dk()});
-    b.s += dt; b.last = dk();
-    if (before < goal && d.s >= goal) toast(`Meta de hoy cumplida: ${ST.goals.daily} min`, `Llevas ${streak()} ${streak() === 1 ? 'día' : 'días'} seguidos leyendo.`);
-    ST.best = Math.max(ST.best || 0, streak());
-    save(); checkAch();
+  /* --- registro de tiempo ---
+     El tiempo se junta por página y cuenta solo si la página estuvo abierta lo suficiente para leerla.
+     Si dejas el equipo quieto más de lo que toma esa página, se descuenta la espera. */
+  let lastTick = 0, pg = null;
+  const panel = () => ['lib', 'st'].some(c => document.body.classList.contains(c)) || !!document.querySelector('.panel.on');
+  const clave = () => BOOK.id + '|' + cur.u + '|' + cur.page + '|' + cur.pages;
+  function nueva(){
+    const w = !BOOK || cur.u < 0 || units[cur.u].front ? 0 : uChars[cur.u] / Math.max(1, cur.pages) / 6;
+    pg = {k:BOOK ? clave() : '', id:BOOK && BOOK.id, w, s:0, c:0, at:0, fz:false, min:Math.max(3, w / 700 * 60), esp:Math.max(15, w / 180 * 60), lim:Math.min(300, Math.max(60, w / 80 * 60))};
   }
-  setInterval(tick, 10000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) lastTick = Date.now(); });
+  const leida = () => !!pg && pg.s >= pg.min;
+  function anotar(p, w){   // suma al registro de este equipo
+    const x = leida() ? pg.s - pg.c : 0; if (!pg || !pg.id || (x <= 0 && !p)) return;
+    pg.c += x; const e = yo(), k = dk(), goal = ST.goals.daily * 60, antes = day(k).s;
+    if (Sync) e.n = Sync.equipo;
+    const d = e.days[k] || (e.days[k] = {s:0, p:0, w:0, h:new Array(24).fill(0)}), b = e.books[pg.id] || (e.books[pg.id] = {s:0, w:0});
+    d.s += x; d.h[new Date().getHours()] += x; b.s += x; d.p += p || 0; d.w += w || 0; b.w += w || 0;
+    save();
+    if (antes < goal && day(k).s >= goal) toast(`Meta de hoy cumplida: ${ST.goals.daily} min`, `Llevas ${streak()} ${streak() === 1 ? 'día' : 'días'} seguidos leyendo.`);
+    checkAch();
+  }
+  function tick(){
+    const now = Date.now(), dt = (now - (lastTick || now)) / 1000; lastTick = now;
+    if (!BOOK || cur.u < 0 || document.hidden || panel()) return;
+    if (!pg || pg.k !== clave()) { if (pg && pg.id === BOOK.id) anotar(); nueva(); return; }
+    if (pg.fz || dt <= 0 || dt > 15) return;                    // más de 15 s sin latido: el equipo estuvo suspendido
+    pg.s += dt;
+    if (pg.s - pg.at > pg.lim) { pg.s = Math.max(pg.c, pg.at + pg.esp); pg.fz = true; anotar(); }
+  }
+  function act(){ if (!BOOK) return; tick(); if (pg) { pg.at = pg.s; pg.fz = false; } }
+  function start(){ lastTick = Date.now(); nueva(); }
+  function salir(){ tick(); anotar(); }
+  setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { const now = Date.now(), dt = (now - lastTick) / 1000; if (BOOK && pg && !pg.fz && !panel() && pg.k === clave() && dt > 0 && dt <= 15) pg.s += dt; lastTick = now; anotar(); } else { lastTick = Date.now(); if (pg) { pg.at = pg.s; pg.fz = false; } } }, true);
+  addEventListener('pagehide', () => anotar());
 
   function onTurn(dir, f0, f1, newChapter){
-    act();
     if (!BOOK) return;
-    const d = day();
-    if (dir > 0) {
-      d.p++;
-      const df = f1 - f0;
-      if (df > 0 && df < 0.03) { const w = df * BOOK.chars / 6; d.w += w; const b = ST.books[BOOK.id] || (ST.books[BOOK.id] = {s:0, w:0, first:dk()}); b.w += w; }
-      if (f1 >= 0.995 && !ST.done[BOOK.id]) {
-        ST.done[BOOK.id] = dk();
+    const ok = leida();
+    if (ok) anotar(dir > 0 ? 1 : 0, dir > 0 ? pg.w : 0);
+    nueva(); lastTick = Date.now();
+    if (dir > 0 && ok) {
+      const leidas = ((ST.books[BOOK.id] || {}).w || 0) + (D.usa.v ? 0 : ((D.hist && D.hist.books[BOOK.id]) || {}).w || 0);
+      if (f1 >= 0.995 && !ST.done[BOOK.id] && leidas >= BOOK.chars / 6 * .5) {   // llegar al final saltando páginas no es terminarlo
+        D.done[BOOK.id] = dk(); save();
         const n = booksThisYear();
         toast(`¡Terminaste «${BOOK.title}»!`, `Llevas ${n} de ${ST.goals.year} libros este año.`, true);
-      } else if (newChapter) {
-        toast('Capítulo terminado', `Vas en el ${Math.round(f1 * 100)}% del libro.`);
-      }
+      } else if (newChapter) toast('Capítulo terminado', `Vas en el ${Math.round(f1 * 100)}% del libro.`);
     }
-    save(); checkAch();
+    checkAch();
   }
 
   /* --- cálculos --- */
@@ -1322,6 +1354,11 @@ const Stats = (() => {
     if (!isActive(dk(d))) d.setDate(d.getDate() - 1);
     while (isActive(dk(d))) { n++; d.setDate(d.getDate() - 1); }
     return n;
+  }
+  function mejor(){   // racha más larga según los días registrados
+    let m = 0, n = 0, prev = null;
+    for (const k of Object.keys(ST.days).filter(isActive).sort()) { const t = parse(k); n = prev && Math.round((t - prev) / 864e5) === 1 ? n + 1 : 1; prev = t; m = Math.max(m, n); }
+    return m;
   }
   function weekStart(){ const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
   function range(from, days){ const out = []; const d = new Date(from); for (let i = 0; i < days; i++) { out.push(dk(d)); d.setDate(d.getDate() + 1); } return out; }
@@ -1337,9 +1374,9 @@ const Stats = (() => {
   /* --- logros --- */
   const ACH = [
     ['start', 'Primera página', 'Empezaste a registrar tu lectura', () => totals().s >= 60],
-    ['r3', 'Racha de 3', 'Leíste 3 días seguidos', () => Math.max(ST.best || 0, streak()) >= 3],
-    ['r7', 'Semana completa', '7 días seguidos leyendo', () => Math.max(ST.best || 0, streak()) >= 7],
-    ['r30', 'Hábito de hierro', '30 días seguidos leyendo', () => Math.max(ST.best || 0, streak()) >= 30],
+    ['r3', 'Racha de 3', 'Leíste 3 días seguidos', () => mejor() >= 3],
+    ['r7', 'Semana completa', '7 días seguidos leyendo', () => mejor() >= 7],
+    ['r30', 'Hábito de hierro', '30 días seguidos leyendo', () => mejor() >= 30],
     ['h1', 'Primera hora', '1 hora de lectura en total', () => totals().s >= 3600],
     ['h10', 'Lector constante', '10 horas de lectura', () => totals().s >= 36000],
     ['h50', 'Devorador de libros', '50 horas de lectura', () => totals().s >= 180000],
@@ -1352,7 +1389,7 @@ const Stats = (() => {
     ['night', 'Búho nocturno', 'Leíste después de las 11 p. m.', () => Object.values(ST.days).some(d => d.h[23] >= 120 || d.h.slice(0, 3).some(v => v >= 120))],
   ];
   function checkAch(){
-    for (const [id, name, , ok] of ACH) if (!ST.ach[id] && ok()) { ST.ach[id] = dk(); save(); toast('Logro desbloqueado', name, true); break; }
+    for (const [id, name, de, ok] of ACH) if (!ST.ach[id] && ok()) { D.ach[id] = dk(); save(); toast(`Logro: ${name}`, `${de}. Llevas ${fmtMin(totals().s)} en total, sumando todos tus días.`, true); break; }
   }
 
   /* --- aviso flotante --- */
@@ -1380,7 +1417,7 @@ const Stats = (() => {
   function renderStrip(){
     const el = $('#motiv'); if (!el) return;
     const today = day(dk()).s, m = message(), st = streak();
-    el.innerHTML = `<div class="mring">${ring(today / (ST.goals.daily * 60), 58)}<span>${Math.round(today / 60)}<small>/${ST.goals.daily}</small></span></div>
+    el.innerHTML = `<div class="mring">${ring(today / (ST.goals.daily * 60), 58)}<span>${Math.floor(today / 60)}<small>/${ST.goals.daily}</small></span></div>
       <div class="mtxt"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></div>
       <div class="mstreak">${FLAME}<b>${st}</b><small>${st === 1 ? 'día' : 'días'}</small></div>`;
   }
@@ -1398,13 +1435,16 @@ const Stats = (() => {
     const diff = pS ? Math.round((wS - pS) / pS * 100) : null;
     const yBooks = booksThisYear(), m = message();
     let h = `<div class="sgrid">
-    <div class="card hero"><div class="rwrap">${ring(today / goal, 132)}<div class="hin"><b>${Math.round(today / 60)}</b><span>de ${ST.goals.daily} min hoy</span></div></div>
+    <div class="card hero"><div class="rwrap">${ring(today / goal, 132)}<div class="hin"><b>${Math.floor(today / 60)}</b><span>de ${ST.goals.daily} min hoy</span></div></div>
       <div class="htxt"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></div></div>
-    <div class="card kpi"><div class="k">${FLAME}<b>${st}</b></div><span>${st === 1 ? 'día' : 'días'} de racha</span><small>Mejor racha: ${Math.max(ST.best || 0, st)}</small></div>
+    <div class="card kpi"><div class="k">${FLAME}<b>${st}</b></div><span>${st === 1 ? 'día' : 'días'} de racha</span><small>Mejor racha: ${mejor()}</small></div>
     <div class="card kpi"><div class="k"><b>${wGoal}</b><i>/${ST.goals.week}</i></div><span>días con meta esta semana</span><small>${fmtMin(wS)}${diff != null ? ` · ${diff >= 0 ? '+' : ''}${diff}% vs. semana pasada` : ''}</small></div>
     <div class="card kpi"><div class="k"><b>${yBooks}</b><i>/${ST.goals.year}</i></div><span>libros en ${now.getFullYear()}</span><small>${Object.keys(ST.done).length} terminados en total</small></div>
     <div class="card kpi"><div class="k"><b>${sp ? Math.round(sp) : '–'}</b></div><span>palabras por minuto</span><small>${fmtNum(tot.w)} palabras · ${fmtMin(tot.s)} en total</small></div>
     </div>`;
+    const eqs = Object.values(D.eq).map(e => [e.n || 'Otro equipo', Object.values(e.days).reduce((a, d) => a + d.s, 0), (e.days[tk] || {}).s || 0]).filter(e => e[1] > 0);
+    const hs = D.hist ? Object.values(D.hist.days).reduce((a, d) => a + (d.s || 0), 0) : 0;
+    if (eqs.length || hs >= 60) h += `<div class="card wide"><h3>De dónde sale tu tiempo</h3>${eqs.map(e => `<div class="brow"><div class="bt"><b>${esc(e[0])}</b><span>${fmtMin(e[2])} hoy · ${fmtMin(e[1])} en total</span></div></div>`).join('')}${hs >= 60 ? `<p class="muted">${D.usa.v ? `Estás sumando ${fmtMin(hs)} del registro anterior, que podía contar tiempo de más.` : `Guardé aparte ${fmtMin(hs)} del registro anterior porque podía contar tiempo de más. No se suma a tus estadísticas.`}</p><div class="seg"><button data-hist="1">${D.usa.v ? 'Dejar de sumarlo' : 'Sumarlo de todos modos'}</button></div>` : ''}</div>`;
     // barras de los últimos 14 días
     const days14 = range(new Date(now.getTime() - 13 * 864e5), 14).map(k => ({k, s: ST.days[k] ? ST.days[k].s : 0}));
     const mx = Math.max(goal * 1.25, ...days14.map(d => d.s));
@@ -1458,22 +1498,25 @@ const Stats = (() => {
   $('#stBody').addEventListener('click', e => {
     const tipEl = e.target.closest('[data-tip]');
     if (tipEl) { const host = tipEl.closest('.card').querySelector('.tip'); if (host) host.textContent = tipEl.dataset.tip; document.querySelectorAll('#stBody .sel').forEach(x => x.classList.remove('sel')); tipEl.classList.add('sel'); return; }
+    if (e.target.closest('[data-hist]')) { D.usa = {v:!D.usa.v, t:Date.now()}; D.ach = {}; save(); render(); return; }
     const g = e.target.closest('[data-goal]'); if (!g) return;
     const k = g.dataset.goal;
     if (g.dataset.d) ST.goals.year = Math.max(1, Math.min(200, ST.goals.year + +g.dataset.d)); else ST.goals[k] = +g.dataset.v;
+    D.goals.t = Date.now();
     save(); render();
   });
   $('#stBody').addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) return; const host = t.closest('.card').querySelector('.tip'); if (host) host.textContent = t.dataset.tip; });
   // para la sincronización
-  const COPIA = () => JSON.parse(JSON.stringify({days:ST.days, books:ST.books, done:ST.done, goals:ST.goals, best:ST.best || 0, ach:ST.ach}));
-  function poner(o){ Object.assign(ST, o); ST.goals = Object.assign({daily:20, week:5, year:12}, ST.goals); save(); if (document.body.classList.contains('st')) render(); else if (document.body.classList.contains('lib')) renderStrip(); }
+  const COPIA = () => JSON.parse(JSON.stringify(D));
+  function poner(o){ for (const k of ['eq', 'hist', 'usa', 'done', 'goals', 'ach']) if (o[k] !== undefined) D[k] = o[k]; save(); if (document.body.classList.contains('st')) render(); else if (document.body.classList.contains('lib')) renderStrip(); }
   function renombrar(a, b){
-    const x = ST.books[a], y = ST.books[b];
-    if (x) { ST.books[b] = y ? Object.assign({}, y, {s:(y.s || 0) + (x.s || 0), w:(y.w || 0) + (x.w || 0)}) : x; delete ST.books[a]; }
-    if (ST.done[a]) { ST.done[b] = ST.done[b] || ST.done[a]; delete ST.done[a]; }
+    const B = yo().books, x = B[a], y = B[b];
+    if (x) { B[b] = {s:x.s + (y ? y.s : 0), w:x.w + (y ? y.w : 0)}; delete B[a]; }
+    if (D.done[a]) { D.done[b] = D.done[b] || D.done[a]; delete D.done[a]; }
+    if (pg && pg.id === a) pg.id = b;
     save();
   }
-  return {act, start, onTurn, renderStrip, open, close, copia:COPIA, poner, renombrar, isDone: id => !!ST.done[id]};
+  return {act, start, tick, salir, onTurn, renderStrip, open, close, copia:COPIA, poner, renombrar, isDone: id => !!ST.done[id]};
 })();
 $('#btnStats').addEventListener('click', () => Stats.open());
 $('#stBack').addEventListener('click', () => Stats.close());
@@ -2115,7 +2158,6 @@ Sync = window.LectorSync && LectorSync({
     const p = Ink.adopt({ink:M.ink, notes:M.notes}); HL.rerender(); if ($('#toc').classList.contains('on')) HL.renderList(); await p;
   },
   stats: () => Stats.copia(), ponerStats: o => Stats.poner(o),
-  statsVacio: () => ({days:{}, books:{}, done:{}, goals:{daily:20, week:5, year:12}, best:0, ach:{}}),
   async quitarLibro(id){
     const b = shelfCache.find(x => x.id === id), t = b && b.title, hay = (await Repo.ids()).includes(id);
     if (abierto(id)) closeBook(true);

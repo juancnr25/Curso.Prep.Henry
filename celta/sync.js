@@ -2,7 +2,7 @@
    - Se conecta solo con una clave. De ella salen (PBKDF2) la huella que ubica tus datos y la llave que los cifra.
    - Todo viaja cifrado con AES-GCM: en Supabase no se puede leer ni el título de un libro.
    - Cada registro se une con el del otro equipo; nada se pisa a ciegas.
-   Registros: b:<libro> ficha · c:<libro>:<n> contenido · p:<libro> página · n:<libro> subrayados, notas y tinta · s:- estadísticas */
+   Registros: b:<libro> ficha · c:<libro>:<n> contenido · p:<libro> página · n:<libro> subrayados, notas y tinta · s:2 estadísticas, separadas por equipo */
 window.LectorSync = function (A) {
 'use strict';
 const CFG = window.LECTOR_SYNC_CFG || {
@@ -77,26 +77,17 @@ function unirLista(B, L, R) {
   return out;
 }
 const unirNotas = (B, L, R) => { B = B || {}; return {hl:unirLista(B.hl, L.hl, R.hl), ink:unirLista(B.ink, L.ink, R.ink), notes:unirLista(B.notes, L.notes, R.notes)}; };
-function unirStats(B, L, R) {
-  B = B || {}; const o = {days:{}, books:{}, done:{}, goals:{}, ach:{}, best:Math.max(L.best || 0, R.best || 0)};
-  const ks = (...a) => [...new Set(a.flatMap(x => Object.keys(x || {})))];
-  const sum = (b, l, r) => (r || 0) + Math.max(0, (l || 0) - (b || 0));  // se suma solo lo nuevo de este equipo
-  for (const k of ks(L.days, R.days)) {
-    const b = (B.days || {})[k] || {}, l = (L.days || {})[k] || b, r = (R.days || {})[k] || {};
-    o.days[k] = {s:sum(b.s, l.s, r.s), p:sum(b.p, l.p, r.p), w:sum(b.w, l.w, r.w), h:Array.from({length:24}, (_, i) => sum((b.h || [])[i], (l.h || [])[i], (r.h || [])[i]))};
-  }
-  for (const k of ks(L.books, R.books)) {
-    const b = (B.books || {})[k] || {}, l = (L.books || {})[k] || b, r = (R.books || {})[k] || {}, x = Object.assign({}, r, l);
-    x.s = sum(b.s, l.s, r.s); x.w = sum(b.w, l.w, r.w);
-    const f = [l.first, r.first].filter(Boolean).sort()[0], u = [l.last, r.last].filter(Boolean).sort().pop(); if (f) x.first = f; if (u) x.last = u;
-    o.books[k] = x;
-  }
-  for (const c of ['done', 'ach', 'goals']) for (const k of ks(L[c], R[c])) {
-    const b = (B[c] || {})[k], l = (L[c] || {})[k], r = (R[c] || {})[k];
-    const v = l === undefined ? (b !== undefined && same(r, b) ? undefined : r) : r === undefined ? (b !== undefined && same(l, b) ? undefined : l) : same(r, b) || (b === undefined && c !== 'goals') ? l : r;
-    if (v !== undefined) o[c][k] = v;
-  }
-  return o;
+// Cada equipo escribe solo sus contadores y estos solo crecen: unir es quedarse con el mayor. Repetirlo no cambia nada.
+function unirStats(L, R) {
+  const ks = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
+  const mx = (a, b) => { const o = {}; for (const k of ks(a, b)) { const x = (a || {})[k], y = (b || {})[k]; o[k] = Array.isArray(x || y) ? Array.from({length:24}, (_, i) => Math.max((x || [])[i] || 0, (y || [])[i] || 0)) : typeof (x ?? y) === 'number' ? Math.max(x || 0, y || 0) : x || y; } return o; };
+  const mapa = (a, b) => { const o = {}; for (const k of ks(a, b)) o[k] = mx((a || {})[k], (b || {})[k]); return o; };
+  const reg = (a, b) => ({days:mapa((a || {}).days, (b || {}).days), books:mapa((a || {}).books, (b || {}).books)});
+  const antes = (a, b) => { const o = {}; for (const k of ks(a, b)) o[k] = [(a || {})[k], (b || {})[k]].filter(Boolean).sort()[0]; return o; };
+  const ult = (a, b) => !a ? b : !b ? a : (b.t || 0) > (a.t || 0) || ((b.t || 0) === (a.t || 0) && orden(b) > orden(a)) ? b : a;
+  const eq = {}; for (const k of ks(L.eq, R.eq)) { const a = (L.eq || {})[k], b = (R.eq || {})[k]; eq[k] = Object.assign({n:(a && a.n) || (b && b.n) || ''}, reg(a, b)); }
+  const usa = ult(L.usa, R.usa), mismo = same(L.usa, R.usa);
+  return {eq, hist: L.hist || R.hist ? reg(L.hist, R.hist) : null, usa, done:antes(L.done, R.done), goals:ult(L.goals, R.goals), ach: mismo ? antes(L.ach, R.ach) : (same(usa, L.usa) ? L.ach : R.ach) || {}};
 }
 
 /* ---- recibir ---- */
@@ -109,7 +100,7 @@ async function aplicar(row) {
     if (!(await A.tieneLibro(id))) { const g = await gemelo(m.fp, id); if (g) await A.renombrar(g, id); }
     await setRec(row.id, {ver:row.ver, meta:m}); return;
   }
-  if (row.del) { await setRec(row.id, {ver:row.ver}); return; }
+  if (row.del || row.id === 's:-') { await setRec(row.id, {ver:row.ver}); return; }   // s:- es el registro de tiempo antiguo: ya no se usa
   const R = await unpack(row);
   if (tipo === 'p') {
     const L = A.pos(id);
@@ -132,9 +123,9 @@ async function aplicar(row) {
     if (!same(M, L)) await A.ponerNotas(id, M);
     if (!same(M, R)) dirty.add(id);
   } else if (tipo === 's') {
-    const L = A.stats(), M = unirStats(base || A.statsVacio(), L, R);
+    const L = A.stats(), M = unirStats(L, R);
     if (!same(M, L)) A.ponerStats(M);
-    dirtyS = true;
+    if (!same(M, R)) dirtyS = true;
   }
   await setRec(row.id, {ver:row.ver, base:R, w});
 }
@@ -221,7 +212,7 @@ async function enviar() {
     const sub = ids.filter(id => !nube.has(id)), baj = [...nube.keys()].filter(id => !ids.includes(id));
     let i = 0;
     for (const id of sub) { estado('ocupado', `Subiendo libros: ${++i} de ${sub.length}`); await subirLibro(id); await mandarPos(id); await mandarUnido('n:' + RID(id), () => A.notas(id), VN); }
-    if (dirtyS) { dirtyS = false; try { await mandarUnido('s:-', async () => A.stats(), A.statsVacio()); } catch (e) { dirtyS = true; throw e; } }
+    if (dirtyS) { dirtyS = false; try { await mandarUnido('s:2', async () => A.stats(), null); } catch (e) { dirtyS = true; throw e; } }
     i = 0;
     for (const id of baj) {
       estado('ocupado', `Descargando libros: ${++i} de ${baj.length}`);
@@ -298,7 +289,7 @@ async function conectar(k, crear) {
   clave = String(k).trim(); sp = d.sp; aes = d.aes; A.guardar(KK, clave);
   // Reconexión: se vuelve a comparar todo sin tomar como borrado lo que falte aquí
   await delRec('cursor'); for (const p of ['p:', 'n:']) for (const x of await recKeys(p)) await delRec(x);
-  const s0 = await rec('s:-'); if (s0) await setRec('s:-', {base:s0.base, pend:s0.pend, w:s0.w}); full = true; dirtyS = true; est.t = 0;
+  await delRec('s:2'); full = true; dirtyS = true; est.t = 0;
   buzonT = 0; arrancar(); return clave;
 }
 return {
