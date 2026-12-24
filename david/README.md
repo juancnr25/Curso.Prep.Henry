@@ -25,10 +25,27 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
 - Historial con búsqueda, exportar a PDF, «Otra respuesta», tamaño de letra (13 a 22 px, 16 por defecto) y vibración configurables.
 - En el APK la letra no depende del tamaño de fuente del sistema (MIUI la agrandaba); la controlas desde Ajustes.
 
+## Novedades 3.3.0
+
+- **Documentos** (botón +): PDF hasta 12 MB con Gemini; texto, CSV y código con ambos motores. El archivo se guarda en el teléfono
+  (`file:<id>` en IndexedDB), se reenvía con cada pregunta y no se sincroniza ni entra en el respaldo.
+- **Modos de conversación** por chat: Amigo científico, Tú me explicas (técnica Feynman), Socrático y Debate.
+- **Simulaciones interactivas**: bloques `html` que corren en un iframe aislado (`sandbox="allow-scripts"`, CSP sin red). Solo arrancan al tocar «Abrir».
+- **Cálculos exactos**: `code_execution` de Gemini. Si el modelo lo rechaza (400), David repite la petición sin la herramienta.
+- **Verificar**: el otro motor revisa de 3 a 6 afirmaciones. **Crear repasos**, **Compartir** y **Simúlalo** están en «⋯ Más».
+- **Editar preguntas** y **versiones de respuesta** (hasta 5). Editar una pregunta antigua abre una copia.
+- **Sin señal**: la pregunta queda en espera y sale sola mientras la app siga abierta; si se cierra, queda un botón para retomarla.
+- **Memoria** de 2400 caracteres, con «Deshacer», y resumen automático de los chats largos (más de 24 mensajes).
+- **Historial**: busca dentro de los mensajes sin importar tildes, fija y renombra conversaciones.
+- **Voz natural** opcional con `gemini-3.8-flash-tts`; si falla, sigue la voz del teléfono.
+- **Fotos sin Gemini**: Groq las lee con `qwen/qwen3.8-27b`.
+- Correcciones: numeración de listas, `<br>` en tablas, «Otra respuesta» ya no borra la anterior si falla, cambiar de chat a mitad
+  de una respuesta ya no crea una conversación fantasma, la app no se actualiza sola en plena llamada de voz, botón Atrás de Android.
+
 ## Novedades 3.2.0
 
 - **Fotos** (📷 en la barra de escribir): toma una foto o elige una de la galería. David describe lo que ve y explica cómo funciona.
-  Usa Gemini (los modelos de Groq de David no leen imágenes). La foto se comprime a 1280 px antes de enviarse.
+  Usa Gemini o, si no hay clave, Qwen 3.8 en Groq. La foto se comprime a 1280 px antes de enviarse.
 - **Modo conversación** (🎙 Hablar): manos libres. Detecta cuándo terminas de hablar, transcribe (Whisper de Groq o Gemini),
   responde corto y en tono de charla, lo dice en voz alta y vuelve a escucharte. Toca el círculo para interrumpir.
 - **Respaldo y sincronización** (Ajustes): exporta o importa un archivo JSON, o sincroniza con un código entre el Xiaomi y el iPhone.
@@ -57,7 +74,7 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
 | Gemini | `gemini-2.5-flash` | Legado: Google lo restringió a cuentas que ya lo usaban |
 | Groq | `openai/gpt-oss-120b` | El más capaz de Groq |
 | Groq | `openai/gpt-oss-20b` | Ultrarrápido (también hace las sugerencias y la memoria) |
-| Groq | `qwen/qwen3.8-27b` | Vista previa |
+| Groq | `qwen/qwen3.8-27b` | Lee fotos cuando no hay clave de Gemini |
 | Groq | `whisper-large-v3-turbo` | Dictado por voz |
 
 Hay un campo de **modelo personalizado** en Ajustes para usar un modelo nuevo sin esperar una actualización.
@@ -85,7 +102,7 @@ El workflow falla si olvidas regenerar `version.json`.
 
 ## Almacenamiento
 
-IndexedDB `david_db` (patrón repositorio): `settings`, `keys`, `profile`, `convIndex`, `conv:<id>`, `lastConvId`.
+IndexedDB `david_db` (patrón repositorio): `settings`, `keys`, `profile`, `convIndex`, `conv:<id>`, `lastConvId`, `file:<id>`, `daily`, `profilePrev`.
 
 ## Despliegue
 
