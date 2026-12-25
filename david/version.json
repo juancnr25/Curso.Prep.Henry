@@ -2,7 +2,7 @@
  "version": "3.4.0",
  "apk": "3.1.0",
  "files": {
-  "index.html": "cfc786fdf3f6929ec297aa337b2dd7638db5b0944270ff20ef50b48dcc81a652",
+  "index.html": "b585840bef709347221b5847b399c58f0727f79713fadc98b879119f51bd59d0",
   "manifest.webmanifest": "ad41926ad8806e099be2d0f16eff0417a8341cc8ba14a810b598aeeaa553307c",
   "sw.js": "46fb947ebeff55529e9cca15bbd5c3977e57f5bab12c7954895990c1de7a8750",
   "icons/apple-touch-icon.png": "f41329728e16043c0edc80d08a4b3298cec0c5ac57b135a7eb7c2a641a31a10b",

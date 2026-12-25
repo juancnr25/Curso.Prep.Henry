@@ -1978,7 +1978,7 @@ async function removeDoc(id,noTomb){
   renderStyle();
 }
 function setLib(v){ convLib=v; renderStyle(); if(messages.length&&!streaming) persist(); }
-function openLib(){ closeAll(); $("#libQ").value=""; renderLib(); $("#libSheet").classList.add("open"); scrim.classList.add("open"); }
+function openLib(){ hideKb(); closeAll(); $("#libQ").value=""; renderLib(); $("#libSheet").classList.add("open"); scrim.classList.add("open"); }
 let libTok=0, libT=0;
 async function renderLib(){
   const tok=++libTok, box=$("#libList"), q=$("#libQ").value.trim();
@@ -2042,11 +2042,13 @@ async function ocrDoc(id){
 
 /* Visor de la página citada, con el fragmento resaltado */
 const PG={tok:0};
+// Oculta el teclado para que la página use toda la pantalla.
+function hideKb(){ const a=document.activeElement; if(a&&a.blur) a.blur(); }
 function closePage(){ PG.tok++; if(PG.task) PG.task.cancel(); if(PG.pdf) PG.pdf.destroy(); PG.pdf=PG.rec=PG.task=null; $("#pgBody").innerHTML=""; $("#pageView").hidden=true; }
 async function openPage(id,p,a,b){
   const meta=LIB.list.find(d=>d.id===id), rec=meta&&await DB.get("lib:"+id);
   if(!rec){ toast("Ese documento ya no está en la biblioteca de este teléfono",3000); return; }
-  closePage(); const tok=PG.tok; Object.assign(PG,{meta,rec,p,hl:b?{p,a,b}:null,text:false,big:false});
+  hideKb(); closePage(); const tok=PG.tok; Object.assign(PG,{meta,rec,p,hl:b?{p,a,b}:null,text:false,big:false});
   $("#pgTitle").textContent=meta.name; $("#pageView").hidden=false; $("#pgBody").innerHTML='<div class="pg-text">Abriendo…</div>';
   if(meta.file){ try{ const f=await DB.get("libfile:"+id); const pdf=f&&await openPdf(f); if(tok!==PG.tok){ if(pdf) pdf.destroy(); return; } PG.pdf=pdf||null; }catch(e){ PG.pdf=null; } }
   drawPage();
@@ -2080,7 +2082,7 @@ $("#pgNext").addEventListener("click",()=>{ if(PG.p<PG.rec.pages.length-1){ PG.p
 /* ================= Simulaciones interactivas =================
    Corren aisladas: iframe sin mismo origen (no ve tus claves ni conversaciones) y sin acceso a la red. */
 let simCode="", simFrame=null;
-function openSim(code,title){
+function openSim(code,title){ hideKb();
   simCode=code; $("#simTitle").textContent=title||"Simulación"; $("#simErr").hidden=true; $("#simView").hidden=false; $("#simBox").innerHTML="";
   const f=simFrame=document.createElement("iframe"); f.setAttribute("sandbox","allow-scripts"); f.setAttribute("title",title||"Simulación");
   f.srcdoc=`<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;font-family:system-ui,Roboto,sans-serif}body{padding:10px;box-sizing:border-box}canvas,svg{max-width:100%}input[type=range]{width:100%}</style><script>onerror=(m,u,l)=>{parent.postMessage({davidSim:String(m)+" (línea "+l+")"},"*")}<\/script>`+code;
