@@ -2,6 +2,16 @@
   "appId": "com.jc.david",
   "appName": "David",
   "webDir": "www",
-  "server": { "androidScheme": "https" },
-  "android": { "backgroundColor": "#000000" }
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#000000"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_david",
+      "iconColor": "#1565C0"
+    }
+  }
 }

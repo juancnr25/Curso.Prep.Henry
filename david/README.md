@@ -25,6 +25,20 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
 - Historial con búsqueda, exportar a PDF, «Otra respuesta», tamaño de letra (13 a 22 px, 16 por defecto) y vibración configurables.
 - En el APK la letra no depende del tamaño de fuente del sistema (MIUI la agrandaba); la controlas desde Ajustes.
 
+## Novedades 3.4.0
+
+- **Mi biblioteca** (+ → 📚): guarda manuales, normas y datasheets de hasta 80 MB. El teléfono extrae el texto (`vendor/pdfjs`, pdf.js 3.11.174 *legacy*
+  con `isEvalSupported:false`) y busca con BM25 y raíces en español. A la IA solo viajan los fragmentos útiles (12 con Gemini, 7 con Groq, 5 en voz).
+  David cita con números; al tocarlos se abre la página con el pasaje resaltado. El buscador funciona sin internet.
+  - Almacenamiento: `libIndex` (lista), `lib:<id>` (texto por página), `libfile:<id>` (PDF original).
+  - Escaneos: Gemini los transcribe de 3 en 3 páginas y guarda el avance.
+- **Word, Excel y PowerPoint** (`.docx`, `.xlsx`, `.pptx`), adjuntos o en la biblioteca. Se leen en el teléfono, sin librerías.
+- **Menos datos con PDF adjuntos**: el archivo viaja entero solo la primera vez; después va su texto, salvo que preguntes por figuras, tablas o planos.
+- **Android (APK 3.4.0)**: «Compartir → David» desde otras apps, aviso diario de repasos, accesos directos al mantener presionado el ícono y
+  PDF completo (ecuaciones, diagramas, tablas) con la impresión del sistema. En un APK anterior la web sigue actualizándose sola, sin estas cuatro cosas.
+- **Sincronización por partes**: ver abajo.
+- Groq: si rechaza el mensaje por tamaño (413), David repite con lo más reciente del chat y, si no alcanza, pasa a Gemini.
+
 ## Novedades 3.3.0
 
 - **Documentos** (botón +): PDF hasta 12 MB con Gemini; texto, CSV y código con ambos motores. El archivo se guarda en el teléfono
@@ -58,6 +72,15 @@ Vanilla JS en un solo archivo · IndexedDB · Markdown, tablas y KaTeX locales �
   sin scripts, eventos ni enlaces externos.
 
 ## Sincronización (Supabase, proyecto CUADERNILL)
+
+Desde la 3.4.0 no se sube todo el historial cada vez. Con las mismas funciones de Supabase se usan varias filas por código:
+
+- `portada`: memoria, rutas, repasos, borrados, claves (opcional) y la huella de cada caja.
+- `b0` a `b7`: las conversaciones, repartidas por su id. Solo se baja o se sube la caja cuya huella cambió.
+- `lib`: el texto de la biblioteca (opcional; los archivos originales no viajan).
+
+El `p_id` de cada fila es `SHA-256("david-sync-id:" + código + ":" + nombre)`. La fila del formato anterior (sin nombre) se lee una vez por teléfono y no se borra.
+Si a un teléfono le falta algo que ya había sincronizado y nadie borró, lo recupera de la nube en lugar de subir la caja incompleta.
 
 - Tabla `public.david_sync` con RLS y sin políticas; solo se accede por `david_sync_get(p_id)` y `david_sync_put(p_id, p_data, p_device)`.
 - El teléfono cifra todo con AES-GCM usando una clave derivada del código (PBKDF2, 150 000 iteraciones); Supabase solo guarda texto cifrado.

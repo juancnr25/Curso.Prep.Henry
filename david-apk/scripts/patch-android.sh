@@ -14,7 +14,36 @@ done
 
 # Actividad propia: fija el zoom de texto en 100 % (MIUI agranda las letras del WebView)
 JAVA=android/app/src/main/java/com/jc/david
-mkdir -p "$JAVA" && cp native/MainActivity.java "$JAVA/MainActivity.java"
+mkdir -p "$JAVA" && cp native/*.java "$JAVA/"
+
+# Ícono de los avisos y accesos directos (mantener presionado el ícono de David)
+mkdir -p "$RES/drawable" "$RES/xml" "$RES/values"
+cp native-res/ic_stat_david.xml "$RES/drawable/"
+cp native-res/shortcuts.xml "$RES/xml/shortcuts.xml"
+cp native-res/strings_david.xml "$RES/values/strings_david.xml"
+
+# «Compartir → David» desde otras apps
+python3 - "$MANIFEST" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+if 'android.intent.action.SEND' not in s:
+    types = ['image/*', 'text/*', 'application/pdf',
+             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+             'application/vnd.openxmlformats-officedocument.presentationml.presentation']
+    data = ''.join(f'                <data android:mimeType="{t}" />\n' for t in types)
+    block = ''.join(f'''
+            <intent-filter>
+                <action android:name="android.intent.action.{a}" />
+                <category android:name="android.intent.category.DEFAULT" />
+{data}            </intent-filter>
+''' for a in ('SEND', 'SEND_MULTIPLE'))
+    block += '            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n'
+    assert s.count('</activity>') == 1, 'se esperaba una sola actividad'
+    s = s.replace('</activity>', block + '        </activity>', 1)
+    open(p, 'w', encoding='utf-8').write(s)
+PY
 
 # Permisos: vibración (háptica) y micrófono (dictado por voz)
 for p in android.permission.VIBRATE android.permission.RECORD_AUDIO android.permission.MODIFY_AUDIO_SETTINGS; do

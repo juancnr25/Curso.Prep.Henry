@@ -11,6 +11,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(DavidNativePlugin.class);
         super.onCreate(savedInstanceState);
         WebView w = getBridge() == null ? null : getBridge().getWebView();
         if (w != null) w.getSettings().setTextZoom(100);

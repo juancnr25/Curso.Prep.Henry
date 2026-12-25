@@ -12,5 +12,9 @@ Plugins nativos:
 |---|---|
 | `@capacitor/filesystem` + `@capacitor/share` | Exportar la conversación a PDF y guardarla o compartirla (el WebView no imprime) |
 | `@capacitor-community/text-to-speech` | Voz de David con el motor TTS de Android (el WebView no trae voz) |
+| `@capacitor/local-notifications` | Aviso diario con los repasos pendientes |
+| `native/DavidNativePlugin.java` | Recibir archivos y texto con «Compartir», accesos directos del ícono e impresión a PDF |
+
+Los recursos nativos propios (ícono de los avisos, accesos directos) están en `native-res/`.
 
 Permisos añadidos por `scripts/patch-android.sh`: vibración y micrófono (dictado por voz con Whisper de Groq).

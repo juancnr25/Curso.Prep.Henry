@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="hablar" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_hablar" android:shortcutLongLabel="@string/sc_hablar_largo">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.david" android:targetClass="com.jc.david.MainActivity" android:data="david://hablar" />
+    </shortcut>
+    <shortcut android:shortcutId="repasar" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_repasar" android:shortcutLongLabel="@string/sc_repasar_largo">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.david" android:targetClass="com.jc.david.MainActivity" android:data="david://repasar" />
+    </shortcut>
+    <shortcut android:shortcutId="biblioteca" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_biblioteca" android:shortcutLongLabel="@string/sc_biblioteca_largo">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.david" android:targetClass="com.jc.david.MainActivity" android:data="david://biblioteca" />
+    </shortcut>
+</shortcuts>
