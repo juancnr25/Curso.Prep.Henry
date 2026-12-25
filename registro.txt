@@ -1,0 +1,48 @@
+Performing Streamed Install
+Success
+
+viejo: …
+Performing Streamed Install
+Success
+
+OK  se instala encima 
+OK  versión 3.4.0 en pantalla 
+OK  conserva chats y claves 
+OK  plugins presentes 
+id 1000000016
+Starting: Intent { act=android.intent.action.SEND dat=content://media/... typ=application/pdf flg=0x1 cmp=com.jc.david/.MainActivity (has extras) }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.jc.david/.MainActivity
+TotalTime: 0
+WaitTime: 58
+Complete
+
+OK  recibe un PDF y lee su texto 
+OK  lo guarda en la biblioteca 
+OK  busca sin internet 
+OK  abre la página con resaltado 
+antes de Atrás: mCurrentFocus=Window{3f1f2d2 u0 com.jc.david/com.jc.david.MainActivity}
+OK  Atrás cierra el visor 
+Starting: Intent { act=android.intent.action.SEND dat=content://media/... typ=application/pdf flg=0x1 cmp=com.jc.david/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.jc.david/.MainActivity
+TotalTime: 2835
+WaitTime: 2856
+Complete
+
+OK  compartir con la app cerrada 
+OK  conserva la biblioteca 
+OK  recibe texto 
+OK  accesos directos registrados 
+OK  acceso a la biblioteca 
+OK  programa 7 avisos 
+[[101,"David tiene una pregunta para ti","Fri Dec 25 19:30:00 UTC 2026"],[102,"David tiene una pregunta para ti","Sat Dec 26 19:30:00 UTC 2026"],[103,"David tiene una pregunta para ti","Sun Dec 27 19:30:00 UTC 2026"],[104,"David tiene una pregunta para ti","Mon Dec 28 19:30:00 UTC 2026"],[105,"David tiene una pregunta para ti","Tue Dec 29 19:30:00 UTC 2026"],[106,"David tiene una pregunta para ti","Wed Dec 30 19:30:00 UTC 2026"],[107,"David tiene una pregunta para ti","Thu Dec 31 19:30:00 UTC 2026"]]
+OK  llega el aviso 
+OK  abre «Guardar como PDF» 
+OK  al volver restaura el tema 
+OK  sin cierres inesperados 
+errores de consola: []
+19 / 19
