@@ -8,6 +8,30 @@ const CHAP_RX = /^(cap[ií]tulo|chapter|parte|part|libro|book|pr[oó]logo|prolog
 const PART_RX = /^(parte|part|libro|book|secci[oó]n)\b/i;
 const TERM = /[.!?:;»"”’)\]…]$/;
 const norm = s => s.replace(/\s+/g, ' ').trim();
+/* Cursivas y negritas: mientras se arma el libro viajan como marcas dentro del texto y finalize() las
+   pasa a unit.fmt = {párrafo: [[inicio, fin, 1 cursiva | 2 negrita | 3 ambas]]}. El texto queda limpio,
+   así los subrayados y la sincronización no cambian. */
+const M = { i: ['\uE010', '\uE011'], b: ['\uE012', '\uE013'] }, RX_M = /[\uE010-\uE013]/g;
+const plano = s => String(s).replace(RX_M, '');
+const env = (t, k) => plano(t).trim() ? M[k][0] + t + M[k][1] : t;
+function quitarMarcas(p) {
+  if (p.search(RX_M) < 0) return { p: norm(p), f: null };
+  let out = '', i = 0, b = 0, runs = [], ini = 0, est = 0;
+  const corte = n => { if (n === est) return; if (est && out.length > ini) runs.push([ini, out.length, est]); ini = out.length; est = n; };
+  for (const c of p) {
+    if (c === M.i[0]) i++; else if (c === M.i[1]) i = Math.max(0, i - 1); else if (c === M.b[0]) b++; else if (c === M.b[1]) b = Math.max(0, b - 1);
+    else { if (/\s/.test(c)) { if (!out || out.endsWith(' ')) continue; corte((i ? 1 : 0) | (b ? 2 : 0)); out += ' '; } else { corte((i ? 1 : 0) | (b ? 2 : 0)); out += c; } }
+  }
+  corte(0);
+  const n = out.trimEnd().length; out = out.slice(0, n);
+  runs = runs.map(r => [r[0], Math.min(n, r[1]), r[2]]).filter(r => r[1] > r[0]);
+  return { p: out, f: runs.length ? runs : null };
+}
+function ponerMarcas(p, f) {
+  if (!f) return p; let o = '', k = 0;
+  for (const [a, z, t] of f) { let x = p.slice(a, z); if (t & 1) x = env(x, 'i'); if (t & 2) x = env(x, 'b'); o += p.slice(k, a) + x; k = z; }
+  return o + p.slice(k);
+}
 const key = s => norm(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ ]/g, '');
 
 let fflateP = null;
@@ -40,6 +64,18 @@ async function imgToDataURL(blob, maxW = 360) {
   } catch (e) { return null; }
 }
 
+// Imagen interior: conserva los dibujos pequeños tal cual y reduce las fotos grandes
+async function figURL(blob, maxW) {
+  try {
+    const bmp = await createImageBitmap(blob); if (bmp.width < 48 || bmp.height < 24) return null;
+    const s = Math.min(1, maxW / bmp.width), w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
+    if (s === 1 && blob.size < 160000 && /png|jpe?g|webp|gif/.test(blob.type)) return { src: await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); }), w, h };
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
+    return { src: c.toDataURL('image/jpeg', 0.82), w, h };
+  } catch (e) { return null; }
+}
+
 /* ---------------- Unidades a partir de bloques ---------------- */
 // blocks: [{t:'h', level, text} | {t:'p', text}]
 function unitsFromBlocks(blocks, splitLevel) {
@@ -59,7 +95,7 @@ function unitsFromBlocks(blocks, splitLevel) {
   return units;
 }
 function makeUnit(text, part) {
-  const t = norm(text);
+  const t = norm(plano(text));
   const u = { title: t, paras: [] };
   if (ROMAN.test(t) || /^\d{1,3}\.?$/.test(t)) { u.num = t.replace(/\.$/, ''); u.title = ''; }
   if (part) u.part = part;
@@ -325,23 +361,51 @@ async function fromEPUB(buf, name, progress) {
     }
   } catch (e) {}
   // portada
-  let cover = null;
+  let cover = null, coverHref = '';
   try {
     let ci = Object.values(manifest).find(m => /cover-image/.test(m.props));
     if (!ci) { const mc = [...opf.getElementsByTagNameNS('*', 'meta')].find(m => m.getAttribute('name') === 'cover'); if (mc) ci = manifest[mc.getAttribute('content')]; }
+    if (ci) coverHref = ci.href;
     if (ci && get(ci.href)) cover = await imgToDataURL(new Blob([get(ci.href)], { type: ci.type }));
   } catch (e) {}
+  // clases de las hojas de estilo que ponen cursiva o negrita
+  const est = { i: new Set(), b: new Set() };
+  for (const m of Object.values(manifest)) if (/css/.test(m.type) && get(m.href)) for (const [, sel, reg] of decodeText(get(m.href)).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const it = /font-style\s*:\s*(italic|oblique)/i.test(reg), ne = /font-weight\s*:\s*(bold|[6-9]00)/i.test(reg); if (!it && !ne) continue;
+    for (const q of sel.split(',')) { const c = q.trim().match(/^(?:span|em|i|b|strong|small|a)?\.([\w-]+)$/); if (c) { if (it) est.i.add(c[1]); if (ne) est.b.add(c[1]); } }
+  }
+  // imágenes del libro, reducidas al tamaño de la pantalla
+  const figs = [], cacheImg = {}; let peso = 0;
+  async function imagen(href) {
+    if (href in cacheImg) return cacheImg[href];
+    const by = get(href); if (!by || peso > 20e6) return cacheImg[href] = null;
+    const ty = (Object.values(manifest).find(m => m.href === href) || {}).type || '';
+    let o = null;
+    if (/svg/.test(ty) || /\.svg$/i.test(href)) o = { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(decodeText(by)) };
+    else o = await figURL(new Blob([by], { type: ty || 'image/jpeg' }), peso > 10e6 ? 700 : 1200);
+    if (o) peso += o.src.length;
+    return cacheImg[href] = o;
+  }
   const spine = [...opf.getElementsByTagNameNS('*', 'itemref')].map(r => manifest[r.getAttribute('idref')]).filter(m => m && /html/.test(m.type));
   const units = []; let lastPart = null, pending = null;
   for (let s = 0; s < spine.length; s++) {
     const it = spine[s]; const raw = get(it.href); if (!raw) continue;
     let d = xml(decodeText(raw), 'application/xhtml+xml');
     if (d.getElementsByTagName('parsererror').length) d = new DOMParser().parseFromString(decodeText(raw), 'text/html');
-    const blocks = htmlBlocks(d.body || d.documentElement);
+    const raiz = d.body || d.documentElement;
+    for (const sv of [...raiz.getElementsByTagName('svg')]) { const im = sv.getElementsByTagName('image')[0]; if (im && sv.getElementsByTagName('image').length === 1 && !sv.getElementsByTagName('path').length) { const n = d.createElementNS('http://www.w3.org/1999/xhtml', 'img'); n.setAttribute('src', im.getAttribute('href') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || ''); sv.replaceWith(n); } }
+    for (const im of [...raiz.getElementsByTagName('img')]) {
+      const src = im.getAttribute('src') || ''; if (/^data:/.test(src)) continue;
+      let h = ''; try { h = resolve(it.href, src); } catch (e) {}
+      const o = h && h !== coverHref ? await imagen(h) : null;
+      if (o) { im.setAttribute('src', o.src); if (o.w) { im.setAttribute('width', o.w); im.setAttribute('height', o.h); } } else im.remove();
+    }
+    const blocks = htmlBlocks(raiz, figs, est);
     if (!blocks.length) continue;
     const tocTitle = tocMap[it.href];
     const pt = partOf[it.href] && partOf[it.href] !== tocTitle ? partOf[it.href] : null;
     let us = unitsFromBlocks(blocks, 2);
+    if (!us.length) { pending = plano(blocks[0].text); continue; }   // la página solo trae el título de una parte
     if (us.length === 1 || !us[0].title && !us[0].num) {
       if (tocTitle && !us[0].title && !us[0].num) { const mu = makeUnit(tocTitle); us[0].title = mu.title; us[0].num = mu.num; }
     }
@@ -354,56 +418,88 @@ async function fromEPUB(buf, name, progress) {
     us.forEach(u => units.push(u));
     progress(s / spine.length * 0.95, `Procesando sección ${s + 1} de ${spine.length}`);
   }
-  return { title: md('title') || baseName(name), author: md('creator'), cover, units, source: 'epub' };
+  return { title: md('title') || baseName(name), author: md('creator'), cover, units, figs: figs.length ? figs : undefined, source: 'epub' };
 }
 // figs: si se pasa un arreglo, las <figure> con <svg> o <img data:> se guardan como figuras
 // y en el texto queda una marca \uE000<n> que el lector dibuja como imagen.
 function figBlock(n, figs) {
   const cap = norm(n.querySelector('figcaption')?.textContent || '');
-  let src = '';
+  let src = '', w = 0, h = 0;
   const svg = n.querySelector('svg');
-  const img = n.querySelector('img');
+  const img = n.localName === 'img' ? n : n.querySelector('img');
   if (svg) {
     const c = svg.cloneNode(true);
     c.querySelectorAll('script,foreignObject').forEach(x => x.remove());
     for (const el of [c, ...c.querySelectorAll('*')]) for (const a of [...el.attributes]) if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !/^#/.test(a.value))) el.removeAttribute(a.name);
     if (!c.getAttribute('xmlns')) c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
-  } else if (img && /^data:image\//.test(img.getAttribute('src') || '')) src = img.getAttribute('src');
+  } else if (img && /^data:image\//.test(img.getAttribute('src') || '')) { src = img.getAttribute('src'); w = parseInt(img.getAttribute('width'), 10) || 0; h = parseInt(img.getAttribute('height'), 10) || 0; }
   if (!src) return null;
-  figs.push({ src, cap, alt: norm(n.getAttribute('aria-label') || img?.getAttribute('alt') || cap) });
+  const f = { src, cap, alt: norm(n.getAttribute('aria-label') || img?.getAttribute('alt') || cap) };
+  if (n.localName === 'img' && w && h) { f.w = w; f.h = h; }
+  figs.push(f);
   return { t: 'p', text: '\uE000' + (figs.length - 1) };
 }
-function htmlBlocks(root, figs) {
+// Texto de un nodo con sus cursivas y negritas marcadas
+function rico(n, est) {
+  if (n.nodeType === 3) return n.data;
+  if (n.nodeType !== 1) return '';
+  const tag = n.localName.toLowerCase();
+  if (/^(script|style|svg|math|head)$/.test(tag)) return '';
+  if (tag === 'br') return '\n';
+  let t = ''; for (const c of n.childNodes) t += rico(c, est);
+  const cls = (n.getAttribute('class') || '').split(/\s+/).filter(Boolean), st = n.getAttribute('style') || '', inl = /^(span|a|small|font|i|em|b|strong|cite|dfn|var)$/.test(tag);
+  if (/^(i|em|cite|dfn|var)$/.test(tag) || (inl && (/font-style\s*:\s*(italic|oblique)/i.test(st) || cls.some(c => (est && est.i.has(c)) || /^(i|it|ital(ic|ics|ica)?|cursivas?)$/i.test(c))))) t = env(t, 'i');
+  if (/^(b|strong)$/.test(tag) || (inl && (/font-weight\s*:\s*(bold|[6-9]00)/i.test(st) || cls.some(c => (est && est.b.has(c)) || /^(b|bold|negritas?)$/i.test(c))))) t = env(t, 'b');
+  return t;
+}
+const BLOCK = /^(p|h[1-6]|li|blockquote|pre|div|section|article|main|figcaption|dd|dt|dl|td|th|tr|ul|ol|table|thead|tbody|tfoot|caption|header|footer|aside|nav|figure|hr)$/i;
+function htmlBlocks(root, figs, est) {
   const out = [];
   if (!root) return out;
-  const BLOCK = /^(p|h[1-6]|li|blockquote|pre|div|section|article|figcaption|dd|dt|td|th|tr|ul|ol|table|header|footer|aside|nav|figure|hr|br)$/i;
+  // un bloque de texto: separa por <br> (poesía, diálogos) y antepone la viñeta de las listas
+  const emitir = (txt, tag, pre) => {
+    const ps = txt.split('\n').map(norm).filter(p => plano(p).trim());
+    if (!ps.length) return;
+    if (pre && !/^([•·▪◦‣*–—-]|\d+[.)])\s/.test(plano(ps[0]))) ps[0] = pre + ps[0];
+    if (tag !== 'pre' && ps.length > 1 && ps.every(p => plano(p).length < 70)) out.push({ t: 'p', text: ps.join(' / ') });
+    else ps.forEach(t => out.push({ t: 'p', text: t }));
+  };
+  const plana = s => s.replace(/[\t\r\n ]+/g, ' ');   // los saltos de línea del archivo no son saltos del libro
+  const deBloque = n => { let t = ''; for (const c of n.childNodes) t += ricoP(c); return t; };
+  const ricoP = n => { if (n.nodeType === 3) return plana(n.data); if (n.nodeType !== 1) return ''; const c = n.cloneNode(true), w = c.ownerDocument.createTreeWalker(c, 4); let x; const ns = []; while ((x = w.nextNode())) ns.push(x); ns.forEach(y => { y.data = plana(y.data); }); return rico(c, est); };
+  const vineta = n => {
+    const pa = n.parentNode && n.parentNode.localName ? n.parentNode.localName.toLowerCase() : '';
+    if (pa === 'ol') return ([...n.parentNode.children].filter(c => /^li$/i.test(c.localName)).indexOf(n) + (parseInt(n.parentNode.getAttribute('start'), 10) || 1)) + '. ';
+    return pa === 'ul' ? '• ' : '';
+  };
   const walk = el => {
+    let acc = '', pre = el.localName && /^li$/i.test(el.localName) ? vineta(el) : '';
+    const suelta = () => { if (plano(acc).trim()) { emitir(acc, '', pre); pre = ''; } acc = ''; };
     for (const n of el.childNodes) {
+      if (n.nodeType === 3) { acc += plana(n.data); continue; }
       if (n.nodeType !== 1) continue;
       const tag = n.localName.toLowerCase();
-      if (/^(script|style|nav|svg|math|head)$/.test(tag)) continue;
-      const hasBlockKid = [...n.children].some(c => BLOCK.test(c.localName) && c.localName.toLowerCase() !== 'br');
+      if (/^(script|style|nav|math|head|template)$/.test(tag)) continue;
+      if (tag === 'svg') continue;
+      const kids = [...n.children], hasBlockKid = kids.some(c => BLOCK.test(c.localName)) || (!BLOCK.test(tag) && !!n.querySelector('p,div,ul,ol,table,h1,h2,h3,h4,h5,h6,blockquote,figure'));
+      if (tag === 'img') { suelta(); const fb = figs && figBlock(n, figs); if (fb) out.push(fb); continue; }
+      if (!BLOCK.test(tag) && !hasBlockKid && !(figs && n.querySelector('img'))) { acc += ricoP(n); continue; }
+      suelta();
       if (figs && tag === 'figure') { const fb = figBlock(n, figs); if (fb) { out.push(fb); continue; } }
-      if (/^h[1-6]$/.test(tag)) { const t = norm(n.textContent); if (t) out.push({ t: 'h', level: +tag[1], text: t }); continue; }
+      if (/^h[1-6]$/.test(tag)) { if (figs) for (const im of n.querySelectorAll('img')) { const fb = figBlock(im, figs); if (fb) out.push(fb); } const t = norm(n.textContent); if (t) out.push({ t: 'h', level: +tag[1], text: t }); continue; }
+      if (tag === 'tr') { const t = kids.map(c => norm(ricoP(c).replace(/\n/g, ' '))).filter(x => plano(x)).join(' · '); if (t && !n.querySelector('p p, div p')) { out.push({ t: 'p', text: t }); continue; } }
       if (hasBlockKid) { walk(n); continue; }
-      if (BLOCK.test(tag)) {
-        // párrafos separados por <br> dentro de un mismo bloque (poesía, diálogos)
-        const parts = []; let acc = '';
-        for (const c of n.childNodes) { if (c.nodeType === 1 && c.localName === 'br') { parts.push(acc); acc = ''; } else acc += c.textContent; }
-        parts.push(acc);
-        const ps = parts.map(norm).filter(Boolean);
-        const isTitle = /title|chapter|cap|heading|titulo/i.test((n.getAttribute('class') || '') + ' ' + (n.getAttribute('id') || '')) && ps.join(' ').length < 80 && !/^p$/.test(tag);
-        if (isTitle && ps.length) out.push({ t: 'h', level: 2, text: ps.join(' ') });
-        else if (tag === 'pre') ps.forEach(t => out.push({ t: 'p', text: t }));
-        else if (ps.length > 1 && ps.every(p => p.length < 70)) out.push({ t: 'p', text: ps.join(' / ') });
-        else ps.forEach(t => out.push({ t: 'p', text: t }));
-      }
+      if (figs) for (const im of n.querySelectorAll('img')) { const fb = figBlock(im, figs); if (fb) out.push(fb); }
+      let t = tag === 'pre' ? n.textContent : deBloque(n); const lim = norm(plano(t.replace(/\n/g, ' ')));
+      const isTitle = /title|chapter|cap|heading|titulo/i.test((n.getAttribute('class') || '') + ' ' + (n.getAttribute('id') || '')) && lim.length < 80 && !/^p$/.test(tag);
+      if (isTitle && lim) { out.push({ t: 'h', level: 2, text: lim }); continue; }
+      const cs = (n.getAttribute('class') || '').split(/\s+/); if (est && cs.some(c => est.i.has(c))) t = t.split('\n').map(x => env(x, 'i')).join('\n');
+      emitir(t, tag, tag === 'li' ? vineta(n) : '');
     }
+    suelta();
   };
   walk(root);
-  // texto suelto sin bloques
-  if (!out.length && norm(root.textContent)) norm(root.textContent).split(/(?<=[.!?])\s{2,}/).forEach(t => out.push({ t: 'p', text: t }));
   return out;
 }
 
@@ -423,18 +519,19 @@ async function fromDOCX(buf, name, progress) {
   const ps = d.getElementsByTagName('w:p');
   for (const p of ps) {
     let text = '';
-    const walk = el => { for (const c of el.childNodes) { if (c.nodeType !== 1) continue; const n = c.nodeName; if (n === 'w:t') text += c.textContent; else if (n === 'w:tab') text += ' '; else if (n === 'w:br' || n === 'w:cr') text += ' '; else if (n !== 'w:pPr' && n !== 'w:rPr' && n !== 'w:instrText') walk(c); } };
+    const walk = el => { for (const c of el.childNodes) { if (c.nodeType !== 1) continue; const n = c.nodeName; if (n === 'w:r') { const a = text; text = ''; walk(c); let x = text; const pr = [...c.children].find(q => q.nodeName === 'w:rPr'), on = k => { const e = pr && [...pr.children].find(q => q.nodeName === k); return !!e && !/^(0|false|none)$/.test(e.getAttribute('w:val') || ''); }; if (on('w:i')) x = env(x, 'i'); if (on('w:b')) x = env(x, 'b'); text = a + x; } else if (n === 'w:t') text += c.textContent; else if (n === 'w:tab') text += ' '; else if (n === 'w:br' || n === 'w:cr') text += ' '; else if (n !== 'w:pPr' && n !== 'w:rPr' && n !== 'w:instrText') walk(c); } };
     walk(p);
-    text = norm(text); if (!text) continue;
+    text = norm(text); if (!plano(text).trim()) continue;
     const ps2 = p.getElementsByTagName('w:pStyle')[0]; const sid = ps2 ? ps2.getAttribute('w:val') : '';
     const st = styleName[sid] || { name: sid, lvl: null };
     const ol = p.getElementsByTagName('w:outlineLvl')[0];
     let lvl = ol ? +ol.getAttribute('w:val') : st.lvl;
     const nm = (st.name || '') + ' ' + sid;
-    if (/^\s*title\b|^\s*t[ií]tulo\s*$/i.test(st.name || '') && !blocks.length) { title = title || text; continue; }
+    if (/^\s*title\b|^\s*t[ií]tulo\s*$/i.test(st.name || '') && !blocks.length) { title = title || norm(plano(text)); continue; }
     const m = nm.match(/(heading|t[ií]tulo|ttulo)\s*(\d)/i);
     if (lvl == null && m) lvl = +m[2] - 1;
-    if (lvl != null && lvl <= 5 && text.length < 150) blocks.push({ t: 'h', level: lvl + 1, text });
+    if (lvl != null && lvl <= 5 && text.length < 150) blocks.push({ t: 'h', level: lvl + 1, text: norm(plano(text)) });
+    else if (p.getElementsByTagName('w:numPr').length) blocks.push({ t: 'p', text: '• ' + text });
     else blocks.push({ t: 'p', text });
   }
   progress(0.9, 'Armando capítulos');
@@ -457,11 +554,15 @@ function fromText(text, name, isMD) {
       const ls = c.split('\n'); let buf = [];
       for (const l of ls) {
         const h = l.match(/^(#{1,6})\s+(.*)$/);
-        if (h) { if (buf.length) { blocks.push({ t: 'p', text: mdStrip(buf.join(' ')) }); buf = []; } blocks.push({ t: 'h', level: h[1].length, text: mdStrip(h[2]) }); }
-        else if (/^\s*([-*_]\s*){3,}$/.test(l)) { if (buf.length) { blocks.push({ t: 'p', text: mdStrip(buf.join(' ')) }); buf = []; } }
-        else buf.push(l.replace(/^\s*([-*+]|\d+\.)\s+/, '').replace(/^>\s?/, ''));
+        if (h) { if (buf.length) { blocks.push({ t: 'p', text: mdRico(buf.join(' ')) }); buf = []; } blocks.push({ t: 'h', level: h[1].length, text: mdStrip(h[2]) }); }
+        else if (/^\s*([-*_]\s*){3,}$/.test(l)) { if (buf.length) { blocks.push({ t: 'p', text: mdRico(buf.join(' ')) }); buf = []; } }
+        else {
+          const li = l.match(/^\s*([-*+]|\d+\.)\s+(.*)$/);
+          if (li) { if (buf.length) blocks.push({ t: 'p', text: mdRico(buf.join(' ')) }); buf = [(/\d/.test(li[1]) ? li[1] : '•') + ' ' + li[2]]; }
+          else buf.push(l.replace(/^>\s?/, ''));
+        }
       }
-      if (buf.length) blocks.push({ t: 'p', text: mdStrip(buf.join(' ')) });
+      if (buf.length) blocks.push({ t: 'p', text: mdRico(buf.join(' ')) });
       continue;
     }
     const one = norm(c);
@@ -475,6 +576,12 @@ function fromText(text, name, isMD) {
   let title = baseName(name);
   if (isMD && blocks[0] && blocks[0].t === 'h' && blocks[0].level === 1 && lv.filter(l => l === 1).length === 1) title = blocks.shift().text;
   return { title, author: '', units: unitsFromBlocks(blocks, split), source: isMD ? 'md' : 'txt' };
+}
+function mdRico(s) {
+  s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(\S|\S.*?\S)\1/g, (m, a, t) => env(t, 'b'))
+    .replace(/\*([^*\s]|[^*\s][^*]*[^*\s])\*/g, (m, t) => env(t, 'i')).replace(/(^|[^\p{L}\p{N}_])_([^_\s]|[^_\s][^_]*[^_\s])_(?![\p{L}\p{N}_])/gu, (m, a, t) => a + env(t, 'i'));
+  return norm(s.replace(/(\*\*|`)/g, ''));
 }
 function mdStrip(s) { return norm(s.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(\*\*|__|\*|_|`)/g, '')); }
 
@@ -510,17 +617,18 @@ function finalize(book) {
   // bloques sin título después del primero: continúan el capítulo anterior
   const merged = [];
   for (const u of book.units) {
-    if (merged.length && !u.title && !u.num && !u.part) merged[merged.length - 1].paras.push(...(u.paras || []));
-    else merged.push(Object.assign({}, u, { paras: (u.paras || []).slice() }));
+    const ps = (u.paras || []).map((p, k) => ponerMarcas(p, u.fmt && u.fmt[k])), c = Object.assign({}, u, { paras: ps }); delete c.fmt;
+    if (merged.length && !u.title && !u.num && !u.part) merged[merged.length - 1].paras.push(...ps);
+    else merged.push(c);
   }
   for (const u of merged) {
-    const paras = (u.paras || []).map(norm).filter(Boolean);
+    const paras = (u.paras || []).map(quitarMarcas).filter(x => x.p);
     if (!paras.length && !u.title && !u.num) continue;
     if (u.part && u.part === lastPart) delete u.part; else if (u.part) lastPart = u.part;
     // dividir capítulos muy largos para que el lector vaya fluido
-    let chunk = [], size = 0, first = true;
-    const emit = () => { out.push(Object.assign({}, first ? u : { cont: true, title: u.title, num: u.num, sub: u.sub }, { paras: chunk })); first = false; chunk = []; size = 0; };
-    for (const p of paras) { chunk.push(p); size += p.length; if (size > MAXC) emit(); }
+    let chunk = [], size = 0, first = true, fmt = null;
+    const emit = () => { out.push(Object.assign({}, first ? u : { cont: true, title: u.title, num: u.num, sub: u.sub }, { paras: chunk }, fmt ? { fmt } : {})); first = false; chunk = []; size = 0; fmt = null; };
+    for (const { p, f } of paras) { if (f) (fmt = fmt || {})[chunk.length] = f; chunk.push(p); size += p.length; if (size > MAXC) emit(); }
     if (chunk.length || first) emit();
   }
   if (!out.length) throw new Error('No encontré texto legible en el archivo.');
