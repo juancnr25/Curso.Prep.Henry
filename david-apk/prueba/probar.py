@@ -18,7 +18,7 @@ class Page:
                     if t: s.ws=websocket.create_connection(t[0]['webSocketDebuggerUrl'],timeout=60,suppress_origin=True); return
                 except Exception as e: err=e
             time.sleep(2)
-        raise SystemExit('sin WebView: '+str(locals().get('err')))
+        shot('9_sin_webview'); print(adb('shell pidof com.jc.david'), adb('shell dumpsys activity activities | grep -i resumed')); print(chr(10).join(x for x in adb('logcat -d').splitlines() if 'AndroidRuntime' in x or 'com.jc.david' in x)[-4000:]); raise SystemExit('sin WebView')
     def ev(s,js):
         N[0]+=1; i=N[0]; s.ws.send(json.dumps({'id':i,'method':'Runtime.evaluate','params':{'expression':js,'awaitPromise':True,'returnByValue':True,'userGesture':True}}))
         while True:
@@ -28,7 +28,7 @@ class Page:
                 if 'exceptionDetails' in r: return 'EXC '+json.dumps(r['exceptionDetails'])[:500]
                 return r['result'].get('value')
 def start(extra='-n com.jc.david/.MainActivity'): return adb('shell am start -W '+extra)
-adb('logcat -c')
+adb('logcat -c'); adb('shell settings put global hide_error_dialogs 1'); adb('shell settings put secure anr_show_background 0')
 print(adb('install -r v7.apk',240)); start(); time.sleep(9); p=Page()
 print('viejo:',p.ev("document.querySelector('#verLbl').textContent"))
 p.ev("(async()=>{ keys.gemini='clave-prueba'; saveSettings(); messages.push({role:'user',content:'hola'},{role:'assistant',content:'Chat antiguo con $E=mc^2$'}); await persist(); await new Promise(r=>setTimeout(r,600)); return 1})()")
@@ -42,12 +42,12 @@ ok('plugins presentes',p.ev("[!!CP('DavidNative'),!!CP('LocalNotifications'),!!C
 adb('push manual.pdf /sdcard/Download/manual.pdf'); adb('shell content call --uri content://media --method scan_volume --arg external_primary'); time.sleep(3)
 q=adb('shell content query --uri content://media/external/file --projection _id:_display_name'); m=re.search(r'_id=(\d+), _display_name=manual\.pdf',q); print('id',m and m.group(1))
 u='content://media/external/file/'+m.group(1); print(start(f'-a android.intent.action.SEND -d {u} -t application/pdf --eu android.intent.extra.STREAM {u} --grant-read-uri-permission -n com.jc.david/.MainActivity')); time.sleep(6); shot('2_compartir_pdf')
-print('aviso en pantalla:',p.ev("document.querySelector('#toast').textContent")); print(chr(10).join(x for x in adb('logcat -d').splitlines() if 'Permission' in x or 'DavidNative' in x or 'Capacitor/Console' in x)[-2500:])
+0 and print('aviso en pantalla:',p.ev("document.querySelector('#toast').textContent"))
 t=p.ev("document.querySelector('#attachTxt').textContent+'|'+(pendingDoc?pendingDoc.text.slice(0,400):'')"); ok('recibe un PDF y lee su texto','manual.pdf' in str(t) and 'izaje' in str(t),t)
 p.ev("document.querySelector('#attachLib').click()"); time.sleep(4); ok('lo guarda en la biblioteca',p.ev("LIB.list.length")==1)
 ok('busca sin internet',p.ev("(async()=>{openLib();document.querySelector('#libQ').value='velocidad del viento';await renderLib();return document.querySelector('.lib-hit').textContent})()").find('32 km/h')>0); time.sleep(1); shot('3_biblioteca')
 p.ev("document.querySelector('.lib-hit').click()"); time.sleep(4); ok('abre la página con resaltado',p.ev("document.querySelectorAll('.pg-hl').length")>0); shot('4_pagina')
-adb('shell input keyevent 4'); time.sleep(1); ok('Atrás cierra el visor',p.ev("document.querySelector('#pageView').hidden")==True); adb('shell input keyevent 4'); time.sleep(1)
+print('antes de Atrás:',adb('shell dumpsys window | grep -i mCurrentFocus').strip()); adb('shell input keyevent 4'); time.sleep(2); ok('Atrás cierra el visor',p.ev("document.querySelector('#pageView').hidden")==True); adb('shell input keyevent 4'); time.sleep(1)
 # arranque en frío con archivo compartido
 adb('shell am force-stop com.jc.david'); start(f'-a android.intent.action.SEND -d {u} -t application/pdf --eu android.intent.extra.STREAM {u} --grant-read-uri-permission -n com.jc.david/.MainActivity'); time.sleep(11); p=Page(); ok('compartir con la app cerrada','manual.pdf' in str(p.ev("document.querySelector('#attachTxt').textContent")),p.ev("document.querySelector('#attachTxt').textContent")); ok('conserva la biblioteca',p.ev("LIB.list.length")==1); p.ev("clearAttach()")
 start("-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'explica_esto' -n com.jc.david/.MainActivity"); time.sleep(3); ok('recibe texto',p.ev("input.value")=='explica_esto',p.ev("input.value")); p.ev("input.value=''")
