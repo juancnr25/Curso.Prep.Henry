@@ -41,14 +41,15 @@ ok('plugins presentes',p.ev("[!!CP('DavidNative'),!!CP('LocalNotifications'),!!C
 # compartir PDF
 adb('push manual.pdf /sdcard/Download/manual.pdf'); adb('shell content call --uri content://media --method scan_volume --arg external_primary'); time.sleep(3)
 q=adb('shell content query --uri content://media/external/file --projection _id:_display_name'); m=re.search(r'_id=(\d+), _display_name=manual\.pdf',q); print('id',m and m.group(1))
-u='content://media/external/file/'+m.group(1); print(start(f'-a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM {u} --grant-read-uri-permission -n com.jc.david/.MainActivity')); time.sleep(6); shot('2_compartir_pdf')
+u='content://media/external/file/'+m.group(1); print(start(f'-a android.intent.action.SEND -d {u} -t application/pdf --eu android.intent.extra.STREAM {u} --grant-read-uri-permission -n com.jc.david/.MainActivity')); time.sleep(6); shot('2_compartir_pdf')
+print('aviso en pantalla:',p.ev("document.querySelector('#toast').textContent")); print(chr(10).join(x for x in adb('logcat -d').splitlines() if 'Permission' in x or 'DavidNative' in x or 'Capacitor/Console' in x)[-2500:])
 t=p.ev("document.querySelector('#attachTxt').textContent+'|'+(pendingDoc?pendingDoc.text.slice(0,400):'')"); ok('recibe un PDF y lee su texto','manual.pdf' in str(t) and 'izaje' in str(t),t)
 p.ev("document.querySelector('#attachLib').click()"); time.sleep(4); ok('lo guarda en la biblioteca',p.ev("LIB.list.length")==1)
 ok('busca sin internet',p.ev("(async()=>{openLib();document.querySelector('#libQ').value='velocidad del viento';await renderLib();return document.querySelector('.lib-hit').textContent})()").find('32 km/h')>0); time.sleep(1); shot('3_biblioteca')
 p.ev("document.querySelector('.lib-hit').click()"); time.sleep(4); ok('abre la página con resaltado',p.ev("document.querySelectorAll('.pg-hl').length")>0); shot('4_pagina')
 adb('shell input keyevent 4'); time.sleep(1); ok('Atrás cierra el visor',p.ev("document.querySelector('#pageView').hidden")==True); adb('shell input keyevent 4'); time.sleep(1)
 # arranque en frío con archivo compartido
-adb('shell am force-stop com.jc.david'); start(f'-a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM {u} --grant-read-uri-permission -n com.jc.david/.MainActivity'); time.sleep(11); p=Page(); ok('compartir con la app cerrada','manual.pdf' in str(p.ev("document.querySelector('#attachTxt').textContent")),p.ev("document.querySelector('#attachTxt').textContent")); ok('conserva la biblioteca',p.ev("LIB.list.length")==1); p.ev("clearAttach()")
+adb('shell am force-stop com.jc.david'); start(f'-a android.intent.action.SEND -d {u} -t application/pdf --eu android.intent.extra.STREAM {u} --grant-read-uri-permission -n com.jc.david/.MainActivity'); time.sleep(11); p=Page(); ok('compartir con la app cerrada','manual.pdf' in str(p.ev("document.querySelector('#attachTxt').textContent")),p.ev("document.querySelector('#attachTxt').textContent")); ok('conserva la biblioteca',p.ev("LIB.list.length")==1); p.ev("clearAttach()")
 start("-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'explica_esto' -n com.jc.david/.MainActivity"); time.sleep(3); ok('recibe texto',p.ev("input.value")=='explica_esto',p.ev("input.value")); p.ev("input.value=''")
 # accesos directos
 s=adb('shell dumpsys shortcut'); ok('accesos directos registrados',all(x in s for x in ['id=hablar','id=repasar','id=biblioteca']),s[-600:])
