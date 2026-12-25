@@ -1,5 +1,5 @@
 /* David · service worker (offline-first). Sube VERSION en cada despliegue. */
-const VERSION = 'david-v3.3.0';
+const VERSION = 'david-v3.4.0';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/logo.svg', './vendor/katex/katex.min.js', './vendor/katex/katex.min.css'];
 const API = /(generativelanguage\.googleapis\.com|api\.groq\.com)/;
 const CDN = /(fonts\.googleapis\.com|fonts\.gstatic\.com)/;
@@ -10,9 +10,16 @@ self.addEventListener('install', (e) => {
 
 // Solo borra cachés antiguos de David: el resto de apps del repo comparten este origen.
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys()
-    .then((ks) => Promise.all(ks.filter((k) => k.startsWith('david-') && k !== VERSION).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const old = (await caches.keys()).filter((k) => k.startsWith('david-') && k !== VERSION), now = await caches.open(VERSION);
+    for (const k of old) {
+      // Conserva las librerías pesadas ya descargadas (lector de PDF, diagramas) para que sigan sin conexión.
+      const c = await caches.open(k);
+      for (const r of await c.keys()) if (r.url.includes('/vendor/') && !(await now.match(r))) { const res = await c.match(r); if (res) await now.put(r, res); }
+      await caches.delete(k);
+    }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (e) => {

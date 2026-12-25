@@ -1,0 +1,8 @@
+<resources>
+    <string name="sc_hablar">Hablar</string>
+    <string name="sc_hablar_largo">Hablar con David</string>
+    <string name="sc_repasar">Repasar</string>
+    <string name="sc_repasar_largo">Repasar lo aprendido</string>
+    <string name="sc_biblioteca">Biblioteca</string>
+    <string name="sc_biblioteca_largo">Abrir mi biblioteca</string>
+</resources>

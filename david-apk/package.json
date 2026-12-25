@@ -1,15 +1,16 @@
 {
   "name": "david",
-  "version": "3.1.0",
+  "version": "3.4.0",
   "private": true,
   "description": "David, tu amigo científico (Gemini y Groq), empaquetado con Capacitor",
   "dependencies": {
+    "@capacitor-community/text-to-speech": "5.1.0",
     "@capacitor/android": "6.2.1",
     "@capacitor/app": "6.0.3",
     "@capacitor/core": "6.2.1",
     "@capacitor/filesystem": "6.0.4",
-    "@capacitor/share": "6.0.4",
-    "@capacitor-community/text-to-speech": "5.1.0"
+    "@capacitor/local-notifications": "6.1.3",
+    "@capacitor/share": "6.0.4"
   },
   "devDependencies": {
     "@capacitor/cli": "6.2.1"

@@ -1,10 +1,10 @@
 {
- "version": "3.3.0",
+ "version": "3.4.0",
  "apk": "3.1.0",
  "files": {
-  "index.html": "aa4acd4709043bb1582919b6ac8e97f85dd1afc6eb2ef54b5309cfefa13db46e",
+  "index.html": "b585840bef709347221b5847b399c58f0727f79713fadc98b879119f51bd59d0",
   "manifest.webmanifest": "ad41926ad8806e099be2d0f16eff0417a8341cc8ba14a810b598aeeaa553307c",
-  "sw.js": "35a9c205d3b2a53b00ddcefa492aba7bd103598217d3ddefbdfd0c06c31eaec4",
+  "sw.js": "46fb947ebeff55529e9cca15bbd5c3977e57f5bab12c7954895990c1de7a8750",
   "icons/apple-touch-icon.png": "f41329728e16043c0edc80d08a4b3298cec0c5ac57b135a7eb7c2a641a31a10b",
   "icons/icon-192.png": "e85bd0eb4ef122ec351aea68bac49b5d97cb137fa66323d2f05057ee2a34e189",
   "icons/icon-512.png": "23a1d979653e72edf45171a99033d3f44b251e84c77c18a0da1ea8eeb211f94e",
@@ -33,6 +33,9 @@
   "vendor/katex/fonts/KaTeX_Size2-Regular.woff2": "d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd",
   "vendor/katex/fonts/KaTeX_Size3-Regular.woff2": "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995",
   "vendor/katex/fonts/KaTeX_Size4-Regular.woff2": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0",
-  "vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b"
+  "vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b",
+  "vendor/pdfjs/LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+  "vendor/pdfjs/pdf.min.js": "978fd1b2d134a98e98966186a97777bebf87d8e770dadab1ece3687e21a5aa6c",
+  "vendor/pdfjs/pdf.worker.min.js": "38cde5311957b86bc3669f93e7d2566de333a90055ed6635bef60d9bf00e96f2"
  }
 }
