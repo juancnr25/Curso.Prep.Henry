@@ -12,8 +12,9 @@ import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 
-/** Recibe vouchers desde "Compartir" (Yape, Plin, Galería) y los accesos directos del ícono. */
+/** Recibe uno o varios vouchers desde "Compartir" (Yape, Plin, Galería) y los accesos directos del ícono. */
 public class MainActivity extends BridgeActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -41,6 +42,18 @@ public class MainActivity extends BridgeActivity {
         if (intent == null) return;
         String js = null;
         String type = intent.getType();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()) && type != null && type.startsWith("image/")) {
+            final ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (uris == null || uris.isEmpty()) return;
+            final int total = Math.min(uris.size(), 30);
+            // Fuera del hilo principal: reducir muchas fotos toma varios segundos
+            new Thread(() -> {
+                ArrayList<String> imgs = new ArrayList<>();
+                for (int i = 0; i < total; i++) { String b = encode(uris.get(i)); if (b != null) imgs.add(b); }
+                for (int i = 0; i < imgs.size(); i++) send("window.__bolsilloShare&&(window.__bolsilloShare('" + imgs.get(i) + "'," + imgs.size() + "),'ok')", (coldStart ? 900 : 200) + i * 60L, 0);
+            }).start();
+            return;
+        }
         if (Intent.ACTION_SEND.equals(intent.getAction()) && type != null && type.startsWith("image/")) {
             Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             String b64 = uri == null ? null : encode(uri);

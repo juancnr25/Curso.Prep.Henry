@@ -1,28 +1,27 @@
 # Bolsillo · control de gastos
 
-PWA para Xiaomi 12 (Android) e iPhone. Funciona sin conexión y sincroniza los dos celulares con tu Supabase.
+PWA para Xiaomi 12 (Android), iPhone y iPad. Funciona sin conexión y sincroniza los celulares con tu Supabase.
 
 **URL:** https://juancnr25.github.io/Curso.Prep.Henry/bolsillo/
 
-## Instalar en el Xiaomi 12
-1. Abre la URL en Chrome.
-2. Menú ⋮ → **Instalar app** (o "Agregar a pantalla principal").
-3. Si MIUI/HyperOS no muestra el ícono: Ajustes → Apps → Chrome → Permisos → activa "Accesos directos de pantalla de inicio".
+## Archivos
+- `nucleo.js`: fechas, dinero, ciclo, proyección, alertas y lectura de textos. No toca la pantalla ni la red, así que se prueba solo.
+- `app.js`: pantallas, almacenamiento (IndexedDB), sincronización, IA y avisos.
+- `app.css`: estilo claro y oscuro. No usa `light-dark()` porque iOS 16 (iPhone 8) no lo entiende.
+- `index.html`: estructura e íconos (Lucide, licencia ISC).
+- `sw.js`: copia sin conexión, vouchers compartidos y avisos push.
 
-## Funciones del Xiaomi
-- **Compartir → Bolsillo:** desde Yape, Plin o la Galería, comparte la captura del voucher y se abre ya cargada.
-- **Mantén presionado el ícono:** accesos directos a Subir voucher, Gasto en efectivo y ¿Lo compro?
-- **Tomar foto:** abre la cámara trasera directo para boletas impresas.
-- Fondo negro puro (pantalla AMOLED), vibración al tocar, botón atrás del sistema vuelve entre pestañas.
+## Publicar una versión
+Sube `APP_VERSION` en `nucleo.js` y `VERSION` en `sw.js` al mismo número. Los celulares se actualizan solos y la app recarga cuando no estás escribiendo.
 
-## iPhone
-Abre la URL en Safari → Compartir → **Agregar a inicio**.
+## Instalar
+- **Xiaomi:** APK en Releases (`bolsillo-apk-vN`), o la URL en Chrome → menú ⋮ → Instalar app.
+- **iPhone y iPad:** la URL en Safari → Compartir → Agregar a inicio.
 
-## Sincronizar Android y iPhone
-Ajustes → Sincronizar Android y iPhone. La app trae los pasos y el SQL para crear tu Supabase gratis. Cada gasto, voucher y ajuste se guarda primero en el celular y se sube cuando hay señal; el otro celular lo recibe en vivo o al abrir la app.
+## Cómo calcula
+- **Libre** = sueldo fijo − ahorro − gastado − gastos fijos por pagar del ciclo.
+- **Por día** reparte lo libre según tu gasto medido en campo y en descanso.
+- **Te alcanza hasta** proyecta con tu promedio de los últimos 84 días. Necesita 5 días de registros. Si pasan 3 días o más sin registrar, esos días no cuentan como gasto cero.
 
-## IA
-Ajustes → Inteligencia artificial (API): proveedor (Anthropic, OpenAI o Gemini), modelo y API key. La key queda solo en el celular y no sale en los respaldos.
-
-## Actualizar
-Al cambiar archivos, sube `VERSION` en `sw.js` (`bolsillo-v2` → `bolsillo-v3`).
+## Datos
+Todo se guarda primero en el celular. Los datos suben antes que las fotos, y cada foto por separado. Gana la última edición de cada registro. Las fotos por confirmar no se suben hasta que las guardas.

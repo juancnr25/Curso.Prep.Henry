@@ -12,4 +12,4 @@ Proyecto Capacitor de la PWA `bolsillo/`, optimizada para Xiaomi 12.
 - Lee las notificaciones de Yape, Plin y bancos (con tu permiso en Ajustes → Avisos y bloqueo) y te propone registrar cada pago.
 - Recordatorios locales: efectivo a las 21:00, inicio de descanso, día de cobro y gastos fijos.
 - Bloqueo con huella o el bloqueo de pantalla del celular.
-- Extras nativos: aparece en **Compartir** para imágenes (vouchers de Yape, Plin, Galería), accesos directos al mantener presionado el ícono, barras del sistema en negro, vibración nativa y respaldo que se comparte por WhatsApp o Drive.
+- Extras nativos: aparece en **Compartir** para una o varias imágenes a la vez (vouchers de Yape, Plin, Galería), accesos directos al mantener presionado el ícono, barras del sistema en negro, vibración nativa y respaldo que se comparte por WhatsApp o Drive.
