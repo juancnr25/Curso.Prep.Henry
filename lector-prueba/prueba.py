@@ -5,7 +5,10 @@ def ok(c,m): N[not c]+=1; di(('OK    ' if c else 'FALLA ')+m)
 def sh(c,t=60):
     try: return subprocess.run(['adb','shell',c],capture_output=True,text=True,timeout=t).stdout
     except Exception as e: return 'ERR '+str(e)
-def foto(n): open(S+n+'.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+def foto(n): open(S+n+'.png','wb').write(adb('exec-out','screencap','-p'))
+def adb(*a,t=60):
+    try: return subprocess.run(['adb',*a],capture_output=True,timeout=t).stdout
+    except Exception: return b''
 class Pag:
     def __init__(s): s.ws=None; s.i=0; s.con=[]
     def abre(s):
@@ -41,7 +44,7 @@ def libro(n,caps):
 try:
     di(sh('getprop ro.build.version.release').strip(),sh('wm size').strip(),sh('wm density').strip())
     sh('wm size 1080x2400'); sh('wm density 440'); sh('settings put system font_scale 1.4'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh('cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton'); time.sleep(4)
-    di(subprocess.run(['adb','install','-r','Lector.apk'],capture_output=True,text=True).stdout.strip())
+    di(adb('install','-r','Lector.apk',t=180).decode())
     sh('am start -W -n com.jc.lector/.MainActivity'); ok(P.abre(),'abre la app y responde'); time.sleep(3); foto('01-vacia')
     di('info',P.js("return JSON.stringify({sis:window.SIS,k:getComputedStyle(document.documentElement).getPropertyValue('--k'),sat:getComputedStyle(document.documentElement).getPropertyValue('--sat'),sab:getComputedStyle(document.documentElement).getPropertyValue('--sab'),pt:getComputedStyle(document.documentElement).getPropertyValue('--pt'),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,fs:T.S.fs,ua:navigator.userAgent})"))
     ok(P.js("const e=document.createElement('div');e.style.cssText='position:absolute;font-size:20px;line-height:1em';e.textContent='x';document.body.append(e);const h=e.getBoundingClientRect().height;e.remove();return Math.round(h)")==20,'el sistema ya no agranda la letra por su cuenta')
@@ -95,5 +98,5 @@ try:
     sh('input keyevent 3'); time.sleep(1.5); foto('23-inicio')
 except Exception as e:
     import traceback; di('EXCEPCION',traceback.format_exc()); foto('99-error')
-di('consola',json.dumps(P.con[-25:],ensure_ascii=False,indent=1)); open(S+'logcat.txt','w').write(subprocess.run(['adb','logcat','-d','-v','time'],capture_output=True,text=True,errors='ignore').stdout[-1500000:])
+di('consola',json.dumps(P.con[-25:],ensure_ascii=False,indent=1)); open(S+'logcat.txt','w').write(adb('logcat','-d','-v','time').decode('utf8','ignore')[-1500000:])
 di('RESUMEN %d OK, %d fallas'%tuple(N))
