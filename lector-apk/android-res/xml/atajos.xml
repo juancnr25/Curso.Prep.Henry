@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="seguir" android:enabled="true" android:icon="@drawable/ic_atajo_seguir" android:shortcutShortLabel="@string/at_seguir">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.lector" android:targetClass="com.jc.lector.MainActivity" android:data="lector://seguir" />
+    </shortcut>
+    <shortcut android:shortcutId="agregar" android:enabled="true" android:icon="@drawable/ic_atajo_agregar" android:shortcutShortLabel="@string/at_agregar">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.lector" android:targetClass="com.jc.lector.MainActivity" android:data="lector://agregar" />
+    </shortcut>
+    <shortcut android:shortcutId="notas" android:enabled="true" android:icon="@drawable/ic_atajo_notas" android:shortcutShortLabel="@string/at_notas">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jc.lector" android:targetClass="com.jc.lector.MainActivity" android:data="lector://notas" />
+    </shortcut>
+</shortcuts>

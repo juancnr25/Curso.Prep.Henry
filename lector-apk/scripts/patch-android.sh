@@ -1,33 +1,86 @@
 #!/usr/bin/env bash
-# Ajusta el proyecto Android que genera "npx cap add android": íconos, splash, permisos, versión y firma fija
+# Ajusta el proyecto Android que genera "npx cap add android": íconos, código propio, permisos, versión y firma fija
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RES=android/app/src/main/res
-MANIFEST=android/app/src/main/AndroidManifest.xml
+JAVA=android/app/src/main/java/com/jc/lector
 
-# Íconos y splash propios (se quita el ícono adaptativo por defecto de Capacitor)
-rm -rf "$RES/mipmap-anydpi-v26"
+# Íconos, textos y accesos directos propios. La pantalla de carga por defecto de Capacitor no se usa.
+rm -rf "$RES/mipmap-anydpi-v26" "$RES"/mipmap-*/ic_launcher_foreground.png
+find "$RES" -name 'splash.png' -delete
 for d in android-res/*/; do d="${d%/}"
   mkdir -p "$RES/$(basename "$d")"
-  cp "$d"/*.png "$RES/$(basename "$d")/"
+  cp "$d"/* "$RES/$(basename "$d")/"
 done
 
-# Permiso de vibración (respuesta háptica al tocar)
-grep -q 'android.permission.VIBRATE' "$MANIFEST" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' "$MANIFEST"
+# Código propio: ventana, botones de volumen, brillo, abrir archivos y lectura en voz alta
+mkdir -p "$JAVA" && cp android-src/*.java "$JAVA/"
 
-# Barras del sistema (hora y navegación) en negro, para que el tema oscuro no deje franjas grises
-STYLES="$RES/values/styles.xml"
-grep -q 'android:navigationBarColor' "$STYLES" || python3 - "$STYLES" <<'PY'
-import sys
-p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-a = '<item name="android:background">@null</item>'
-assert s.count(a) == 1, 'cambió la plantilla de estilos'
-s = s.replace(a, a + """
-        <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#000000</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">@android:color/black</item>""")
-open(p, 'w', encoding='utf-8').write(s)
+python3 - <<'PY'
+import re
+# ---- manifiesto
+p = 'android/app/src/main/AndroidManifest.xml'; s = open(p, encoding='utf-8').read()
+def cambia(a, b):
+    global s
+    assert s.count(a) == 1, ('cambió la plantilla de Capacitor', a, s.count(a)); s = s.replace(a, b)
+if 'VozServicio' not in s:
+    tipos = ['application/epub+zip', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain', 'text/markdown', 'text/x-markdown', 'text/html', 'application/xhtml+xml']
+    T = '\n'.join(f'                <data android:mimeType="{t}" />' for t in tipos)
+    cambia('android:launchMode="singleTask"', 'android:launchMode="singleTask"\n            android:windowSoftInputMode="adjustResize"')
+    i = s.index('</intent-filter>') + len('</intent-filter>')
+    s = s[:i] + f"""
+
+            <!-- "Abrir con" y "Compartir" desde otras apps -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+{T}
+            </intent-filter>
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+{T}
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="lector" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atajos" />""" + s[i:]
+    cambia('    </application>', """
+        <service android:name=".VozServicio" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    </application>
+
+    <!-- Motores de voz instalados -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>""")
+    for x in ('VIBRATE', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK'):
+        if f'permission.{x}"' not in s: s = s.replace('</manifest>', f'    <uses-permission android:name="android.permission.{x}" />\n</manifest>')
+    open(p, 'w', encoding='utf-8').write(s)
+
+# ---- estilos: arranque y barras en negro
+p = 'android/app/src/main/res/values/styles.xml'; s = open(p, encoding='utf-8').read()
+if 'windowSplashScreenBackground' not in s:
+    cambia('<item name="android:background">@drawable/splash</item>', """<item name="windowSplashScreenBackground">@android:color/black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_frente</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>""")
+    cambia('<item name="android:background">@null</item>', """<item name="android:background">@null</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowLightStatusBar">false</item>""")
+    open(p, 'w', encoding='utf-8').write(s)
 PY
 
 # Versión: versionName desde package.json, versionCode crece con cada compilación
