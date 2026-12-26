@@ -1,0 +1,56 @@
+:root{--negro:#000;--sup:#1B1A19;--marfil:#F4F1EC;--gris:#A8A19A;--tenue:#8F8983;--rojo:#FF3C3C;--hondo:#2A1312;--verde:#3FCB78;--ambar:#F2C230;--apagado:#3A3734;--linea:#1F1E1C;
+--b1:#C9C6C1;--b2:#F2C230;--b3:#2FC3CE;--b4:#3FCB78;--b5:#D4489F;--b6:#FF3C3C;--b7:#3F62E8;
+--texto:Archivo,system-ui,sans-serif;--titulo:"Archivo ancha",Archivo,system-ui,sans-serif;--abajo:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html{font-size:17px;-webkit-text-size-adjust:100%}
+html,body{margin:0;height:100%;background:var(--negro);color:var(--marfil);overflow:hidden}
+body{font:400 .9rem/1.35 var(--texto);font-feature-settings:"tnum";-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{border:0;background:none;padding:0;text-align:inherit;cursor:pointer;touch-action:manipulation}
+input{-webkit-user-select:text;user-select:text}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--b3);outline-offset:2px}
+svg{fill:currentColor;flex:none;display:block}
+h1,h2,p{margin:0}
+.oculto{display:none!important}
+.h1{font:760 1.56rem/1.12 var(--titulo);letter-spacing:-.02em;text-wrap:balance}
+.h2{font:760 1.14rem/1.2 var(--titulo);letter-spacing:-.01em;text-wrap:balance}
+.fuerte{font-weight:680;font-size:.95rem;line-height:1.25}
+.apoyo{color:var(--gris);font-size:.81rem;line-height:1.42}
+.dato{color:var(--gris);font-size:.78rem;line-height:1.32}
+.ambar{color:var(--ambar)}
+.dos{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.tres{-webkit-line-clamp:3}
+.una{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad{padding:0 18px}
+.esp{height:20px}
+
+.boton{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;padding:8px 14px;border-radius:12px;background:var(--rojo);color:#000;font-weight:680;font-size:1rem;line-height:1.15;text-align:center}
+.boton:active{filter:brightness(.86)}
+.boton:disabled{background:var(--sup);color:var(--tenue)}
+.claro{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 14px;border-radius:9px;background:var(--marfil);color:#000;font-weight:680;font-size:.88rem;white-space:nowrap;text-decoration:none}
+.claro.osc{background:#292726;color:var(--marfil)}
+.claro:active{filter:brightness(.82)}
+.claro:disabled{color:var(--tenue);background:#292726}
+.ico{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;color:var(--gris);flex:none}
+.ico:active{background:var(--apagado)}
+.ico.f{background:var(--sup);color:var(--marfil)}
+.par{display:flex;gap:10px}.par>*{flex:1}
+
+.campo{display:flex;align-items:center;min-height:58px;border-radius:12px;background:var(--sup);padding:0 6px 0 16px}
+.campo input{flex:1;min-width:0;height:56px;border:0;background:none;outline:0;font-size:1rem;caret-color:var(--rojo);-webkit-appearance:none;appearance:none}
+.campo input::placeholder{color:var(--tenue);opacity:1}
+.campo:focus-within{box-shadow:inset 0 0 0 1.5px var(--apagado)}
+
+/* Barras de ajuste de la televisión: la señal cuando todavía no hay video */
+.barras{display:flex;align-items:flex-start;height:35vh;position:relative}
+.barras i{flex:1;transform-origin:top;animation:caer .7s cubic-bezier(.3,1.3,.5,1) both}
+.barras i:nth-child(1){height:40%;background:var(--b1)}.barras i:nth-child(2){height:62%;background:var(--b2)}.barras i:nth-child(3){height:84%;background:var(--b3)}
+.barras i:nth-child(4){height:100%;background:var(--b4)}.barras i:nth-child(5){height:84%;background:var(--b5)}.barras i:nth-child(6){height:62%;background:var(--b6)}.barras i:nth-child(7){height:40%;background:var(--b7)}
+.barras i+i,.tv i+i{margin-left:-.5px}
+.barras.gris{height:22vh;filter:grayscale(1) brightness(.4)}
+.barras.lee i{height:100%;animation:onda .62s ease-in-out infinite alternate}
+.barras.lee i:nth-child(3n+2){animation-duration:.78s}.barras.lee i:nth-child(3n){animation-duration:.9s}
+.barras.lee i:nth-child(even){animation-delay:-.4s}
+@keyframes caer{from{transform:scaleY(0)}}
+@keyframes onda{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}}

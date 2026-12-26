@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>YT_DOWNLOADER</title>
+<meta name="description" content="YT_DOWNLOADER para iPhone y iPad: descarga videos y audio de YouTube, TikTok, Instagram, Facebook, X y cientos de sitios más. Funciona dentro de a-Shell, sin servidor.">
+<meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="YT_DOWNLOADER">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<style>
+/*FUENTES*/
+/*ESTILO*/
+html,body{height:auto;min-height:100%;overflow:auto}
+main{max-width:620px;margin:0 auto;padding-bottom:calc(28px + var(--abajo))}
+.paso{padding:22px 0 0}.paso .boton,.paso .claro{margin-top:12px;text-decoration:none}
+.cmd{display:block;white-space:pre-wrap;font-family:var(--texto);background:var(--sup);border-radius:10px;padding:12px 14px;margin-top:10px;font-size:.78rem;line-height:1.5;overflow-wrap:anywhere;color:var(--marfil);-webkit-user-select:text;user-select:text}
+details{margin-top:14px}summary{color:var(--gris);font-weight:560;font-size:.88rem;padding:10px 0;cursor:pointer}
+.enlace{display:block;color:var(--gris);font-weight:560;font-size:.88rem;padding:14px 0 0}
+ul{margin:10px 0 0;padding:0 0 0 18px}li{margin:0 0 7px}
+#aviso{position:fixed;left:50%;bottom:calc(28px + var(--abajo));transform:translate(-50%,8px);max-width:86vw;background:var(--marfil);color:#000;border-radius:12px;padding:11px 16px;font-weight:560;font-size:.86rem;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#aviso.ver{opacity:1;transform:translate(-50%,0)}
+@media (min-width:700px){.barras{height:40vh}}
+</style></head>
+<body>
+<!--ICONOS-->
+<div class="barras" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<main class="pad" id="inicio">
+  <h1 class="h1" style="margin:24px 0 16px">Pega el link<br>de un video</h1>
+  <form class="campo" id="f"><input id="link" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="youtube.com, tiktok.com…" aria-label="Link del video"></form>
+  <button class="boton" id="pegar" style="margin-top:10px"><svg width="22" height="22"><use href="#i-pegar"/></svg><span id="t_pegar">Pegar link</span></button>
+  <a class="claro osc" id="abrir" style="margin-top:10px"><svg width="20" height="20"><use href="#i-abrir"/></svg>Abrir la app sin link</a>
+  <p class="apoyo" style="margin-top:14px">La app se abre dentro de a-Shell. Si ya la tenías abierta, a-Shell aparece como lo dejaste: toca Pegar link ahí, que el link ya queda copiado.</p>
+  <button class="enlace" id="ir_instalar">Instalar o actualizar</button>
+  <p class="apoyo oculto" id="pantalla" style="margin-top:14px">Para tener el ícono en tu pantalla de inicio toca Compartir en Safari y luego Agregar a inicio.</p>
+</main>
+<main class="pad oculto" id="instalar">
+  <h1 class="h1" style="margin-top:24px" id="t_inst">Instala la 4.1</h1>
+  <ul class="apoyo"><li>Ves las calidades y el peso antes de descargar.</li><li>Varias descargas en cola, con pausa.</li><li>Tus videos en Archivos, con reproductor.</li><li>Privados: bloquea videos con contraseña.</li></ul>
+  <section class="paso"><h2 class="h2">1. Ten a-Shell en tu iPhone</h2><p class="apoyo" style="margin-top:5px">Es gratis y ahí corre todo. Si ya lo tienes, revisa que esté actualizado.</p><a class="claro osc" href="https://apps.apple.com/app/id1473805438"><svg width="20" height="20"><use href="#i-telefono"/></svg>Ver a-Shell en App Store</a></section>
+  <section class="paso"><h2 class="h2">2. Instala el motor</h2><p class="apoyo" style="margin-top:5px">Se abre a-Shell y descarga lo necesario. Tarda de 1 a 3 minutos y al terminar se abre la app. Tus videos anteriores siguen ahí.</p><a class="boton" id="motor"><svg width="22" height="22"><use href="#i-descargar"/></svg>Instalar en a-Shell</a>
+  <details><summary>¿No empezó solo?</summary><p class="apoyo">Copia estas dos líneas, pégalas en a-Shell y toca Enter:</p><code class="cmd" id="cmd"></code><button class="claro" id="copiar"><svg width="20" height="20"><use href="#i-copiar"/></svg>Copiar comando</button><p class="apoyo" style="margin-top:12px">Si a-Shell ya muestra YT_DOWNLOADER, ciérralo antes: Ajustes, Cerrar la app.</p></details></section>
+  <button class="claro osc" id="listo" style="width:100%;margin-top:26px">Ya está instalado</button>
+</main>
+<div id="aviso" role="status"></div>
+<script>
+'use strict';
+const MOTOR = '4.1', $ = i => document.getElementById(i);
+const RAW = 'https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py';
+const CMD = `curl -fsSL ${RAW} -o ~/Documents/ytdl.py\npython ~/Documents/ytdl.py instalar`;
+const ls = { get: k => { try { return localStorage.getItem('ytdl.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('ytdl.' + k, v); } catch { } } };
+const enShell = c => 'ashell:' + c.split('\n').map(encodeURIComponent).join('%0A');
+const APP = enShell('python ~/Documents/ytdl.py');
+const avisar = t => { const e = $('aviso'); e.textContent = t; e.classList.add('ver'); clearTimeout(avisar.t); avisar.t = setTimeout(() => e.classList.remove('ver'), 3200); };
+const ver = inst => { $('instalar').classList.toggle('oculto', !inst); $('inicio').classList.toggle('oculto', inst); scrollTo(0, 0); };
+const base64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const copiar = t => { try { return navigator.clipboard.writeText(t).then(() => true, () => false); } catch { return Promise.resolve(false); } };
+const poner = u => { $('link').value = u; $('t_pegar').textContent = u ? 'Abrir en a-Shell' : 'Pegar link'; };
+document.addEventListener('visibilitychange', () => { if (document.hidden) poner(''); });
+$('link').addEventListener('input', () => poner($('link').value));
+function descargar(texto) {
+  const u = (texto.match(/https?:\/\/[^\s"'<>]+/) || [''])[0];
+  if (!u) return avisar('Eso no parece un link. Copia el del video y vuelve.');
+  copiar(u);
+  poner(u);  // si iOS no abrió a-Shell, el link sigue aquí y basta un toque más
+  location.href = enShell(`python ~/Documents/ytdl.py abrir ${Math.floor(Date.now() / 1000)}.${base64(u)}`);
+}
+$('abrir').href = APP; $('motor').href = enShell(CMD); $('cmd').textContent = CMD;
+$('f').addEventListener('submit', e => { e.preventDefault(); $('link').blur(); descargar($('link').value); });
+$('pegar').addEventListener('click', async () => { if ($('link').value.trim()) return descargar($('link').value); try { descargar(await navigator.clipboard.readText()); } catch { $('link').focus(); avisar('Pega el link en el campo de arriba'); } });
+$('link').addEventListener('paste', () => setTimeout(() => { if (/https?:\/\/\S+/.test($('link').value)) descargar($('link').value); }, 30));
+$('motor').addEventListener('click', () => { copiar(CMD); ls.set('motor', MOTOR); setTimeout(() => ver(false), 1500); });
+$('copiar').addEventListener('click', async () => avisar(await copiar(CMD) ? 'Copiado. Pégalo en a-Shell y toca Enter' : 'No se pudo copiar. Mantén presionado el texto'));
+$('listo').addEventListener('click', () => { ls.set('motor', MOTOR); ver(false); });
+$('ir_instalar').addEventListener('click', () => ver(true));
+if (ls.get('calidad') || ls.get('recientes')) $('t_inst').textContent = 'Actualiza a la 4.1';
+ver(ls.get('motor') !== MOTOR);
+$('pantalla').classList.toggle('oculto', !!navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+const q = new URLSearchParams(location.search), venido = q.get('url') || q.get('text');
+if (venido) { history.replaceState(null, '', './'); poner(venido); ver(false); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body></html>

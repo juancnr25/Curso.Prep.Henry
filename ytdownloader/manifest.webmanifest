@@ -1,12 +1,12 @@
 {
   "name": "YT_DOWNLOADER",
   "short_name": "YT_DOWNLOADER",
-  "description": "Descarga videos de YouTube, TikTok, Instagram, Facebook, X y más en el iPhone con a-Shell y Atajos.",
+  "description": "Descarga videos de YouTube, TikTok, Instagram, Facebook, X y más en el iPhone con a-Shell. Calidades con peso, cola, archivos y Privados con contraseña.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
   "icons": [
