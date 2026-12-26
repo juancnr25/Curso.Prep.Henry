@@ -28,6 +28,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           pip install websocket-client
+      - name: Elegir emulador
+        id: emu
+        run: |
+          for b in 13278158 12325540 12038310 11772612 11237101 10696886 9536276 7425822; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' -I https://dl.google.com/android/repository/emulator-linux_x64-$b.zip); echo "$b $c"
+            if [ "$c" = 200 ]; then echo "b=$b" >> $GITHUB_OUTPUT; break; fi
+          done
       - name: Emulador
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -36,9 +43,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
+          emulator-build: ${{ steps.emu.outputs.b }}
           ram-size: 4096M
           cores: 4
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: timeout 1000 python3 lector-prueba/prueba.py
       - name: Subir resultados
         if: always()
