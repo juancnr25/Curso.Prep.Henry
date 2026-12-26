@@ -1,0 +1,42 @@
+14 Physical size: 1080x2400 Physical density: 420
+Performing Streamed Install
+Success
+
+OK    abre la app y responde
+info {"sis":{"escala":1.399999976158142,"sdk":34,"marca":"Google","modelo":"sdk_gphone64_x86_64","bordes":{"st":46.54545593261719,"sb":48,"sl":0,"sr":0,"ct":46.54545593261719,"cb":0,"cl":0,"cr":0,"teclado":false}},"k":"1.3","sat":"46.5px","sab":"48px","pt":"38.5px","w":393,"h":873,"dpr":2.75,"fs":27,"ua":"Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36"}
+OK    el sistema ya no agranda la letra por su cuenta
+EXCEPCION Traceback (most recent call last):
+  File "/home/runner/work/Curso.Prep.Henry/Curso.Prep.Henry/lector-prueba/prueba.py", line 53, in <module>
+    P.js("const f=new File([new TextEncoder().encode(%s)],%s,{type:'text/markdown'}),d=new DataTransfer();d.items.add(f);const i=document.querySelector('#file');i.files=d.files;i.dispatchEvent(new Event('change'));await W(2500);if(!document.body.classList.contains('lib'))document.querySelector('#btnLib').click();await W(900)"%(json.dumps(libro(n,6)),json.dumps(n+'.md')))
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Curso.Prep.Henry/Curso.Prep.Henry/lector-prueba/prueba.py", line 34, in js
+    r=s.man('Runtime.evaluate',expression='(async()=>{const T=window.__lectorTest,W=m=>new Promise(r=>setTimeout(r,m));'+x+'})()',awaitPromise=True,returnByValue=True)
+  File "/home/runner/work/Curso.Prep.Henry/Curso.Prep.Henry/lector-prueba/prueba.py", line 28, in man
+    r=json.loads(s.ws.recv())
+                 ~~~~~~~~~^^
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_core.py", line 429, in recv
+    opcode, data = self.recv_data()
+                   ~~~~~~~~~~~~~~^^
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_core.py", line 457, in recv_data
+    opcode, frame = self.recv_data_frame(control_frame)
+                    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_core.py", line 478, in recv_data_frame
+    frame = self.recv_frame()
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_core.py", line 515, in recv_frame
+    return self.frame_buffer.recv_frame()
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_abnf.py", line 377, in recv_frame
+    self.recv_header()
+    ~~~~~~~~~~~~~~~~^^
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_abnf.py", line 331, in recv_header
+    header = self.recv_strict(2)
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_abnf.py", line 420, in recv_strict
+    bytes_ = self.recv(min(16384, shortage))
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_core.py", line 645, in _recv
+    return recv(self.sock, bufsize)
+  File "/home/runner/.local/lib/python3.14/site-packages/websocket/_socket.py", line 143, in recv
+    raise WebSocketConnectionClosedException("Connection to remote host was lost.")
+websocket._exceptions.WebSocketConnectionClosedException: Connection to remote host was lost.
+
+consola []
+RESUMEN 2 OK, 0 fallas
