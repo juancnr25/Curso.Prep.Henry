@@ -40,7 +40,7 @@ async function sondear() {
   const n = enviados;
   try {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
-    const r = await fetch(`estado?rev=${S ? S.rev : 0}${privados && !document.hidden ? '&p=1' : ''}`, { signal: c.signal });
+    const r = await fetch(`estado?rev=${S ? S.rev : 0}${privados && !document.hidden ? '&p=1' : ''}${!document.hidden || cine ? '&v=1' : ''}`, { signal: c.signal });
     clearTimeout(t);
     if (!r.ok) throw 0;
     const j = await r.json();
@@ -240,7 +240,7 @@ function verAjustes() {
   return ['J' + JSON.stringify([p, m, S.cookies]), () => `<div class="rueda pad" data-rueda="ajustes"><h1 class="h1" style="padding-top:14px">Ajustes</h1>
   <h2 class="grupo">Al descargar</h2>${v('a_calidad', 'Calidad preferida', 'La que se marca al abrir un link', p.calidad + 'p')}${v('a_audio', 'Formato de audio', p.audio === 'mp3' ? 'Abre en cualquier equipo' : 'El sonido original, sin convertir', p.audio.toUpperCase())}
   ${s('subtitulos', 'Subtítulos en español', 'Los agrega cuando el video los tiene')}${s('sin_pat', 'Quitar patrocinios', 'Corta la publicidad que lee el creador, en YouTube')}
-  <h2 class="grupo">Motor</h2><div class="fila aj"><span><b>yt-dlp ${esc(m.version)}</b><span class="dato">${m.fase === 'actualizando' ? 'Actualizando. Tarda de 1 a 3 minutos' : m.fase === 'preparando' ? 'Preparando' : m.fase === 'reabrir' ? 'Cierra y abre la app para usar la nueva' : 'Actualízalo si un sitio deja de bajar'}</span></span><button class="claro osc" data-a="actualizar"${ocupado || m.fase === 'reabrir' ? ' disabled' : ''}>${ocupado ? 'Espera' : 'Actualizar'}</button></div>
+  <h2 class="grupo">Motor</h2><div class="fila aj"><span><b>yt-dlp ${esc(m.version)}</b><span class="dato">${m.fase === 'actualizando' ? 'Actualizando. Tarda de 1 a 3 minutos' : m.fase === 'preparando' ? 'Preparando' : m.fase === 'reabrir' ? 'Cierra y abre la app para usar la nueva' : 'Trae el motor y la app más recientes'}</span></span><button class="claro osc" data-a="actualizar"${ocupado || m.fase === 'reabrir' ? ' disabled' : ''}>${ocupado ? 'Espera' : 'Actualizar'}</button></div>
   <div class="fila aj"><span><b>Componentes</b><span class="dato">${m.ffmpeg ? 'ffmpeg listo: une video y audio, y convierte a MP3' : 'Falta ffmpeg: solo se bajan archivos únicos'}. ${m.node ? 'JavaScript listo: YouTube da todas sus calidades' : 'Sin JavaScript: YouTube puede negar algunas calidades. Actualiza a-Shell en la App Store'}.</span></span></div>
   ${v(S.cookies ? 'sin_cookies' : 'cookies', 'Cookies', S.cookies ? 'Cargadas. Sirven para contenido con cuenta' : 'Para contenido que pide iniciar sesión', S.cookies ? 'Quitar' : 'Cargar')}${v('registro', 'Registro', 'Qué hizo el motor, por si algo falla', 'Ver')}
   <h2 class="grupo">App</h2>${v('salir', 'Cerrar la app', 'Vuelve a la terminal de a-Shell', 'Cerrar')}

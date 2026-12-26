@@ -29,22 +29,22 @@ ul{margin:10px 0 0;padding:0 0 0 18px}li{margin:0 0 7px}
   <form class="campo" id="f"><input id="link" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="youtube.com, tiktok.com…" aria-label="Link del video"></form>
   <button class="boton" id="pegar" style="margin-top:10px"><svg width="22" height="22"><use href="#i-pegar"/></svg><span id="t_pegar">Pegar link</span></button>
   <a class="claro osc" id="abrir" style="margin-top:10px"><svg width="20" height="20"><use href="#i-abrir"/></svg>Abrir la app sin link</a>
-  <p class="apoyo" style="margin-top:14px">La app se abre dentro de a-Shell. Si ya la tenías abierta, a-Shell aparece como lo dejaste: toca Pegar link ahí, que el link ya queda copiado.</p>
+  <p class="apoyo" style="margin-top:14px">La app se abre dentro de a-Shell. Si ya la tenías abierta, toca Pegar link ahí: el link ya queda copiado. ¿Ves una terminal con letras blancas? Toca el globo que está sobre el teclado.</p>
   <button class="enlace" id="ir_instalar">Instalar o actualizar</button>
   <p class="apoyo oculto" id="pantalla" style="margin-top:14px">Para tener el ícono en tu pantalla de inicio toca Compartir en Safari y luego Agregar a inicio.</p>
 </main>
 <main class="pad oculto" id="instalar">
-  <h1 class="h1" style="margin-top:24px" id="t_inst">Instala la 4.1</h1>
+  <h1 class="h1" style="margin-top:24px" id="t_inst">Instala la 4.1.1</h1>
   <ul class="apoyo"><li>Ves las calidades y el peso antes de descargar.</li><li>Varias descargas en cola, con pausa.</li><li>Tus videos en Archivos, con reproductor.</li><li>Privados: bloquea videos con contraseña.</li></ul>
   <section class="paso"><h2 class="h2">1. Ten a-Shell en tu iPhone</h2><p class="apoyo" style="margin-top:5px">Es gratis y ahí corre todo. Si ya lo tienes, revisa que esté actualizado.</p><a class="claro osc" href="https://apps.apple.com/app/id1473805438"><svg width="20" height="20"><use href="#i-telefono"/></svg>Ver a-Shell en App Store</a></section>
-  <section class="paso"><h2 class="h2">2. Instala el motor</h2><p class="apoyo" style="margin-top:5px">Se abre a-Shell y descarga lo necesario. Tarda de 1 a 3 minutos y al terminar se abre la app. Tus videos anteriores siguen ahí.</p><a class="boton" id="motor"><svg width="22" height="22"><use href="#i-descargar"/></svg>Instalar en a-Shell</a>
-  <details><summary>¿No empezó solo?</summary><p class="apoyo">Copia estas dos líneas, pégalas en a-Shell y toca Enter:</p><code class="cmd" id="cmd"></code><button class="claro" id="copiar"><svg width="20" height="20"><use href="#i-copiar"/></svg>Copiar comando</button><p class="apoyo" style="margin-top:12px">Si a-Shell ya muestra YT_DOWNLOADER, ciérralo antes: Ajustes, Cerrar la app.</p></details></section>
+  <section class="paso"><h2 class="h2">2. Instala el motor</h2><p class="apoyo" style="margin-top:5px">Se abre a-Shell y descarga lo necesario. Tarda de 1 a 3 minutos y al terminar se abre la app. Tus videos anteriores siguen ahí.</p><p class="apoyo ambar oculto" id="cierra" style="margin-top:8px">Si la app está abierta en a-Shell, ciérrala antes: Ajustes, Cerrar la app.</p><a class="boton" id="motor"><svg width="22" height="22"><use href="#i-descargar"/></svg>Instalar en a-Shell</a>
+  <details><summary>¿No empezó solo?</summary><p class="apoyo">Copia estas dos líneas, pégalas en a-Shell y toca Enter:</p><code class="cmd" id="cmd"></code><button class="claro" id="copiar"><svg width="20" height="20"><use href="#i-copiar"/></svg>Copiar comando</button></details></section>
   <button class="claro osc" id="listo" style="width:100%;margin-top:26px">Ya está instalado</button>
 </main>
 <div id="aviso" role="status"></div>
 <script>
 'use strict';
-const MOTOR = '4.1', $ = i => document.getElementById(i);
+const MOTOR = '4.1.1', $ = i => document.getElementById(i);
 const RAW = 'https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py';
 const CMD = `curl -fsSL ${RAW} -o ~/Documents/ytdl.py\npython ~/Documents/ytdl.py instalar`;
 const ls = { get: k => { try { return localStorage.getItem('ytdl.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('ytdl.' + k, v); } catch { } } };
@@ -72,7 +72,8 @@ $('motor').addEventListener('click', () => { copiar(CMD); ls.set('motor', MOTOR)
 $('copiar').addEventListener('click', async () => avisar(await copiar(CMD) ? 'Copiado. Pégalo en a-Shell y toca Enter' : 'No se pudo copiar. Mantén presionado el texto'));
 $('listo').addEventListener('click', () => { ls.set('motor', MOTOR); ver(false); });
 $('ir_instalar').addEventListener('click', () => ver(true));
-if (ls.get('calidad') || ls.get('recientes')) $('t_inst').textContent = 'Actualiza a la 4.1';
+if (ls.get('calidad') || ls.get('recientes') || ls.get('motor')) $('t_inst').textContent = 'Actualiza a la 4.1.1';
+$('cierra').classList.toggle('oculto', !ls.get('motor'));
 ver(ls.get('motor') !== MOTOR);
 $('pantalla').classList.toggle('oculto', !!navigator.standalone || matchMedia('(display-mode: standalone)').matches);
 const q = new URLSearchParams(location.search), venido = q.get('url') || q.get('text');

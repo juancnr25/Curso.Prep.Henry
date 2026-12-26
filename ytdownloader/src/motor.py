@@ -20,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
 import socket
 import subprocess
@@ -33,7 +34,9 @@ import uuid
 import zlib
 from http.server import BaseHTTPRequestHandler
 
-VERSION = "4.1-ios"
+VERSION = "4.1.1-ios"
+CODIGO = "https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py"
+NAVEGADOR = os.environ.get("YTDL_NAVEGADOR", "internalbrowser")   # "0" en las pruebas: no abre nada
 CASA = os.environ.get("YTDL_CASA") or os.path.expanduser("~")
 DOCS = os.path.join(CASA, "Documents")
 CARPETA = os.path.join(DOCS, "YT_DOWNLOADER")
@@ -973,15 +976,38 @@ def e_ver(i):
         os.link(ruta_de(t), destino)
     except OSError:
         shutil.copyfile(ruta_de(t), destino)
+    servidor.previa = "abierta"
     if not comando("view", destino):
+        servidor.previa = ""
         app.avisar("No se abrió la vista previa. Compártelo desde Archivos, carpeta a-Shell.")
+
+
+def actualizar_app():
+    """Trae la última versión de este mismo archivo. Devuelve cuál instaló, o nada si ya estaba al día."""
+    nuevo = os.path.join(BASE, "ytdl.nuevo")
+    try:
+        ejecutar(["curl", "-fsSL", CODIGO, "-o", nuevo], 90)
+        with open(nuevo, "rb") as f:
+            b = f.read()
+        v = re.search(rb'^VERSION = "([\d.]+-ios)"', b, re.M)
+        if not v or v.group(1).decode() == VERSION or len(b) < 100_000:
+            return ""
+        compile(b, "ytdl.py", "exec")   # una descarga a medias no reemplaza a la que funciona
+        guardar_atomico(os.path.join(DOCS, "ytdl.py"), b)
+        return v.group(1).decode().replace("-ios", "")
+    except (OSError, SyntaxError, ValueError) as e:
+        anotar(f"Actualizar la app: {e}")
+        return ""
+    finally:
+        quitar(nuevo)
 
 
 def e_actualizar():
     app.motor["fase"] = "actualizando"
     app.cambio()
     antes = app.motor["version"]
-    c = subprocess.call([sys.executable, "-m", "pip", "install", "-U", "yt-dlp[default]", "gallery-dl"])
+    c = subprocess.call([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-U", "yt-dlp[default]", "gallery-dl"])
+    version_app = actualizar_app()
     nueva = ""
     try:
         import importlib.metadata as md
@@ -994,7 +1020,10 @@ def e_actualizar():
         app.avisar("Motor instalado" if app.motor["fase"] == "listo" else "No se pudo instalar. Revisa tu conexión y reintenta.")
         return
     app.motor["fase"] = "listo"
-    if c != 0 and not nueva:
+    if version_app:
+        app.motor["fase"] = "reabrir"
+        app.avisar(f"YT_DOWNLOADER {version_app} instalado")
+    elif c != 0 and not nueva:
         app.avisar("No se pudo actualizar. Revisa tu conexión.")
     elif len(norma) == 2 and norma[0] == norma[1]:
         app.avisar("El motor ya estaba al día")
@@ -1595,6 +1624,8 @@ class Peticion(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             if q.get("p") == ["1"]:
                 boveda.latido = time.time()
+            if q.get("v") == ["1"]:
+                servidor.vista = time.time()
             return self.json({"rev": app.rev} if q.get("rev") == [str(app.rev)] else estado_json())
         if len(p) == 2 and re.fullmatch(r"[0-9a-f]{16}", p[1]):
             return self.medio(*p)
@@ -1701,6 +1732,10 @@ class Servidor:
     def __init__(self):
         self.puerto, self.s = PUERTO, None
         self.pedida = 0   # cuándo pidió algo la página por última vez
+        self.vista = 0    # cuándo pidió algo estando en pantalla
+        self.mostrada = 0
+        self.insistencias = 0
+        self.previa = ""  # "abierta" u "oculta" mientras iOS muestra un archivo encima
         ruta = os.path.join(BASE, "llave")
         try:
             with open(ruta) as f:
@@ -1715,8 +1750,30 @@ class Servidor:
     def url(self):
         return f"http://127.0.0.1:{self.puerto}/{self.llave}/"
 
-    def mostrar(self):
-        return comando("internalbrowser", self.url)
+    def mostrar(self, cargar=True):
+        """Pone la app en pantalla: cargada de nuevo o, si la página sigue detrás de la terminal, tal como estaba."""
+        self.mostrada = time.time()
+        if NAVEGADOR == "0":
+            return True
+        return (not cargar and comando(NAVEGADOR)) or comando(NAVEGADOR, self.url)
+
+    def insistir(self, ahora):
+        """
+        a-Shell puede dejar la terminal delante de la app: al abrir, al volver de otra app o al deslizar desde el borde.
+        Si la página no está en pantalla, se vuelve a mostrar. Tres veces seguidas y no más: quien quiera la terminal, la tiene.
+        """
+        if ahora - self.vista < 5:
+            if self.previa == "oculta":
+                self.previa = ""
+            if ahora - self.mostrada > 25:
+                self.insistencias = 0
+            return
+        if self.previa:
+            self.previa = "oculta"
+            return
+        if self.insistencias < 3 and ahora - self.mostrada > (5, 6, 10)[self.insistencias] and not any(t["fase"] == "procesando" for t in app.tareas):
+            self.insistencias += 1
+            self.mostrar(cargar=self.insistencias > 1 or not self.pedida)
 
     def responde(self, espera=1.5):
         try:
@@ -1779,12 +1836,12 @@ class Servidor:
     def vigilar(self):
         """Si una vuelta tarda mucho más de lo normal, iOS tuvo suspendida a a-Shell mientras tanto."""
         ultimo = revisado = time.time()
-        faltas, volvio, estaba = 0, 0, False
+        faltas, volvio = 0, 0
         while not app.salir:
             time.sleep(.25)
             ahora = time.time()
             if ahora - ultimo > 2:
-                estaba, volvio = ultimo - self.pedida < 5, ahora
+                volvio, self.insistencias, self.mostrada = ahora, 0, ahora
                 boveda.cerrar()
                 if not self.responde(.5):
                     self.rehacer()
@@ -1797,9 +1854,11 @@ class Servidor:
                 revisado = time.time()
             if volvio and time.time() - volvio > 1.5:
                 # a-Shell recarga la página al volver, a veces antes de que el servidor esté listo, y queda en blanco
-                if estaba and self.pedida < volvio:
+                if self.vista < volvio and not self.previa:
                     self.mostrar()
                 volvio = 0
+            elif not volvio:
+                self.insistir(time.time())
             # La página avisa que sigue en Privados; si calla, se cierra
             if boveda.abierta and time.time() - boveda.latido > 5:
                 boveda.cerrar()
@@ -1816,6 +1875,26 @@ def pagina():
         with open(ruta, "rb") as f:
             return f.read()
     return zlib.decompress(base64.b85decode(APP))
+
+
+def teclado():
+    """Con la app abierta, Enter en la terminal la trae de vuelta y "salir" la cierra."""
+    try:
+        fd = sys.stdin.fileno()
+        while not app.salir:
+            if not select.select([fd], [], [], .5)[0]:
+                continue
+            b = os.read(fd, 400)
+            if not b:
+                return
+            if re.search(rb"\b(salir|quit|exit)\b", b.lower()):
+                app.salir = True
+                app.despertar.set()
+            elif b"\n" in b or b"\r" in b:
+                servidor.insistencias = 1
+                servidor.mostrar(cargar=not servidor.pedida)
+    except (OSError, ValueError):
+        pass
 
 
 def abrir_app(link=""):
@@ -1843,12 +1922,13 @@ def abrir_app(link=""):
     threading.Thread(target=servidor.vigilar, daemon=True).start()
     if link:
         pedir_lectura(link)
-    print(f"YT_DOWNLOADER {VERSION}")
-    print("La app está abierta en el navegador de a-Shell. Déjala así mientras la usas.")
-    if os.environ.get("YTDL_NAVEGADOR") != "0":
-        servidor.mostrar()
-    else:
+    print(f"\n\x1b[1;32mYT_DOWNLOADER {VERSION[:-4]} está abierto.\x1b[0m\n"
+          "Si ves este texto, toca el \x1b[1mglobo\x1b[0m que está sobre el teclado, o Enter, para volver a la app.\n"
+          "Para cerrarla escribe  salir\n", flush=True)
+    if NAVEGADOR == "0":
         print(servidor.url, flush=True)
+    servidor.mostrar()
+    threading.Thread(target=teclado, daemon=True).start()
     try:
         ciclo()
     except KeyboardInterrupt:
@@ -1866,7 +1946,7 @@ def abrir_app(link=""):
 
 def instalar():
     print("Instalando yt-dlp y gallery-dl. Tarda de 1 a 3 minutos…")
-    c = subprocess.call([sys.executable, "-m", "pip", "install", "-U", "yt-dlp[default]", "gallery-dl"])
+    c = subprocess.call([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-U", "yt-dlp[default]", "gallery-dl"])
     # El comando corto "ytdl": a-Shell busca programas en Documents/bin
     try:
         os.makedirs(os.path.join(DOCS, "bin"), exist_ok=True)
