@@ -1,0 +1,48 @@
+14 Physical size: 1080x2400 Physical density: 420
+Performing Streamed Install
+Success
+
+OK    abre la app y responde
+info {"sis":{"escala":1.399999976158142,"sdk":34,"marca":"Google","modelo":"sdk_gphone64_x86_64","bordes":{"st":46.54545593261719,"sb":48,"sl":0,"sr":0,"ct":46.54545593261719,"cb":0,"cl":0,"cr":0,"teclado":false}},"k":"1.3","sat":"46.5px","sab":"48px","pt":"38.5px","w":393,"h":873,"dpr":2.75,"fs":27,"ua":"Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36"}
+OK    el sistema ya no agranda la letra por su cuenta
+libros 3
+barras []
+OK    la hoja ocupa la pantalla completa: 393x873
+OK    tocar el centro abre las barras
+OK    los botones de volumen pasan la página: [0, 1, 0]
+OK    deslizar el borde sube el brillo: 91 ['sbrt=0.81262666']
+OK    y no pasa la página
+OK    el teclado no tapa la nota: [356.73297119140625, 543.9318389892578, 570]
+OK    al cerrar el teclado la hoja vuelve a su tamaño
+voces [true,17,[]]
+eventos [[52699, 'frase', 86], [54399, 'frase', 87]]
+OK    la voz empieza a leer
+OK    sigue con la pantalla apagada y la página lo alcanza: 88 -> [92, True, 3, 3]
+OK    el botón de pausa de los audífonos pausa
+OK    y el de reproducir sigue
+OK    la sesión de audio (Bluetooth, pantalla de bloqueo) pausa
+OK    y reanuda
+OK    con la voz activa el botón de volumen no pasa página (página 1 -> 1)
+OK    se detiene al terminar el capítulo
+servicio ['* ServiceRecord{6cc53e0 u0 com.jc.lector/org.chromium.content.app.SandboxedProcessService0:0}']
+eventos [[85816, 'pausa', 93], [87061, 'sigue', 93], [87407, 'frase', 93], [90177, 'frase', 94], [92924, 'frase', 128], [98905, 'pausa', 129], [99077, 'capitulo', 129], [99088, 'fin', 129]]
+OK    atrás cierra las barras
+OK    atrás vuelve a la biblioteca
+OK    atrás sale de Ajustes
+OK    atrás en la biblioteca minimiza la app
+arriba ['topResumedActivity=ActivityRecord{552c3c5 u0 com.android.intentresolver/.ChooserActivity t8}']
+Row: 16 _id=1000000018, _display_name=desde_archivos.md
+Starting: Intent { act=android.intent.action.VIEW dat=content://media/... typ=text/markdown flg=0x1 cmp=com.jc.lector/.MainActivity }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.jc.lector/.MainActi
+OK    "Abrir con" agrega el libro y lo abre: [4, False, 'desde archivos']
+1 activities found:
+  Activity #0:
+    priority=0 preferredOrder=0 match=0x608000 specificIndex=-1 isDefault=true
+    com.jc.lector/.MainActivity
+OK    el acceso directo abre las notas
+OK    vuelve al libro que estaba abierto
+consola []
+RESUMEN 24 OK, 0 fallas
