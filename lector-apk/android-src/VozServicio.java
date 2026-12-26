@@ -210,7 +210,7 @@ public class VozServicio extends Service {
     }
 
     private int cap() { int c = -1; if (q != null) for (int i = 0; i < q.caps.length && q.caps[i] <= q.k; i++) c = i; return c; }
-    private void capitulo(int d) {
+    void capitulo(int d) {
         if (q == null || q.caps.length == 0) return; int c = cap();
         if (d < 0) { if (c >= 0 && q.k - q.caps[c] > 2) ir(q.caps[c], true); else ir(c > 0 ? q.caps[c - 1] : 0, true); }
         else if (c + 1 < q.caps.length) ir(q.caps[c + 1], true);

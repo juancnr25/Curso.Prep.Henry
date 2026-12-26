@@ -396,7 +396,7 @@ body.lib .barra{display:none}
 .scrim.claro.on{opacity:0}
 .panel{position:fixed;z-index:51;background:var(--surf);color:var(--fg);transition:transform .32s var(--ease),visibility 0s .32s;visibility:hidden;font-family:var(--ui);overscroll-behavior:contain}
 .panel.on{visibility:visible;transition-delay:0s;transform:none!important}
-.hoja{left:0;right:0;bottom:0;margin:0 auto;max-width:36rem;border-radius:1.4rem 1.4rem 0 0;transform:translateY(105%);padding:.6rem calc(1.2rem + var(--sar)) calc(1.4rem + var(--sab)) calc(1.2rem + var(--sal));max-height:86dvh;overflow:auto;box-shadow:0 -1px 0 var(--hair),0 -10px 40px rgba(0,0,0,.2)}
+.hoja{left:0;right:0;bottom:0;margin:0 auto;max-width:36rem;border-radius:1.4rem 1.4rem 0 0;transform:translateY(105%);padding:.6rem calc(1.2rem + var(--sar)) 1.4rem calc(1.2rem + var(--sal));border-bottom:var(--sab) solid var(--surf);max-height:86dvh;overflow:auto;box-shadow:0 -1px 0 var(--hair),0 -10px 40px rgba(0,0,0,.2)}
 .grab{width:2.4rem;height:.28rem;border-radius:1rem;background:var(--pista);margin:0 auto .7rem;flex:none}
 .hoja h2{margin:.2rem 0 .5rem;font:600 1.4rem/1.2 var(--tit);letter-spacing:-.01em}
 .lado{top:0;bottom:0;width:min(88vw,25rem);display:flex;flex-direction:column;box-shadow:var(--shadow)}
@@ -404,13 +404,13 @@ body.lib .barra{display:none}
 .tabs button{flex:none;border:0;background:transparent;color:var(--fg2);font:560 .97rem/1 var(--ui);padding:.85rem 0 .75rem;border-bottom:.16rem solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
 .tabs button[aria-pressed=true]{color:var(--fg);border-color:var(--accent);font-weight:700}
 
-#toc{left:0;transform:translateX(-105%);padding:calc(1rem + var(--sat)) 0 0 var(--sal)}
+#toc{left:0;transform:translateX(-105%);padding:calc(1rem + var(--sat)) 0 var(--sab) var(--sal)}
 #toc>.tabs{margin:0 1.2rem}
 #tocHead{display:flex;gap:.9rem;align-items:center;padding:0 1.2rem .6rem}
 #tocHead .mini{width:2.9rem;flex:none}
 #tocHead b{font:600 1.15rem/1.2 var(--tit);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #tocHead small{color:var(--fg2);font-size:.85rem;display:block;margin-top:.15rem}
-#toc .lista{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:.3rem 0 calc(1.5rem + var(--sab))}
+#toc .lista{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:.3rem 0 1.5rem}
 #tocList h3{font:600 1rem/1.3 var(--tit);margin:1.3rem 1.2rem .3rem}
 #tocList button{position:relative;display:flex;width:100%;align-items:baseline;gap:.7rem;border:0;background:transparent;color:var(--fg);text-align:left;padding:.78rem 1.2rem;font:500 .98rem/1.35 var(--ui);cursor:pointer}
 #tocList button:active{background:var(--fill)}
@@ -435,12 +435,12 @@ body.lib .barra{display:none}
 
 /* Aspecto (dentro del libro) y Ajustes (pantalla completa) */
 #settings{max-height:min(62dvh,34rem);display:flex;flex-direction:column;padding-bottom:0}
-#settings .cuerpo{overflow:auto;flex:1;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(1.2rem + var(--sab));margin:0 -.3rem;padding-left:.3rem;padding-right:.3rem}
+#settings .cuerpo{overflow:auto;flex:1;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:1.2rem;margin:0 -.3rem;padding-left:.3rem;padding-right:.3rem}
 #settings .sec{display:none}
 #settings .sec.on{display:block}
 #settings .sec>h3{display:none}
 #settings .cab,#settings .solo-aj{display:none}
-body.aj #settings{inset:0;max-width:none;max-height:none;z-index:40;border-radius:0;visibility:visible;transform:none;transition:none;background:var(--bg);display:block;overflow:auto;box-shadow:none;
+body.aj #settings{inset:0;border:0;max-width:none;max-height:none;z-index:40;border-radius:0;visibility:visible;transform:none;transition:none;background:var(--bg);display:block;overflow:auto;box-shadow:none;
   padding:calc(.55rem + var(--sat)) calc(1.15rem + var(--sar)) calc(5.6rem + var(--sab)) calc(1.15rem + var(--sal))}
 body.aj #settings>*{max-width:44rem;margin-left:auto;margin-right:auto}
 body.aj #settings .cab{display:flex}body.aj #settings .solo-aj{display:block}body.aj #settings .solo-aj[hidden]{display:none}
@@ -483,11 +483,11 @@ body.aj #settings .sec>h3{display:block;margin:0;font:600 1.25rem/1.2 var(--tit)
 #dict .links a{flex:1;text-align:center;text-decoration:none;color:inherit;box-shadow:inset 0 0 0 1px var(--hair);background:var(--fill);border-radius:.85rem;padding:.85rem;font:650 .92rem/1 var(--ui);min-width:8rem}
 #dict .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--pista);border-top-color:var(--accent);animation:sp .8s linear infinite;margin:18px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
-#find{right:0;transform:translateX(105%);width:min(100vw,27rem);padding:calc(.7rem + var(--sat)) var(--sar) 0 0}
+#find{right:0;transform:translateX(105%);width:min(100vw,27rem);padding:calc(.7rem + var(--sat)) var(--sar) var(--sab) 0}
 .fh{display:flex;gap:.4rem;padding:0 .5rem .5rem 1.1rem}
 .fh button{border:0;background:transparent;color:var(--accent);font:650 .97rem/1 var(--ui);padding:0 .7rem;cursor:pointer}
 #findN{font:.82rem/1.3 var(--ui);color:var(--fg2);padding:.1rem 1.2rem .4rem;min-height:1.2rem}
-#findRes{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(1.2rem + var(--sab))}
+#findRes{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:1.2rem}
 #findRes h4{position:sticky;top:0;margin:0;padding:.65rem 1.2rem;font:650 .86rem/1.3 var(--ui);background:var(--surf);border-bottom:1px solid var(--hair)}
 #findRes .fr{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--hair);background:transparent;color:inherit;padding:.85rem 1.2rem;font:1rem/1.5 var(--tit);cursor:pointer}
 #findRes .fr:active{background:var(--fill)}

@@ -201,6 +201,17 @@ public class LectorNativo extends Plugin {
 
     boolean tecla(KeyEvent e) {
         int k = e.getKeyCode();
+        // Con audífonos de cable las órdenes llegan a la ventana y la página se las quedaba
+        VozServicio s = VozServicio.yo;
+        if (s != null && (k == KeyEvent.KEYCODE_HEADSETHOOK || k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE || k == KeyEvent.KEYCODE_MEDIA_NEXT || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                if (k == KeyEvent.KEYCODE_MEDIA_NEXT) s.capitulo(1);
+                else if (k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) s.capitulo(-1);
+                else if (k == KeyEvent.KEYCODE_MEDIA_PLAY || (k != KeyEvent.KEYCODE_MEDIA_PAUSE && !VozServicio.suena)) s.seguir();
+                else s.pausar(true);
+            }
+            return true;
+        }
         if (!volumen || (k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN)) return false;
         AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         if (VozServicio.suena || (am != null && am.isMusicActive())) return false;   // con música o voz, los botones siguen siendo de volumen

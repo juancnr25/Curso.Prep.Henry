@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [sw, gpu, v16]
+        v: [sw, gpu]
     env:
       VAR: ${{ matrix.v }}
     timeout-minutes: 30

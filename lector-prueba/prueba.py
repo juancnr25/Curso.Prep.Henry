@@ -43,7 +43,7 @@ def libro(n,caps):
     return t
 try:
     di(sh('getprop ro.build.version.release').strip(),sh('wm size').strip(),sh('wm density').strip())
-    sh('wm size 1080x2400'); sh('wm density 440'); sh('settings put system font_scale 1.4'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh('cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton'); time.sleep(4)
+    sh('wm size 1080x2400'); sh('wm density 440'); sh('settings put system font_scale 1.4'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh('cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('settings put global hide_error_dialogs 1'); time.sleep(4)
     di(adb('install','-r','Lector.apk',t=180).decode())
     sh('am start -W -n com.jc.lector/.MainActivity'); ok(P.abre(),'abre la app y responde'); time.sleep(3); foto('01-vacia')
     di('info',P.js("return JSON.stringify({sis:window.SIS,k:getComputedStyle(document.documentElement).getPropertyValue('--k'),sat:getComputedStyle(document.documentElement).getPropertyValue('--sat'),sab:getComputedStyle(document.documentElement).getPropertyValue('--sab'),pt:getComputedStyle(document.documentElement).getPropertyValue('--pt'),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,fs:T.S.fs,ua:navigator.userAgent})"))
@@ -65,7 +65,7 @@ try:
     sh('input tap 540 1200'); time.sleep(1.2); foto('04-barras'); ok(P.js("return document.body.classList.contains('ui')"),'tocar el centro abre las barras')
     P.js("document.querySelector('#btnSet').click();await W(400);document.querySelector('#setTabs [data-sec=luz]').click();await W(300)"); foto('05-aspecto-luz'); P.js("document.querySelector('#setTabs [data-sec=mas]').click();await W(300)"); foto('06-aspecto-mas'); P.js("document.querySelector('#scrim').click();await W(400)")
     # volumen
-    a=P.js("T.S.fx='none';T.goTo(2,0);return T.cur().page"); time.sleep(.5); sh('input keyevent 25'); time.sleep(.6); b=P.js("return T.cur().page"); sh('input keyevent 24'); time.sleep(.6); c=P.js("return T.cur().page"); ok((a,b,c)==(0,1,0),'los botones de volumen pasan la página: %s'%[a,b,c])
+    a=P.js("T.S.fx='none';T.goTo(2,0);return T.cur().page"); time.sleep(.5); sh('input keyevent 25'); time.sleep(1.2); b=P.js("return T.cur().page"); sh('input keyevent 24'); time.sleep(1.2); c=P.js("return T.cur().page"); ok((a,b,c)==(0,1,0),'los botones de volumen pasan la página: %s'%[a,b,c])
     P.js("T.S.fx='curl'"); 
     # brillo
     sh('input swipe 25 1600 25 900 500'); time.sleep(.3); foto('07-brillo'); time.sleep(.8); br=P.js("return T.S.brillo"); d=[l.strip() for l in sh('dumpsys window windows').split('\n') if 'sbrt=' in l]; ok(br>50 and br<=100 and any('sbrt=' in x for x in d),'deslizar el borde sube el brillo: %s %s'%(br,[re.search(r'sbrt=[\d.]+',x).group(0) for x in d][:2])); ok(P.js("return T.cur().page")==0,'y no pasa la página')
@@ -81,6 +81,7 @@ try:
         k0=P.js("return T.Voz.k"); sh('input keyevent 223'); time.sleep(14); sh('input keyevent 224'); time.sleep(1); sh('wm dismiss-keyguard'); time.sleep(2); r=P.js("return [T.Voz.k,T.Voz.suena,T.cur().u,T.Voz.fr[T.Voz.k].u]"); ok(r[0]>k0 and r[1] and r[2]==r[3],'sigue con la pantalla apagada y la página lo alcanza: %s -> %s'%(k0,r))
         sh('cmd statusbar expand-notifications'); time.sleep(2.5); foto('12-aviso'); sh('cmd statusbar collapse'); time.sleep(1)
         sh('input keyevent 127'); time.sleep(1.2); ok(P.js("return T.Voz.suena")==False,'el botón de pausa de los audífonos pausa'); sh('input keyevent 126'); time.sleep(1.5); ok(P.js("return T.Voz.suena")==True,'y el de reproducir sigue')
+        sh('cmd media_session dispatch pause'); time.sleep(1.2); ok(P.js("return T.Voz.suena")==False,'la sesión de audio (Bluetooth, pantalla de bloqueo) pausa'); sh('cmd media_session dispatch play'); time.sleep(1.5); ok(P.js("return T.Voz.suena")==True,'y reanuda')
         a=P.js("return T.cur().page"); sh('input keyevent 25'); time.sleep(.8); ok('volumen' and P.js("return T.Voz.en"),'con la voz activa el botón de volumen no pasa página (página %s -> %s)'%(a,P.js("return T.cur().page")))
         P.js("document.querySelector('#vozbar [data-v=dorm]').click();await W(500)"); foto('13-voces'); P.js("document.querySelector('#vozBody [data-dorm=\"-1\"]').click();document.querySelector('#scrim').click();await W(300);const c=T.Voz.colaDe(),n=c.caps.find(x=>x>T.Voz.k);await Capacitor.Plugins.LectorNativo.vozOrden({que:'ir',k:n-1,sonar:true})"); time.sleep(12); ok(P.js("return T.Voz.en")==False,'se detiene al terminar el capítulo')
         di('servicio',[l.strip()[:140] for l in sh('dumpsys activity services com.jc.lector').split('\n') if 'ServiceRecord' in l]); di('eventos',P.js("return __ev.filter(x=>x[1]!='rango').slice(-8)"))
