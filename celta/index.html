@@ -552,6 +552,7 @@ body.pnl #inkbar{transform:translate(-50%,calc(100% + 3rem + var(--sab)));visibi
 #neText{width:100%;min-height:5rem;border-radius:.9rem;border:0;box-shadow:inset 0 0 0 1px var(--hair);background:var(--fill);color:inherit;font:16px/1.45 var(--ui);font-size:max(16px,1rem);padding:.75rem .9rem;resize:vertical}
 #neDel{display:block;width:100%;margin-top:.6rem;border:0;background:transparent;color:#e5533d;font:600 .95rem/1 var(--ui);padding:.8rem;cursor:pointer}
 #neDel[hidden]{display:none}
+body.tecl :is(#nePad,#neDel,#noteEd .nt2){display:none}body.tecl #neText{min-height:9rem}
 
 /* sincronizar */
 #sync{font-size:.95rem;line-height:1.5}
@@ -2490,7 +2491,7 @@ const Ink = (() => {
     else if (b.id === 'inkFinger') { finger = !finger; drawCols(); sync(); flash(finger ? 'El dedo escribe. Toca los bordes para pasar página.' : 'El dedo vuelve a pasar páginas'); }
     else if (b.id === 'inkClose') { finger = false; bar_(false); }
   });
-  $('#btnInk').addEventListener('click', () => { setUI(false); bar_(!barOn); if (barOn && !ls.get('lector-tip-pen')) { ls.set('lector-tip-pen', 1); flashBig('Escribe sobre la página', NAT ? 'Con lápiz escribes de inmediato. Para usar el dedo, toca el ícono de la mano.' : 'Una línea recta debajo del texto se vuelve subrayado. Con el marcador, resaltas.'); } });
+  $('#btnInk').addEventListener('click', () => { setUI(false); finger = !barOn && !!NAT; bar_(!barOn); if (barOn && !ls.get('lector-tip-pen')) { ls.set('lector-tip-pen', 1); flashBig('Escribe sobre la página', NAT ? 'Usa el dedo o un lápiz. Toca los bordes para pasar página.' : 'Una línea recta debajo del texto se vuelve subrayado. Con el marcador, resaltas.'); } });
 
   return {peek, adopt, load, save, flush, render, sync, fingerOn, busy: () => !!drawing || Date.now() < penUntil, bar: bar_, colorCss, groups, thumb, dropGroup, note, putNote, dropNote, noteThumb, strokeD, pathTag, decode, bbox, snap,
     get data(){ return data; }};
@@ -2575,7 +2576,7 @@ const Luz = (() => {
     const sr = sheet.getBoundingClientRect(), cr = clip.getBoundingClientRect(); let h = '';
     const caja = (x, cls) => {
       const el = paraEls[x.p]; if (!el || pageOf(el) > cur.page) return; const r = rango(el, x.s, x.e); if (!r) return;
-      for (const q of r.getClientRects()) if (q.width > 1 && q.left >= cr.left - 3 && q.left < cr.right - 1) h += `<i class="${cls}" style="left:${(q.left - sr.left - 2).toFixed(1)}px;top:${(q.top - sr.top - 1).toFixed(1)}px;width:${(q.width + 4).toFixed(1)}px;height:${(q.height + 2).toFixed(1)}px"></i>`;
+      for (const q of r.getClientRects()) if (q.width > 1 && q.left >= cr.left - 3 && q.left < cr.right - 1) { const cap = q.height > S.fs * S.lh * 1.8, y = cap ? q.top + q.height * .3 : q.top, z = cap ? q.height * .54 : q.height; h += `<i class="${cls}" style="left:${(q.left - sr.left - 2).toFixed(1)}px;top:${(y - sr.top - 1).toFixed(1)}px;width:${(q.width + 4).toFixed(1)}px;height:${(z + 2).toFixed(1)}px"></i>`; }
     };
     if (bus && bus.u === cur.u) bus.l.forEach(x => caja(x, x === bus.a ? 'b on' : 'b'));
     if (voz && voz.u === cur.u) caja(voz, 'v');
@@ -3044,7 +3045,7 @@ const Ventana = (() => {
   if (NAT && NAT.addListener) {
     NAT.addListener('volumen', e => { if (leyendo() && !document.querySelector('.panel.on') && !Notes.open_) { Stats.act(); buzz(5); turn(e.d); } });
     NAT.addListener('bordes', b => {
-      const r = document.documentElement.style, y = r.getPropertyValue('--pt') + r.getPropertyValue('--pb'); window.SIS.bordes = b; if (!b.teclado) ls.set('lector-bordes', b); window.ponBordes(b);
+      const r = document.documentElement.style, y = r.getPropertyValue('--pt') + r.getPropertyValue('--pb'); window.SIS.bordes = b; if (!b.teclado) ls.set('lector-bordes', b); window.ponBordes(b); document.body.classList.toggle('tecl', !!b.teclado);
       if (BOOK && !b.teclado && y !== r.getPropertyValue('--pt') + r.getPropertyValue('--pb')) { finishAnims(); relayout(); }
     });
     NAT.addListener('archivos', recibir); NAT.addListener('accion', e => accion(e.a));

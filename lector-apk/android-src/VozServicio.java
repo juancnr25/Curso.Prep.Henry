@@ -13,6 +13,8 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
@@ -129,6 +131,22 @@ public class VozServicio extends Service {
         return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     }
 
+    // El sonido sale del motor de voz, que es otra app. Android entrega los botones de los audífonos a la app
+    // que está sonando, así que el Lector mantiene una pista en silencio mientras lee.
+    private AudioTrack mudo;
+    private void presencia(boolean on) {
+        try {
+            if (on) {
+                if (mudo == null) {
+                    int hz = 8000; short[] z = new short[hz];
+                    mudo = new AudioTrack(atributos(), new AudioFormat.Builder().setSampleRate(hz).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(), hz * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE);
+                    mudo.write(z, 0, hz); mudo.setLoopPoints(0, hz, -1);
+                }
+                mudo.play();
+            } else if (mudo != null) mudo.pause();
+        } catch (Exception e) { Log.w("Lector", "pista en silencio", e); }
+    }
+
     private void hablar() {
         if (q == null) return;
         if (q.k >= q.t.length) { LectorNativo.evento("final", q.k, -1); terminar(); return; }
@@ -150,7 +168,7 @@ public class VozServicio extends Service {
                 @Override public void onError(String id, int cod) { h.post(() -> fallo(id)); }
                 @Override public void onRangeStart(String id, int a, int z, int cuadro) { h.post(() -> { int n = indice(id); if (n >= 0 && q != null && n == q.k) LectorNativo.evento("rango", n, a); }); }
             });
-            suena = true;
+            suena = true; presencia(true);
             h.removeCallbacks(cerrarSolo);
             if (!despierto.isHeld()) despierto.acquire(6 * 3600 * 1000L);
             int r = t.speak(q.t[q.k], TextToSpeech.QUEUE_FLUSH, null, f + ":" + q.k);
@@ -189,7 +207,7 @@ public class VozServicio extends Service {
 
     void pausar(boolean aviso) {
         if (!suena) { porLlamada = false; return; }
-        suena = false; callar();
+        suena = false; callar(); presencia(false);
         if (despierto.isHeld()) despierto.release();
         LectorNativo.evento("pausa", k(), -1); pintar();
         h.removeCallbacks(cerrarSolo); h.postDelayed(cerrarSolo, 30 * 60 * 1000L);
@@ -255,6 +273,7 @@ public class VozServicio extends Service {
     void terminar() {
         boolean habia = q != null; int n = k();
         suena = false; callar(); q = null;
+        if (mudo != null) { try { mudo.release(); } catch (Exception e) { /* ya liberada */ } mudo = null; }
         h.removeCallbacksAndMessages(null);
         if (despierto != null && despierto.isHeld()) despierto.release();
         if (audio != null) { if (Build.VERSION.SDK_INT >= 26) { if (foco != null) audio.abandonAudioFocusRequest(foco); } else audio.abandonAudioFocus(oido); }
