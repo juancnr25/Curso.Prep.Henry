@@ -1,5 +1,5 @@
 import subprocess,time,json,urllib.request,websocket,os,base64,re
-S='salida/'; os.makedirs(S,exist_ok=True); LOG=open(S+'log.txt','w'); N=[0,0]
+V=os.environ.get('VAR','sw'); S='salida/'; os.makedirs(S,exist_ok=True); LOG=open(S+'log.txt','w'); N=[0,0]
 def di(*a): print(*a,flush=True); print(*a,file=LOG,flush=True)
 def ok(c,m): N[not c]+=1; di(('OK    ' if c else 'FALLA ')+m)
 def sh(c,t=60):
@@ -49,6 +49,11 @@ try:
     di('info',P.js("return JSON.stringify({sis:window.SIS,k:getComputedStyle(document.documentElement).getPropertyValue('--k'),sat:getComputedStyle(document.documentElement).getPropertyValue('--sat'),sab:getComputedStyle(document.documentElement).getPropertyValue('--sab'),pt:getComputedStyle(document.documentElement).getPropertyValue('--pt'),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,fs:T.S.fs,ua:navigator.userAgent})"))
     ok(P.js("const e=document.createElement('div');e.style.cssText='position:absolute;font-size:20px;line-height:1em';e.textContent='x';document.body.append(e);const h=e.getBoundingClientRect().height;e.remove();return Math.round(h)")==20,'el sistema ya no agranda la letra por su cuenta')
     # libros
+    if V in('gpu','v16'):
+        P.js("localStorage.setItem('lector-ajustes',JSON.stringify({theme:'%s',fx:'%s',escalada:1,fs:27}));localStorage.setItem('lector-hint','1');location.reload()"%(('dark','curl') if V=='gpu' else ('paper','curl'))); time.sleep(4); P=Pag(); P.abre()
+        P.js("const f=new File([new TextEncoder().encode(%s)],%s,{type:'text/markdown'}),d=new DataTransfer();d.items.add(f);const i=document.querySelector('#file');i.files=d.files;i.dispatchEvent(new Event('change'));return 1"%(json.dumps(libro('El río que sube',6)),json.dumps('El río que sube.md'))); time.sleep(5); foto('03-abre'); di('vivo',len(adb('shell','echo','hola')))
+        P.js("T.goTo(3,0);return 1"); time.sleep(1); foto('04-pag'); di('vivo',len(adb('shell','echo','hola'))); P.js("T.turn(1);return 1"); time.sleep(.25); foto('05-giro'); time.sleep(2); foto('06-tras'); di('vivo',len(adb('shell','echo','hola')))
+        raise SystemExit
     for i,n in enumerate(('El río que sube','Bitácora del muelle','Señales y maniobras')):
         P.js("const f=new File([new TextEncoder().encode(%s)],%s,{type:'text/markdown'}),d=new DataTransfer();d.items.add(f);const i=document.querySelector('#file');i.files=d.files;i.dispatchEvent(new Event('change'));await W(2500);if(!document.body.classList.contains('lib'))document.querySelector('#btnLib').click();await W(900)"%(json.dumps(libro(n,6)),json.dumps(n+'.md')))
     di('libros',P.js("return document.querySelectorAll('#shelf .book').length")); 
@@ -96,6 +101,7 @@ try:
     P.js("T.Vista.ir('');await W(300);document.querySelector('#shelf .bcover').click();await W(1200)"); sh('input keyevent 3'); time.sleep(2); sh('am force-stop com.jc.lector'); time.sleep(1); sh('am start -n com.jc.lector/.MainActivity'); time.sleep(.5); foto('20-arranque'); time.sleep(4); foto('21-reabre'); P=Pag(); P.abre(); ok(P.js("return !document.body.classList.contains('lib')"),'vuelve al libro que estaba abierto')
     sh('settings put system user_rotation 1'); sh('settings put system accelerometer_rotation 0'); time.sleep(3); foto('22-acostado'); sh('settings put system user_rotation 0'); time.sleep(2)
     sh('input keyevent 3'); time.sleep(1.5); foto('23-inicio')
+except SystemExit: pass
 except Exception as e:
     import traceback; di('EXCEPCION',traceback.format_exc()); foto('99-error')
 di('consola',json.dumps(P.con[-25:],ensure_ascii=False,indent=1)); open(S+'logcat.txt','w').write(adb('logcat','-d','-v','time').decode('utf8','ignore')[-1500000:])

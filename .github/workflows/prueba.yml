@@ -7,6 +7,12 @@ permissions:
 jobs:
   prueba:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [sw, gpu, v16]
+    env:
+      VAR: ${{ matrix.v }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +26,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ../salida
-          (npm install && rm -rf www && mkdir www && cp -r ../celta/. www/ && rm -f www/sw.js www/README.md && rm -rf android && npx cap add android && bash scripts/patch-android.sh && npx cap sync android && cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon) 2>&1 | tee ../salida/compila.txt
+          (npm install && rm -rf www && mkdir www && cp -r ../$([ $VAR = v16 ] && echo celta16 || echo celta)/. www/ && rm -f www/sw.js www/README.md && rm -rf android && npx cap add android && bash scripts/patch-android.sh && npx cap sync android && { [ $VAR != sw ] || sed -i 's/<application/<application android:hardwareAccelerated="false"/' android/app/src/main/AndroidManifest.xml; } && cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon) 2>&1 | tee ../salida/compila.txt
           cp android/app/build/outputs/apk/debug/app-debug.apk ../Lector.apk
       - name: KVM
         run: |
@@ -51,4 +57,4 @@ jobs:
       - name: Subir resultados
         if: always()
         run: |
-          cd salida && git init -q -b lector-prueba-salida && git config user.name prueba && git config user.email prueba@local && git add -A && git commit -qm "resultados" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lector-prueba-salida
+          cd salida && git init -q -b lector-prueba-salida-${{ matrix.v }} && git config user.name prueba && git config user.email prueba@local && git add -A && git commit -qm "resultados" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lector-prueba-salida-${{ matrix.v }}
