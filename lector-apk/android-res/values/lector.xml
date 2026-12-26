@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="at_seguir">Seguir leyendo</string>
+    <string name="at_agregar">Agregar un libro</string>
+    <string name="at_notas">Mis notas</string>
+</resources>
