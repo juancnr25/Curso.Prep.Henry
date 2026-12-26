@@ -1,5 +1,5 @@
 /* Inspector de Atmósferas · service worker. Cambia VERSION en cada publicación. */
-const VERSION = 'inspector-atm-v1';
+const VERSION = 'inspector-atm-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
