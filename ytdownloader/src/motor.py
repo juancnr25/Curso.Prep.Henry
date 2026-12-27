@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -34,7 +35,7 @@ import uuid
 import zlib
 from http.server import BaseHTTPRequestHandler
 
-VERSION = "4.1.2-ios"
+VERSION = "4.1.3-ios"
 CODIGO = "https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py"
 NAVEGADOR = os.environ.get("YTDL_NAVEGADOR", "internalbrowser")   # "0" en las pruebas: no abre nada
 CASA = os.environ.get("YTDL_CASA") or os.path.expanduser("~")
@@ -145,7 +146,7 @@ def host_de(url):
 
 
 def extraer_links(texto):
-    return list(dict.fromkeys(m.rstrip(".,);") for m in re.findall(r"https?://[^\s\"'<>]+", texto or "")))
+    return list(dict.fromkeys(m.rstrip(".,);") for m in re.findall(r"https?://[^\s\"'<>]+", texto or "") if m != CODIGO))
 
 
 def nombre_archivo(titulo, limite=110):
@@ -186,6 +187,13 @@ def linea_error(e):
     ls = [l.strip() for l in t.splitlines() if l.strip()]
     u = next((l for l in reversed(ls) if l.startswith("ERROR")), ls[0] if ls else "error sin detalle")
     return u.replace("ERROR:", "", 1).strip()[:500]
+
+
+def donde(e):
+    """En qué línea nació un error que yt-dlp no explica: sin eso, el Registro no alcanza para arreglarlo."""
+    tb = (getattr(e, "exc_info", None) or (0, 0, None))[2] or e.__traceback__
+    p = traceback.extract_tb(tb)[-1:] if tb else []
+    return "".join(f" ({type(e).__name__}, {os.path.basename(x.filename)}:{x.lineno} {x.name})" for x in p)
 
 
 def es_bloqueo(m):
@@ -233,7 +241,7 @@ def traducir(d, url):
         q = "YouTube" if es_youtube(url) else "El sitio"
         return f"{q} rechazó la descarga. Actualiza el motor en Ajustes y reintenta, o prueba con 360p."
     if hay("ffmpeg", "postprocessing", "conversion failed"):
-        return "El video bajó, pero falló al unirlo. Prueba con otra calidad."
+        return "El video bajó, pero falló al terminarlo. Reintenta o prueba con otra calidad."
     return "El motor no pudo con ese link. Actualízalo en Ajustes o prueba con otro."
 
 
@@ -504,10 +512,29 @@ def preparar_motor():
     _, a, b = ejecutar(["ffmpeg", "-version"], 25)
     ff = "ffmpeg version" in a + b
     node = preparar_js()
+    if ff:
+        afirmar_ffmpeg()
     app.motor.update(fase="listo", version=yt_dlp.version.__version__, ffmpeg=ff, node=node)
     app.cambio()
     anotar(f"yt-dlp {yt_dlp.version.__version__}, ffmpeg {'sí' if ff else 'no'}, JavaScript {node or 'no'}, Python {sys.version.split()[0]}")
     return True
+
+
+def afirmar_ffmpeg():
+    """yt-dlp espera a ffmpeg sin límite y se cae si ffmpeg falla sin decir nada. Aquí tiene límite y deja dicho qué pasó."""
+    from yt_dlp.postprocessor import ffmpeg as modulo
+
+    class Firme(modulo.Popen):
+        @classmethod
+        def run(cls, args, *_, timeout=None, input=None, **k):
+            c, a, b = ejecutar(args, timeout or 3600)
+            nombre = os.path.basename(str(args[0]))
+            if c and not b.strip():
+                b = f"{nombre} terminó con {c} y no dijo por qué"
+            if c:
+                anotar(f"{nombre}: {b.strip().splitlines()[-1][:300]}")
+            return (a, b, c) if k.get("text") or k.get("encoding") or k.get("universal_newlines") else (a.encode(), b.encode(), c)
+    modulo.Popen = Firme
 
 
 def intentos_de(url, primero=None):
@@ -650,6 +677,8 @@ def leer_video(url, o):
         b = f.get("filesize") or f.get("filesize_approx")
         return int(b) if b else int((f.get("tbr") or 0) * 125 * dur)
 
+    if o.get("direct") and o.get("ext") == "unknown_video" and max((peso(f) for f in fs), default=0) < 3_000_000:
+        raise Fallo("Ese link no lleva a un video.", f"el archivo es de otro tipo: {url}")
     fs = [f for f in fs if f.get("ext") not in RAROS] or fs
     audios = [f for f in fs if f.get("vcodec") == "none"]
     videos = [f for f in fs if f.get("vcodec") != "none"]
@@ -817,6 +846,52 @@ def cortar(t, ruta):
     os.replace(salida, ruta)
 
 
+def unir_a_mano(t):
+    """Último recurso: el video ya bajó, pero yt-dlp no pudo terminarlo. Une las partes con ffmpeg sin pasar por yt-dlp."""
+    d = os.path.join(TMP, t["id"])
+    fs = [os.path.join(d, f) for f in (os.listdir(d) if os.path.isdir(d) else []) if extension(f) in VIDEO | AUDIO and ".temp." not in f]
+    suelto = [f for f in fs if os.path.splitext(os.path.basename(f))[0] == t["nombre"]]
+    if t["tipo"] == "audio":
+        listo, origen = None, max(fs, key=os.path.getsize, default=None)
+        if origen:
+            with app.candado:
+                t.update(fase="procesando", paso="Convirtiendo a " + t["contenedor"].upper())
+            app.cambio()
+            salida = os.path.join(d, "audio." + t["contenedor"])
+            codec = ["-c:a", "libmp3lame", "-q:a", "0"] if t["contenedor"] == "mp3" else ["-c:a", "copy" if extension(origen) in ("m4a", "mp4") else "aac"]
+            c, _, e = ejecutar(["ffmpeg", "-y", "-v", "error", "-i", origen, "-vn", *codec, salida], 3600)
+            if os.path.exists(salida) and os.path.getsize(salida) > 10_000 and c == 0:
+                listo = salida
+            else:
+                anotar(f"Convertir a mano: ffmpeg terminó con {c}. {e.strip()[-300:]}")
+                listo = origen if extension(origen) in ("m4a", "mp3") else None
+    elif suelto:
+        listo = max((f for f in suelto if extension(f) in VIDEO), key=os.path.getsize, default=None)
+    else:
+        listo, info = None, {}
+        for f in fs:
+            c, a, _ = ejecutar(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", f], 40)
+            info[f] = a.split() if c == 0 else [["audio"], ["video"]][extension(f) in ("mp4", "webm")]
+        v = max((f for f in fs if "video" in info[f]), key=os.path.getsize, default=None)
+        a = max((f for f in fs if f != v and "audio" in info[f]), key=os.path.getsize, default=None)
+        if v and a:
+            with app.candado:
+                t.update(fase="procesando", paso="Uniendo audio y video")
+            app.cambio()
+            salida = os.path.join(d, "union.mp4")
+            c, _, e = ejecutar(["ffmpeg", "-y", "-v", "error", "-i", v, "-i", a, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", salida], 3600)
+            if os.path.exists(salida) and os.path.getsize(salida) > (os.path.getsize(v) + os.path.getsize(a)) * .8:
+                listo = salida
+            else:
+                anotar(f"Unir a mano: ffmpeg terminó con {c}. {e.strip()[-300:]}")
+    if not listo:
+        return None
+    ruta = os.path.join(CARPETA, t["nombre"] + "." + extension(listo))
+    os.replace(listo, ruta)
+    anotar("Se terminó sin yt-dlp")
+    return ruta
+
+
 def nombre_libre(t):
     """Un nombre que no pise otro archivo: muchos sitios repiten el título ("Video by…")."""
     base = nombre_archivo(t["titulo"])
@@ -882,12 +957,18 @@ def bajar(t):
                 if detenida():
                     raise DownloadCancelled()
                 d = linea_error(e)
-                anotar(f"{t['sitio'] or host_de(t['url'])}: {d}")
-                ultimo = Fallo(traducir(d, t["url"]), d)
-                if not simple and re.search(r"ffmpeg|postprocess|thumbnail|subtitle|conversion", d, re.I):
+                anotar(f"{t['sitio'] or host_de(t['url'])}: {d}{donde(e)}")
+                claro = traducir(d, t["url"])
+                if lector.partes and claro.startswith("El motor no pudo"):
+                    claro = "El video bajó, pero falló al terminarlo. Reintenta o prueba con otra calidad."
+                ultimo = Fallo(claro, d + donde(e))
+                if not simple and (lector.partes or re.search(r"ffmpeg|postprocess|thumbnail|subtitle|conversion", d, re.I)) and not es_bloqueo(d):
                     # Segunda pasada sin portada, subtítulos ni datos: lo importante es el video
                     simple = True
                     intentos.insert(0, (clientes, js))
+                elif lector.partes and not es_bloqueo(d):
+                    ruta = unir_a_mano(t)
+                    break
                 elif not es_bloqueo(d):
                     break
         if not ruta:
@@ -1178,10 +1259,16 @@ def e_fotos(url):
     app.cambio()
 
 
+INSTALADOR = "Tienes copiado el comando de instalación. Copia el link del video y toca Pegar."
+
+
 def e_pegar():
-    l = extraer_links(portapapeles())
+    p = portapapeles()
+    l = extraer_links(p)
     if l:
         pedir_lectura(l[0])
+    elif CODIGO in p:
+        app.avisar(INSTALADOR)
     else:
         app.avisar("No hay un link copiado")
 
@@ -1628,7 +1715,7 @@ def accion(a, d):
         if l and "." in host_de(l[0]):
             pedir_lectura(l[0], bool(d.get("lista")))
         else:
-            app.avisar("Eso no parece un link")
+            app.avisar(INSTALADOR if CODIGO in str(d.get("texto")) else "Eso no parece un link")
     elif a == "pegar":
         encargar(e_pegar)
     elif a == "cerrar_lectura":

@@ -16,6 +16,7 @@ const junta = (...l) => l.filter(Boolean).join(', ');
 const cuenta = (n, q) => n ? `${n} ${q}${n > 1 ? 's' : ''}` : '';
 const formato = t => [t.tipo === 'video' ? t.etiqueta : '', t.contenedor.toUpperCase()].filter(Boolean).join(' ');
 const activa = t => ['leyendo', 'bajando', 'procesando'].includes(t.fase);
+const avance = t => t.fase === 'error' ? 0 : t.progreso;
 const idioma = c => { try { const n = new Intl.DisplayNames(['es'], { type: 'language' }).of(c.replace('_', '-')); return n[0].toUpperCase() + n.slice(1); } catch { return c; } };
 // AV1 solo se reproduce en iPhone 15 Pro y posteriores: el propio iPhone dice si puede
 const AV1 = (() => { try { return !!document.createElement('video').canPlayType('video/mp4; codecs="av01.0.08M.08"'); } catch { return false; } })();
@@ -105,12 +106,13 @@ function verDescargar() {
   const p = portada();
   if (!p) return ['vacia' + m + S.motor.nueva, vacia];
   const r = S.tareas.filter(t => t.id !== p.id && t.fase !== 'lista').sort((a, b) => a.creada - b.creada);
-  return ['C' + p.id + p.fase + p.mini + p.titulo + r.map(t => t.id + t.fase + t.mini + t.titulo).join(), () => enCurso(p, r)];
+  return ['C' + S.motor.nueva + p.id + p.fase + p.mini + p.titulo + r.map(t => t.id + t.fase + t.mini + t.titulo).join(), () => enCurso(p, r)];
 }
+const botonNueva = () => S.motor.nueva && S.motor.fase === 'listo' ? `<button class="claro osc" style="width:100%;margin-top:16px" data-a="actualizar">${ico('reintentar', 20)}Actualizar a la ${esc(S.motor.nueva)}</button>` : '';
 const vacia = () => `<div class="rueda">${barras()}<div class="pad" style="padding-top:24px">
   <h1 class="h1">Pega el link<br>de un video</h1><div style="height:16px"></div>${campoLink('youtube.com, tiktok.com…')}
   <button class="boton" style="margin-top:10px" data-a="pegar">${ico('pegar')}Pegar link</button>
-  <p class="apoyo" style="margin-top:14px">${S.motor.fase === 'listo' ? 'Sirve con YouTube, TikTok, Instagram, Facebook, X y cientos de sitios más. Copia el link con Compartir, Copiar enlace.' : S.motor.fase === 'actualizando' ? 'Actualizando el motor. Tarda de 1 a 3 minutos.' : 'Preparando el motor de descargas. Ya puedes pegar el link.'}</p>${S.motor.nueva && S.motor.fase === 'listo' ? `<button class="claro osc" style="width:100%;margin-top:16px" data-a="actualizar">${ico('reintentar', 20)}Actualizar a la ${esc(S.motor.nueva)}</button>` : ''}</div><div class="esp"></div></div>`;
+  <p class="apoyo" style="margin-top:14px">${S.motor.fase === 'listo' ? 'Sirve con YouTube, TikTok, Instagram, Facebook, X y cientos de sitios más. Copia el link con Compartir, Copiar enlace.' : S.motor.fase === 'actualizando' ? 'Actualizando el motor. Tarda de 1 a 3 minutos.' : 'Preparando el motor de descargas. Ya puedes pegar el link.'}</p>${botonNueva()}</div><div class="esp"></div></div>`;
 const faltaMotor = () => `<div class="rueda">${barras()}<div class="pad" style="padding-top:24px"><h1 class="h1">Falta instalar el motor</h1><p class="apoyo" style="margin:8px 0 18px">Es lo que descarga los videos. Tarda de 1 a 3 minutos y se hace una sola vez.</p><button class="boton" data-a="actualizar">${ico('descargar')}Instalar el motor</button></div></div>`;
 const fallo = l => `<div class="rueda">${barras('gris')}<div class="pad" style="padding-top:24px"><h1 class="h2">${esc(l.claro)}</h1><p class="apoyo dos" style="margin:8px 0 18px">${esc(l.url)}</p>
   ${l.fotos ? `<button class="boton" data-a="fotos">${ico('foto')}Buscar fotos en ese link</button><div style="height:10px"></div><button class="claro osc" style="width:100%" data-a="releer">Reintentar</button>` : `<button class="boton" data-a="releer">${ico('reintentar')}Reintentar</button>`}
@@ -159,17 +161,17 @@ function botonFase(t, f = '') {
 }
 function enCurso(t, resto) {
   const lista = t.fase === 'lista';
-  return `<div class="rueda" data-rueda="curso">${lista ? `<button style="display:block;width:100%" data-a="reproducir" data-id="${t.id}" aria-label="Reproducir">${imagen(fuente(t), null, 'portada', `<span class="play">${ico('play', 32)}</span>`)}</button>` : imagen(fuente(t), t.progreso, 'portada', '', t.id)}
+  return `<div class="rueda" data-rueda="curso">${lista ? `<button style="display:block;width:100%" data-a="reproducir" data-id="${t.id}" aria-label="Reproducir">${imagen(fuente(t), null, 'portada', `<span class="play">${ico('play', 32)}</span>`)}</button>` : imagen(fuente(t), avance(t), 'portada', '', t.id)}
   <div class="pad" style="padding-top:16px"><div class="cab"><div class="t" id="enc"></div>${botonFase(t, 'f')}<button class="ico f" data-a="${lista ? 'cerrar_portada' : 'quitar'}" data-id="${t.id}" aria-label="${lista ? 'Cerrar' : 'Quitar'}">${ico('cerrar', 21)}</button></div>
   <h2 class="fuerte dos" style="margin-top:10px">${esc(t.titulo)}</h2><p class="apoyo" style="margin-top:5px" id="dato"></p>
   ${lista ? `<div class="par" style="margin-top:14px"><button class="claro" data-a="reproducir" data-id="${t.id}">${ico('play', 20)}Reproducir</button><button class="claro osc" data-a="ver" data-id="${t.id}">${ico('compartir', 20)}Compartir</button></div>${t.tipo === 'video' ? '<p class="dato" style="margin-top:8px">Para guardarlo en Fotos toca Compartir, luego el botón de compartir de iOS y Guardar video.</p>' : ''}` : ''}
   ${t.fase === 'error' && t.detalle ? `<button class="dato ambar" style="padding:10px 0" data-a="detalle">Ver detalle</button><p class="dato reg oculto" id="detalle">${esc(t.detalle)}</p>` : ''}
-  <div style="height:16px"></div>${campoLink('Pega otro link', `<button type="button" class="claro" data-a="pegar">${ico('pegar', 20)}Pegar</button>`)}</div>
-  ${resto.length ? `<h2 class="fuerte" style="padding:22px 18px 4px">En cola</h2>` + resto.map(x => `<div class="item">${imagen(fuente(x), x.progreso, '', '', x.id)}<div class="t"><p class="n dos">${esc(x.titulo)}</p><p class="dato dos${x.fase === 'error' ? ' ambar' : ''}" data-dato="${x.id}"></p></div>${botonFase(x)}<button class="ico" data-a="quitar" data-id="${x.id}" aria-label="Quitar">${ico('cerrar', 19)}</button></div>`).join('') : ''}<div class="esp"></div></div>`;
+  <div style="height:16px"></div>${campoLink('Pega otro link', `<button type="button" class="claro" data-a="pegar">${ico('pegar', 20)}Pegar</button>`)}${botonNueva()}</div>
+  ${resto.length ? `<h2 class="fuerte" style="padding:22px 18px 4px">En cola</h2>` + resto.map(x => `<div class="item">${imagen(fuente(x), avance(x), '', '', x.id)}<div class="t"><p class="n dos">${esc(x.titulo)}</p><p class="dato dos${x.fase === 'error' ? ' ambar' : ''}" data-dato="${x.id}"></p></div>${botonFase(x)}<button class="ico" data-a="quitar" data-id="${x.id}" aria-label="Quitar">${ico('cerrar', 19)}</button></div>`).join('') : ''}<div class="esp"></div></div>`;
 }
 function avanzar() {
   const p = portada();
-  document.querySelectorAll('[data-av]').forEach(e => { const t = S.tareas.find(x => x.id === e.dataset.av); if (t) e.style.setProperty('--p', t.progreso * 100 + '%'); });
+  document.querySelectorAll('[data-av]').forEach(e => { const t = S.tareas.find(x => x.id === e.dataset.av); if (t) e.style.setProperty('--p', avance(t) * 100 + '%'); });
   document.querySelectorAll('[data-dato]').forEach(e => { const t = S.tareas.find(x => x.id === e.dataset.dato); if (t) e.textContent = t.fase === 'error' ? t.error : dato(t); });
   const e = $('enc');
   if (!e || !p) return;
