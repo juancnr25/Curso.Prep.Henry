@@ -45,7 +45,7 @@ async function sondear() {
     if (!r.ok) throw 0;
     const j = await r.json();
     fallas = 0;
-    if (j.tareas && n === enviados) recibir(j);
+    if (j.tareas && n === enviados) recibir(j); else if (S) contarLectura();
   } catch { fallas++; }
   if (fin) return;
   $('corte').classList.toggle('oculto', fallas < 3);
@@ -55,6 +55,7 @@ async function sondear() {
 function recibir(j) {
   const antes = S;
   S = j;
+  if (j.lectura.tipo === 'leyendo') j.lectura.t0 = Date.now() - (j.lectura.lleva || 0) * 1000;
   if (avisoN === null) avisoN = S.aviso.n; else if (S.aviso.n !== avisoN) { avisoN = S.aviso.n; avisar(S.aviso.texto); }
   if (antes?.bov.abierta && !S.bov.abierta) { cambiando = false; if (privados) { elegidos = null; cerrarHoja(); } if (cine?.pm) cerrarCine(); }
   const l = S.lectura;
@@ -85,23 +86,31 @@ function portada() {
   const mas = (f, k) => S.tareas.filter(f).sort((a, b) => k * (a.creada - b.creada))[0];
   return mas(activa, 1) || mas(t => t.fase === 'cola', 1) || S.tareas.find(t => t.id === S.foco) || mas(t => t.fase === 'pausa' || t.fase === 'error', -1);
 }
+function contarLectura() {
+  const l = S.lectura, e = $('paso');
+  if (l.tipo !== 'leyendo' || !e) return;
+  const s = S.motor.fase === 'listo' ? Math.floor((Date.now() - l.t0) / 1000) : 0, mucho = s >= 180;
+  const t = s < 4 ? '' : mucho ? `Lleva ${Math.floor(s / 60)} minutos sin responder. Cierra a-Shell del todo, ábrela otra vez y repite el link. Si vuelve a pasar, mira Ajustes, Registro.` : `${l.paso || 'Conectando'} (${s} s)`;
+  if (e.textContent !== t) e.textContent = t;
+  e.classList.toggle('ambar', mucho);
+}
 function verDescargar() {
   const l = S.lectura, m = S.motor.fase;
   if (m === 'falta') return ['falta', faltaMotor];
   if (m === 'reabrir') return ['reabrir', () => `<div class="rueda">${barras()}<div class="pad" style="padding-top:24px"><h1 class="h1">Motor actualizado</h1><p class="apoyo" style="padding:8px 0 18px">Para usar la versión nueva cierra la app y ábrela otra vez: escribe <b>ytdl</b> en a-Shell o tócala en tu pantalla de inicio.</p><button class="boton" data-a="salir">Cerrar la app</button></div></div>`];
-  if (l.tipo === 'leyendo') return ['lee' + l.url + m, () => `<div class="rueda">${barras('lee')}<div class="pad" style="padding-top:24px"><h1 class="h1">${m !== 'listo' ? 'Preparando el motor' : l.fotos ? 'Buscando fotos' : 'Leyendo el link'}</h1><p class="apoyo dos" style="margin:8px 0 18px">${esc(l.url)}</p><button class="claro osc" data-a="cerrar_lectura">Cancelar</button></div></div>`];
+  if (l.tipo === 'leyendo') return ['lee' + l.url + m, () => `<div class="rueda">${barras('lee')}<div class="pad" style="padding-top:24px"><h1 class="h1">${m !== 'listo' ? 'Preparando el motor' : l.fotos ? 'Buscando fotos' : 'Leyendo el link'}</h1><p class="apoyo dos" style="margin:8px 0 6px">${esc(l.url)}</p><p class="dato" id="paso" style="min-height:3.6em;margin-bottom:10px"></p><button class="claro osc" data-a="cerrar_lectura">Cancelar</button></div></div>`, contarLectura];
   if (l.tipo === 'video') return ['V' + JSON.stringify(l.e) + l.info.url, () => conVideo(l.info, l.e)];
   if (l.tipo === 'lista') return ['L' + l.info.url + l.que + l.res + l.marcados.length + '.' + l.marcados.slice(0, 200).join(), () => conLista(l)];
   if (l.tipo === 'fallo') return ['F' + l.url + l.claro, () => fallo(l)];
   const p = portada();
-  if (!p) return ['vacia' + m, vacia];
+  if (!p) return ['vacia' + m + S.motor.nueva, vacia];
   const r = S.tareas.filter(t => t.id !== p.id && t.fase !== 'lista').sort((a, b) => a.creada - b.creada);
   return ['C' + p.id + p.fase + p.mini + p.titulo + r.map(t => t.id + t.fase + t.mini + t.titulo).join(), () => enCurso(p, r)];
 }
 const vacia = () => `<div class="rueda">${barras()}<div class="pad" style="padding-top:24px">
   <h1 class="h1">Pega el link<br>de un video</h1><div style="height:16px"></div>${campoLink('youtube.com, tiktok.com…')}
   <button class="boton" style="margin-top:10px" data-a="pegar">${ico('pegar')}Pegar link</button>
-  <p class="apoyo" style="margin-top:14px">${S.motor.fase === 'listo' ? 'Sirve con YouTube, TikTok, Instagram, Facebook, X y cientos de sitios más. Copia el link con Compartir, Copiar enlace.' : S.motor.fase === 'actualizando' ? 'Actualizando el motor. Tarda de 1 a 3 minutos.' : 'Preparando el motor de descargas. Ya puedes pegar el link.'}</p></div><div class="esp"></div></div>`;
+  <p class="apoyo" style="margin-top:14px">${S.motor.fase === 'listo' ? 'Sirve con YouTube, TikTok, Instagram, Facebook, X y cientos de sitios más. Copia el link con Compartir, Copiar enlace.' : S.motor.fase === 'actualizando' ? 'Actualizando el motor. Tarda de 1 a 3 minutos.' : 'Preparando el motor de descargas. Ya puedes pegar el link.'}</p>${S.motor.nueva && S.motor.fase === 'listo' ? `<button class="claro osc" style="width:100%;margin-top:16px" data-a="actualizar">${ico('reintentar', 20)}Actualizar a la ${esc(S.motor.nueva)}</button>` : ''}</div><div class="esp"></div></div>`;
 const faltaMotor = () => `<div class="rueda">${barras()}<div class="pad" style="padding-top:24px"><h1 class="h1">Falta instalar el motor</h1><p class="apoyo" style="margin:8px 0 18px">Es lo que descarga los videos. Tarda de 1 a 3 minutos y se hace una sola vez.</p><button class="boton" data-a="actualizar">${ico('descargar')}Instalar el motor</button></div></div>`;
 const fallo = l => `<div class="rueda">${barras('gris')}<div class="pad" style="padding-top:24px"><h1 class="h2">${esc(l.claro)}</h1><p class="apoyo dos" style="margin:8px 0 18px">${esc(l.url)}</p>
   ${l.fotos ? `<button class="boton" data-a="fotos">${ico('foto')}Buscar fotos en ese link</button><div style="height:10px"></div><button class="claro osc" style="width:100%" data-a="releer">Reintentar</button>` : `<button class="boton" data-a="releer">${ico('reintentar')}Reintentar</button>`}

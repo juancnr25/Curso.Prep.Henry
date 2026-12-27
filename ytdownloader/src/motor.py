@@ -34,7 +34,7 @@ import uuid
 import zlib
 from http.server import BaseHTTPRequestHandler
 
-VERSION = "4.1.1-ios"
+VERSION = "4.1.2-ios"
 CODIGO = "https://raw.githubusercontent.com/juancnr25/Curso.Prep.Henry/master/ytdownloader/ytdl.py"
 NAVEGADOR = os.environ.get("YTDL_NAVEGADOR", "internalbrowser")   # "0" en las pruebas: no abre nada
 CASA = os.environ.get("YTDL_CASA") or os.path.expanduser("~")
@@ -48,6 +48,7 @@ MINIS = os.path.join(BASE, "miniaturas")
 PRIVADOS = os.path.join(BASE, "privados")
 COMPARTIR = os.path.join(BASE, "compartir")
 CACHE = os.path.join(BASE, "cache")
+JS = os.path.join(BASE, "js")
 COOKIES = os.path.join(BASE, "cookies.txt")
 COOKIES_VIEJAS = os.path.join(DOCS, "cookies.txt")
 PUERTO = int(os.environ.get("YTDL_PUERTO") or 8377)
@@ -81,7 +82,7 @@ def anotar(m):
 
 
 def carpetas():
-    for d in (CARPETA, BASE, TMP, MINIS, PRIVADOS, COMPARTIR, CACHE):
+    for d in (CARPETA, BASE, TMP, MINIS, PRIVADOS, COMPARTIR, CACHE, JS):
         os.makedirs(d, exist_ok=True)
 
 
@@ -248,7 +249,7 @@ class Estado:
         self.candado = threading.RLock()
         self.despertar = threading.Event()
         self.rev = 1
-        self.motor = {"fase": "preparando", "version": "", "ffmpeg": False, "node": ""}
+        self.motor = {"fase": "preparando", "version": "", "ffmpeg": False, "node": "", "nueva": ""}
         self.prefs = {"calidad": 1080, "audio": "mp3", "subtitulos": False, "sin_pat": False}
         self.tareas = []
         self.lectura = {"tipo": "vacia"}
@@ -361,7 +362,7 @@ def nueva_tarea(url, **k):
     t = {"id": uuid.uuid4().hex[:16], "url": url, "titulo": "", "autor": "", "sitio": "", "miniatura": "", "duracion": 0, "tipo": "video",
          "res": 1080, "etiqueta": "", "contenedor": "mp4", "idioma": "", "subs": "", "subs_auto": False, "sin_pat": False, "desde": 0,
          "hasta": 0, "fase": "cola", "bytes": 0, "archivo": "", "nombre": "", "error": "", "detalle": "", "creada": time.time(),
-         "terminada": 0, "completa": False, "progreso": 0, "medir": False}
+         "terminada": 0, "completa": False, "progreso": 0, "medir": False, "via": None}
     t.update(k)
     return t
 
@@ -371,17 +372,29 @@ app = Estado()
 
 # ───────────────────────── yt-dlp ─────────────────────────
 
+PASOS = ((r"Solving JS", "Resolviendo el código de YouTube. Puede tardar un minuto"), (r"player API", "Pidiendo los formatos a YouTube"),
+         (r"m3u8|MPD|manifest", "Leyendo las calidades"), (r"[Ww]ebpage", "Abriendo la página"), (r"Extracting URL", "Conectando"),
+         (r"player \w+", "Bajando el reproductor de YouTube"), (r"JSON|API", "Pidiendo los datos del video"))
+
+
 class Bitacora:
     """yt-dlp escribe aquí. Se guardan los avisos y errores para Ajustes → Registro."""
     def __init__(self):
         self.errores = []
 
     def debug(self, m):
-        pass
+        # Los pasos de yt-dlp se muestran mientras se lee el link: si algo se demora, se ve en qué
+        m = str(m)
+        l = app.lectura
+        if l["tipo"] == "leyendo" and m.startswith("[") and not m.startswith("[debug]"):
+            l["paso"] = next((p for k, p in PASOS if re.search(k, m)), re.sub(r"^\[[^\]]*\] ?(?:[\w-]{6,}: )?", "", m)[:90])
+            app.cambio()
 
     info = debug
 
     def warning(self, m):
+        if "No supported JavaScript runtime" in str(m):
+            return   # se lee sin JavaScript a propósito
         anotar("Aviso: " + linea_error(m))
 
     def error(self, m):
@@ -389,11 +402,95 @@ class Bitacora:
 
 
 def ejecutar(args, espera=60, **k):
+    """
+    Corre otro programa y devuelve (código, salida, errores). Si se pasa del tiempo, se abandona sin esperarlo:
+    en a-Shell un programa trabado no se puede matar, y subprocess.run se quedaría esperando con él.
+    """
     try:
-        r = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=espera, **k)
-        return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
+        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, **k)
+        try:
+            a, b = p.communicate(timeout=espera)
+        except subprocess.TimeoutExpired:
+            try:
+                p.kill()
+            except OSError:
+                pass
+            return -1, "", f"{args[0]} no respondió en {espera} s"
+        return p.returncode, a.decode(errors="replace"), b.decode(errors="replace")
     except Exception as e:
         return -1, "", str(e)
+
+
+# El node de a-Shell no acepta el permiso ni el "-" con que lo llama yt-dlp, y la lectura se queda esperando para siempre.
+# Aquí recibe el programa en un archivo y deja el resultado en otro. Corre en un Worker porque ese hilo tiene 4 MB de pila:
+# el de los programas de a-Shell tiene 512 KB, y al analizar el reproductor de YouTube podría cerrarla.
+PRINCIPAL_JS = """const fs = require('fs'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
+if (isMainThread) {
+  const [, , guion, salida] = process.argv, w = new Worker(__filename, { workerData: guion });
+  w.on('message', m => fs.writeFileSync(salida, m));
+  w.on('error', e => fs.writeFileSync(salida + '.error', String(e && e.stack || e)));
+} else {
+  console.log = m => parentPort.postMessage(String(m));
+  // Como guion global, igual que cuando yt-dlp lo manda por la entrada: define funciones que chocan con las de un módulo
+  require('vm').runInThisContext(fs.readFileSync(workerData, 'utf8'), { filename: 'guion.js' });
+}
+"""
+
+
+def resolver_js(_, guion):
+    from yt_dlp.extractor.youtube.jsc.provider import JsChallengeProviderError
+    principal, texto, salida, marca = (os.path.join(JS, n) for n in ("principal.cjs", "guion.js", "salida.json", "en_curso"))
+    for f in (salida, salida + ".error"):
+        quitar(f)
+    guardar_atomico(principal, PRINCIPAL_JS.encode())
+    guardar_atomico(texto, guion.encode())
+    guardar_atomico(marca, b"1")   # si a-Shell se cierra a la mitad, la próxima vez no se intenta
+    t0 = time.time()
+    c, a, b = ejecutar(["node", "--no-warnings", principal, texto, salida], 75)
+    quitar(marca)
+    try:
+        with open(salida, encoding="utf-8") as f:
+            r = f.read()
+        json.loads(r)
+        anotar(f"JavaScript de YouTube resuelto en {time.time() - t0:.0f} s")
+        return r
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(salida + ".error", encoding="utf-8") as f:
+            b = f.read()
+    except OSError:
+        pass
+    app.motor["node"] = ""   # en esta sesión ya no se vuelve a intentar
+    d = (b or a or f"node terminó con {c}").strip()[:300]
+    anotar(f"JavaScript de YouTube: {d}")
+    raise JsChallengeProviderError(d)
+
+
+def preparar_js():
+    """Devuelve la versión de node si sirve para YouTube."""
+    marca = os.path.join(JS, "en_curso")
+    if os.path.exists(marca):
+        quitar(marca)
+        guardar_atomico(os.path.join(JS, "no_usar"), VERSION.encode())
+    try:
+        with open(os.path.join(JS, "no_usar"), "rb") as f:
+            if f.read().decode() == VERSION:
+                anotar("JavaScript apagado: la vez pasada cerró a-Shell")
+                return ""
+    except OSError:
+        pass
+    _, a, _ = ejecutar(["node", "--version"], 25)
+    m = re.match(r"v(\d+)\.\S+", a.strip())
+    if not m or int(m.group(1)) < 22:
+        return ""
+    try:
+        from yt_dlp.extractor.youtube.jsc._builtin.node import NodeJCP
+        NodeJCP._run_js_runtime = resolver_js
+    except (ImportError, AttributeError) as e:
+        anotar(f"JavaScript: {e}")
+        return ""
+    return a.strip()
 
 
 def preparar_motor():
@@ -406,19 +503,32 @@ def preparar_motor():
         return False
     _, a, b = ejecutar(["ffmpeg", "-version"], 25)
     ff = "ffmpeg version" in a + b
-    _, a, _ = ejecutar(["node", "--version"], 25)
-    m = re.match(r"v(\d+)\.\S+", a.strip())
-    node = a.strip() if m and int(m.group(1)) >= 22 else ""
+    node = preparar_js()
     app.motor.update(fase="listo", version=yt_dlp.version.__version__, ffmpeg=ff, node=node)
     app.cambio()
     anotar(f"yt-dlp {yt_dlp.version.__version__}, ffmpeg {'sí' if ff else 'no'}, JavaScript {node or 'no'}, Python {sys.version.split()[0]}")
     return True
 
 
-def argumentos_base():
-    a = ["--no-mtime", "--socket-timeout", "20", "--cache-dir", CACHE, "--remote-components", "ejs:github", "--no-warnings"]
-    if app.motor["node"]:
-        a += ["--no-js-runtimes", "--js-runtimes", "node"]
+def intentos_de(url, primero=None):
+    """
+    Pares (clientes de YouTube, usar JavaScript) en el orden en que se prueban. Sin JavaScript es lo más rápido y no llama a
+    ningún otro programa; con JavaScript queda para cuando YouTube no entrega los formatos de otra manera.
+    """
+    if not es_youtube(url):
+        return [("", False)]
+    js = bool(app.motor["node"])
+    l = [("", False)] + ([("", True)] if js else []) + [(c, js) for c in CLIENTES[1:]]
+    if primero and tuple(primero) in l:
+        l.remove(tuple(primero))
+        l.insert(0, tuple(primero))
+    return l
+
+
+def argumentos_base(js=False):
+    a = ["--no-mtime", "--socket-timeout", "20", "--cache-dir", CACHE, "--remote-components", "ejs:github", "--no-warnings", "--no-js-runtimes"]
+    if js and app.motor["node"]:
+        a += ["--js-runtimes", "node"]
     galletas = next((c for c in (COOKIES, COOKIES_VIEJAS) if os.path.exists(c)), None)
     if galletas:
         # yt-dlp reescribe el archivo de cookies: trabaja sobre una copia
@@ -450,11 +560,13 @@ def nombre_sitio(clave, url):
 def analizar(url, como_lista=False, vigente=lambda: True):
     """Lee el link sin descargar. Devuelve {"tipo": "video" | "lista", …} o lanza Fallo."""
     import yt_dlp
-    ultimo = None
-    for clientes in (CLIENTES if es_youtube(url) else ("",)):
+    ultimo = reserva = None
+    for clientes, js in intentos_de(url):
         if not vigente():
             return None
-        args = argumentos_base() + ["--flat-playlist", "--playlist-end", "200", "--yes-playlist" if como_lista else "--no-playlist"]
+        if js and not app.motor["node"]:
+            continue
+        args = argumentos_base(js) + ["--flat-playlist", "--playlist-end", "200", "--yes-playlist" if como_lista else "--no-playlist"]
         if clientes:
             args += ["--extractor-args", f"youtube:player_client={clientes}"]
         try:
@@ -462,16 +574,29 @@ def analizar(url, como_lista=False, vigente=lambda: True):
                 info = y.sanitize_info(y.extract_info(url, download=False))
             if not info:
                 raise Fallo("Esa publicación no tiene videos.", "respuesta vacía", True)
-            return leer_lista(url, info) if info.get("_type") == "playlist" else leer_video(url, info)
+            if info.get("_type") == "playlist":
+                return leer_lista(url, info)
+            i = leer_video(url, info)
+            i["via"] = [clientes, js]
+            if es_youtube(url) and not i["bien"] and reserva is None:
+                # YouTube solo dio el archivo de 360p: se busca algo mejor y, si no hay, queda este
+                anotar("YouTube solo dio calidad baja: se prueba de otra manera")
+                reserva = i
+                continue
+            return i if i["bien"] or not reserva else reserva
         except Fallo:
+            if reserva:
+                return reserva
             raise
         except Exception as e:
             d = linea_error(e)
-            anotar(f"Leer {host_de(url)}{' [' + clientes + ']' if clientes else ''}: {d}")
+            anotar(f"Leer {host_de(url)}{' [' + clientes + ']' if clientes else ''}{' con JavaScript' if js else ''}: {d}")
             ultimo = Fallo(traducir(d, url), d, not es_youtube(url) and any(
                 k in d.lower() for k in ("no video", "no media", "unsupported url", "does not contain")))
-            if not es_bloqueo(d):
+            if not es_bloqueo(d) and not reserva:
                 break
+    if reserva:
+        return reserva
     raise ultimo
 
 
@@ -569,7 +694,7 @@ def leer_video(url, o):
     return {"tipo": "video", "url": limpio, "titulo": titulo_limpio(o.get("title")) or host_de(url), "autor": o.get("channel") or o.get("uploader") or "",
             "sitio": nombre_sitio(o.get("extractor_key"), url), "miniatura": miniatura_de(o, 1000), "duracion": dur, "calidades": cal,
             "bytes_audio": b_audio, "idiomas": idiomas, "subs": subs or auto or "", "subs_auto": bool(auto), "tiene_video": bool(videos),
-            "url_lista": url if es_youtube(url) and re.search(r"[?&]list=", url) else ""}
+            "bien": bool(audios) or max((c["n"] for c in cal), default=0) > 360, "url_lista": url if es_youtube(url) and re.search(r"[?&]list=", url) else ""}
 
 
 def preferida(cal, tope):
@@ -583,7 +708,7 @@ def con_info(t, i):
     t.update(titulo=t["titulo"] or i["titulo"], autor=i["autor"] or t["autor"], sitio=i["sitio"], miniatura=i["miniatura"] or t["miniatura"],
              duracion=i["duracion"], tipo="audio" if audio else "video", res=c["res"] if c else 0,
              etiqueta="" if audio else (c["etiqueta"] if c else ""), contenedor=app.prefs["audio"] if audio else "mp4",
-             bytes=i["bytes_audio"] if audio else (c["bytes"] if c else 0), completa=True,
+             bytes=i["bytes_audio"] if audio else (c["bytes"] if c else 0), completa=True, via=i.get("via"),
              subs=i["subs"] if app.prefs["subtitulos"] and not audio else "", subs_auto=i["subs_auto"])
 
 
@@ -644,9 +769,9 @@ class Lector:
             app.cambio()
 
 
-def argumentos_descarga(t, clientes, simple):
+def argumentos_descarga(t, clientes, simple, js=False):
     ff = app.motor["ffmpeg"]
-    a = argumentos_base() + [
+    a = argumentos_base(js) + [
         "-P", "home:" + CARPETA, "-P", "temp:" + os.path.join(TMP, t["id"]), "-o", t["nombre"].replace("%", "%%") + ".%(ext)s",
         "--no-playlist", "--playlist-items", "1", "--retries", "20", "--fragment-retries", "20", "--retry-sleep", "linear=1:10:2",
         "--concurrent-fragments", "1", "--replace-in-metadata", "title", CUENTAS, ""]
@@ -732,13 +857,13 @@ def bajar(t):
         threading.Thread(target=bajar_miniatura, args=(t,), daemon=True).start()
         anotar(f"Descargar de {t['sitio'] or host_de(t['url'])}: {' '.join(x for x in (t['etiqueta'], t['contenedor'].upper()) if x)}")
         ultimo, simple, ruta = None, False, None
-        intentos = list(CLIENTES if es_youtube(t["url"]) else ("",))
+        intentos = intentos_de(t["url"], t.get("via"))
         while intentos:
-            clientes = intentos.pop(0)
+            clientes, js = intentos.pop(0)
             if detenida():
                 raise DownloadCancelled()
             lector = Lector(t)
-            o = opciones(argumentos_descarga(t, clientes, simple))
+            o = opciones(argumentos_descarga(t, clientes, simple, js))
             o.update(progress_hooks=[lector.avance], postprocessor_hooks=[lector.proceso])
             try:
                 with yt_dlp.YoutubeDL(o) as y:
@@ -762,7 +887,7 @@ def bajar(t):
                 if not simple and re.search(r"ffmpeg|postprocess|thumbnail|subtitle|conversion", d, re.I):
                     # Segunda pasada sin portada, subtítulos ni datos: lo importante es el video
                     simple = True
-                    intentos.insert(0, clientes)
+                    intentos.insert(0, (clientes, js))
                 elif not es_bloqueo(d):
                     break
         if not ruta:
@@ -868,7 +993,7 @@ leyendo = threading.Lock()
 def pedir_lectura(url, como_lista=False):
     with app.candado:
         app.turno += 1
-        app.lectura = {"tipo": "leyendo", "url": url, "como_lista": como_lista, "turno": app.turno, "pendiente": True}
+        app.lectura = {"tipo": "leyendo", "url": url, "como_lista": como_lista, "turno": app.turno, "pendiente": True, "desde": time.time(), "paso": ""}
     app.cambio()
     app.despertar.set()
 
@@ -933,7 +1058,7 @@ def encolar():
                 duracion=e["hasta"] - e["desde"] if corte else i["duracion"], res=c["res"] if c else 0, etiqueta=c["etiqueta"] if video and c else "",
                 contenedor="mp4" if video else e["audio"], idioma=e["idioma"], subs=i["subs"] if video and e["subs"] else "", subs_auto=i["subs_auto"],
                 sin_pat=p["sin_pat"] and not corte, desde=e["desde"] if corte else 0, hasta=e["hasta"] if corte else 0,
-                bytes=peso_de(i, dict(e, corte=False)), completa=True))
+                bytes=peso_de(i, dict(e, corte=False)), completa=True, via=i.get("via")))
         elif l["tipo"] == "lista":
             for k, n in enumerate(sorted(l["marcados"])):
                 x = l["info"]["entradas"][n]
@@ -1021,7 +1146,7 @@ def e_actualizar():
         return
     app.motor["fase"] = "listo"
     if version_app:
-        app.motor["fase"] = "reabrir"
+        app.motor.update(fase="reabrir", nueva="")
         app.avisar(f"YT_DOWNLOADER {version_app} instalado")
     elif c != 0 and not nueva:
         app.avisar("No se pudo actualizar. Revisa tu conexión.")
@@ -1076,9 +1201,30 @@ def portapapeles():
         return ""
 
 
+def buscar_version():
+    """Mira si hay una app más nueva. Solo avisa: se instala cuando tocas Actualizar."""
+    try:
+        import ssl
+        try:
+            import certifi
+            cx = ssl.create_default_context(cafile=certifi.where())
+        except ImportError:
+            cx = ssl.create_default_context()
+        with urllib.request.urlopen(urllib.request.Request(CODIGO, headers={"Range": "bytes=0-6000", "Accept-Encoding": "identity"}), timeout=20, context=cx) as f:
+            m = re.search(rb'^VERSION = "([\d.]+)-ios"', f.read(6000), re.M)
+        hay = tuple(int(x) for x in m.group(1).split(b"."))
+        if hay > tuple(int(x) for x in VERSION[:-4].split(".")):
+            app.motor["nueva"] = m.group(1).decode()
+            app.cambio()
+    except Exception as e:
+        anotar(f"Buscar versión nueva: {e}")
+
+
 def ciclo():
     """El hilo principal hace todo lo que llama a otros programas (ffmpeg, node): en a-Shell es lo más seguro."""
     preparar_motor()
+    if NAVEGADOR != "0":
+        threading.Thread(target=buscar_version, daemon=True).start()
     while not app.salir:
         app.despertar.clear()
         app.guardar()
@@ -1466,7 +1612,8 @@ def estado_json():
     with app.candado:
         return {"rev": app.rev, "version": VERSION, "motor": app.motor, "prefs": app.prefs, "foco": app.foco, "aviso": app.aviso,
                 "cookies": os.path.exists(COOKIES) or os.path.exists(COOKIES_VIEJAS),
-                "lectura": {k: v for k, v in app.lectura.items() if k not in ("turno", "pendiente")},
+                "lectura": dict({k: v for k, v in app.lectura.items() if k not in ("turno", "pendiente", "desde")},
+                                **({"lleva": int(time.time() - app.lectura["desde"])} if "desde" in app.lectura else {})),
                 "tareas": [publica(t) for t in app.tareas],
                 "bov": {"creada": boveda.creada, "abierta": boveda.abierta, "trabajo": boveda.trabajo,
                         "items": [dict(publica(p["t"]), mini=os.path.exists(os.path.join(PRIVADOS, p["t"]["id"] + ".min"))) for p in boveda.items] if boveda.abierta else []}}
