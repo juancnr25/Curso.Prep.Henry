@@ -1,6 +1,6 @@
 /* Bolsillo · núcleo: fechas, dinero, ciclo, proyección y lectura de textos. Sin pantalla ni red: se prueba solo. */
 "use strict";
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
 const CATS = [["comida", "Comida y mercado"], ["delivery", "Delivery y restaurantes"], ["transporte", "Transporte"], ["servicios", "Servicios"], ["vivienda", "Vivienda"], ["salud", "Salud"], ["familia", "Familia"], ["tecno", "Tecnología"], ["ocio", "Ocio y salidas"], ["ropa", "Ropa y cuidado"], ["educacion", "Educación"], ["deudas", "Deudas y préstamos"], ["otros", "Otros"]];
 const CATN = Object.fromEntries(CATS);
 const CATC = { comida: "Comida", delivery: "Delivery", transporte: "Transporte", servicios: "Servicios", vivienda: "Vivienda", salud: "Salud", familia: "Familia", tecno: "Tecnología", ocio: "Ocio", ropa: "Ropa", educacion: "Educación", deudas: "Deudas", otros: "Otros" };
@@ -12,7 +12,7 @@ const TIPOS_ING = ["Sueldo", "Bono", "Sobretiempo", "Reintegro o devolución", "
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 const MESL = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
 const DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const DEF = { fijo: 0, diaCobro: 1, ahorroPct: 20, varAhorro: true, tc: 3.75, topes: {}, hormiga: 15, hormigaPct: 5, impulso: 150, nocheDesde: 22, prox: null, regimen: true, refCampo: "2026-10-07", diasCampo: 21, diasDesc: 21, turnos: [], contexto: "", evitado: 0, prov: "anthropic", keys: {}, models: {}, modelsX: {}, lists: {}, iaVia: "auto", fijos: [] };
+const DEF = { fijo: 0, diaCobro: 1, ahorroPct: 20, varAhorro: true, tc: 3.75, topes: {}, hormiga: 15, hormigaPct: 5, impulso: 150, nocheDesde: 22, prox: null, regimen: true, refCampo: "2026-10-07", diasCampo: 21, diasDesc: 21, turnos: [], campoCero: true, contexto: "", evitado: 0, prov: "anthropic", keys: {}, models: {}, modelsX: {}, lists: {}, iaVia: "auto", fijos: [] };
 
 let cfg = { ...DEF };
 const store = { gastos: [], ingresos: [], espera: [], metas: [], planes: [] };
@@ -97,7 +97,7 @@ function fase(d) {
   return { f: g.f, dia: diff(g.s, d) + 1, de: diff(g.s, g.e) + 1, ini: g.s, fin: g.e };
 }
 const night = h => { if (!h) return false; const x = +h.split(":")[0]; return x >= (+cfg.nocheDesde || 22) || x < 5; };
-function isImpulse(g) { if (g.fijoRef || g.plan || NOIMP.includes(g.categoria) || pen(g) < (+cfg.impulso || 150)) return false; return night(g.hora) || fase(parse(g.fecha))?.f === "descanso"; }
+function isImpulse(g) { if (g.fijoRef || g.plan || g.viaje || NOIMP.includes(g.categoria) || pen(g) < (+cfg.impulso || 150)) return false; return night(g.hora) || fase(parse(g.fecha))?.f === "descanso"; }
 const inR = (x, s, e) => { const d = parse(x.fecha); return d >= s && d <= e; };
 
 /* ---------- gastos fijos ---------- */
@@ -114,17 +114,19 @@ function fijosCiclo(ref) {
 
 /* ---------- ritmo de gasto ---------- */
 const ultimoRegistro = () => { const h = ymd(today()); return store.gastos.reduce((m, g) => g.fecha > m && g.fecha <= h ? g.fecha : m, ""); };
+/* En campo la empresa cubre comida y lavandería: esos días no se gasta ni se espera que registres */
+const sinGasto = d => { if (!cfg.regimen || !cfg.campoCero) return false; const f = fase(d); return !!f && f.f === "campo"; };
 /* Días completos sin registrar nada. Con 3 o más, esos días no cuentan como "gasto cero" en el promedio. */
-function hueco() { const u = ultimoRegistro(); return u ? Math.max(0, diff(parse(u), today())) : 0; }
+function hueco() { const u = ultimoRegistro(); if (!u) return 0; const t = today(); let n = 0; for (let d = addD(parse(u), 1); d <= t; d = addD(d, 1)) if (!sinGasto(d)) n++; return n; }
 function ritmo(sin) {
   const t = today(), from = addD(t, -84), u = ultimoRegistro(); if (!u) return null;
   let st = parse(store.gastos.reduce((m, g) => g.fecha < m ? g.fecha : m, "9999")); if (st < from) st = from;
   const fin = hueco() >= 3 ? addD(parse(u), 1) : t, n = diff(st, fin); if (n < 5) return null;
   const acc = { campo: [0, 0], descanso: [0, 0] }; let tot = 0;
   for (let d = st; d < fin; d = addD(d, 1)) { const f = fase(d); if (f) acc[f.f][1]++; }
-  store.gastos.forEach(g => { if (g.id === sin || g.plan || g.fijoRef || FIJAS.includes(g.categoria)) return; const d = parse(g.fecha); if (d < st || d >= fin) return; const f = fase(d), m = pen(g); if (f) acc[f.f][0] += m; tot += m; });
-  const all = tot / n, r = k => acc[k][1] >= 4 ? acc[k][0] / acc[k][1] : all;
-  return { campo: r("campo"), descanso: r("descanso"), todo: all, n, medido: { campo: acc.campo[1] >= 4, descanso: acc.descanso[1] >= 4 }, en: d => { const f = fase(d); return f ? r(f.f) : all; } };
+  store.gastos.forEach(g => { if (g.id === sin || g.plan || g.viaje || g.fijoRef || FIJAS.includes(g.categoria)) return; const d = parse(g.fecha); if (d < st || d >= fin) return; const f = fase(d), m = pen(g); if (f) acc[f.f][0] += m; tot += m; });
+  const cero = cfg.regimen && cfg.campoCero, all = tot / n, m0 = k => acc[k][1] >= 4 ? acc[k][0] / acc[k][1] : all, r = k => !cero ? m0(k) : k === "campo" ? 0 : acc.descanso[1] ? acc.descanso[0] / acc.descanso[1] : all;
+  return { campo: r("campo"), descanso: r("descanso"), visto: { campo: m0("campo"), descanso: m0("descanso") }, todo: all, n, medido: { campo: acc.campo[1] >= 4, descanso: acc.descanso[1] >= 4 }, en: d => { const f = fase(d); return f ? r(f.f) : all; } };
 }
 
 /* ---------- estado del ciclo ---------- */
@@ -134,7 +136,7 @@ function stats(ref, extra, skip) {
   const spent = sum(list), varIn = sum(store.ingresos.filter(i => i.tipo !== "Sueldo" && enCiclo(i, cic)));
   const fijo = cic.real ? cic.m : +cfg.fijo || 0, ahorro = fijo * (+cfg.ahorroPct || 0) / 100, gastable = fijo - ahorro + (cfg.varAhorro ? 0 : varIn);
   const byCat = {}; list.forEach(g => byCat[g.categoria] = (byCat[g.categoria] || 0) + pen(g));
-  const fx = fijosCiclo(s), pend = fx.filter(f => !f.paid), PL = cur && cic.real ? planEnUso() : null, plan = PL && !PL.fuera ? PL : null, nomP = plan ? plan.items.filter(i => i.tipo !== "entra" && !i.paso).map(i => norm(i.que)).filter(Boolean) : [], enP = f => nomP.some(n => n.includes(norm(f.nombre)) || norm(f.nombre).includes(n));
+  const fx = fijosCiclo(s), pend = fx.filter(f => !f.paid), PL = cur && cic.real ? planEnUso() : null, plan = PL && !PL.fuera ? PL : null, nomP = plan ? plan.items.filter(i => i.tipo !== "entra" && !i.paso && !i.pausa).map(i => norm(i.que)).filter(Boolean) : [], enP = f => nomP.some(n => n.includes(norm(f.nombre)) || norm(f.nombre).includes(n));
   /* con el sueldo ya en la mano, los pagos de tu plan se separan igual que los gastos fijos */
   const porPagar = pend.filter(f => !enP(f)).reduce((a, f) => a + f.monto, 0), planPag = plan ? r2(pagosPlan(plan, e).out.filter(x => !x.fijo && (x.tipo !== "compra" || x.prio === 1)).reduce((a, x) => a + x.monto, 0)) : 0;
   const left = gastable - spent, libre = left - (cur ? porPagar + planPag : 0), restDays = cur ? diff(t, e) + 1 : 0;
@@ -151,9 +153,9 @@ function serie(st) {
   return { base, pts: out };
 }
 function presFase(st) {
-  const f = fase(today()); if (!f || !st.cur || !st.fijo) return null; const R = st.R, ratio = R && R.medido.campo && R.medido.descanso && R.descanso > 0 ? Math.min(1, R.campo / R.descanso) : .4;
+  const f = fase(today()); if (!f || !st.cur || !st.fijo) return null; const R = st.R, cero = !!cfg.campoCero, ratio = cero ? 0 : R && R.medido.campo && R.medido.descanso && R.descanso > 0 ? Math.min(1, R.campo / R.descanso) : .4;
   let Dd = 0, Dc = 0; for (let d = today(); d <= st.e; d = addD(d, 1)) { const x = fase(d); x && x.f === "descanso" ? Dd++ : Dc++; }
-  const u = Math.max(st.libre, 0) / Math.max(1, Dd + Dc * ratio); return { f, Dd, Dc, porDiaD: u, porDiaC: u * ratio, hoy: f.f === "descanso" ? u : u * ratio, paraDescanso: u * Dd };
+  const u = Math.max(st.libre, 0) / Math.max(1, Dd + Dc * ratio); return { f, cero, Dd, Dc, porDiaD: u, porDiaC: u * ratio, hoy: f.f === "descanso" ? u : u * ratio, paraDescanso: u * Dd };
 }
 
 /* Lo que puedes gastar hoy: distinto en campo y en descanso. Es la misma cifra en toda la app. */
@@ -165,7 +167,7 @@ function alerts(st) {
   if (st.hueco >= 3) a.push({ n: "ambar", t: `Llevas ${st.hueco} días sin registrar`, d: `El último gasto es del ${fd(parse(ultimoRegistro()))}. Lo que pagaste después no está descontado.`, a: ["Ponte al día", "alDia"] });
   if (st.cur) {
     if (st.libre < 0) a.push({ n: "rojo", t: `Te pasaste ${S0(-st.libre)}`, d: st.porPagar + st.planPag ? `Ya cuento ${S0(st.porPagar + st.planPag)} de pagos que te faltan. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` : `Estás usando tu ahorro del ciclo. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` });
-    else if (st.agota) a.push({ n: "rojo", t: `A este ritmo te quedas sin plata el ${fd(st.agota)}`, d: `Te faltarían ${S0(-st.cierre)} para llegar al cobro. Baja a ${S0(porDiaHoy(st))} por día.` });
+    else if (st.agota) a.push({ n: "rojo", t: `A este ritmo te quedas sin plata el ${fd(st.agota)}`, d: `Te faltarían ${S0(-st.cierre)} para llegar al cobro. Baja a ${S0(porDiaHoy(st) || (presFase(st) || {}).porDiaD || 0)} por día${(presFase(st) || {}).cero ? " de descanso" : ""}.` });
     else if (st.cierre != null && st.cierre < st.gastable * .08) a.push({ n: "ambar", t: "Vas justo", d: `Cerrarías con ${S0(st.cierre)} de margen. Un gasto grande te saca del presupuesto.` });
     st.pend.filter(x => diff(today(), x.due) <= 3).forEach(x => { const dd = diff(today(), x.due); a.push({ n: dd < 0 ? "rojo" : "ambar", t: `${x.nombre} ${dd < 0 ? "está vencido" : dd === 0 ? "vence hoy" : dd === 1 ? "vence mañana" : `vence en ${dias(dd)}`}`, d: `${S0(x.monto)}, con fecha ${fd(x.due)}.`, a: ["Ya lo pagué", "fijo:" + x.id] }); });
   }
@@ -176,20 +178,21 @@ function alerts(st) {
   if (st.impuls.length) a.push({ n: "ambar", t: `${st.impuls.length} compra${st.impuls.length > 1 ? "s" : ""} con pinta de impulso`, d: st.impuls.slice(-3).map(g => `${g.comercio || CATN[g.categoria]} ${S0(pen(g))}`).join(", ") + "." });
   const due = store.espera.filter(x => Date.now() - x.creado >= 48 * 36e5);
   if (due.length) a.push({ n: "info", t: due.length > 1 ? `Decide ${due.length} compras en espera` : `¿Todavía quieres ${due[0].que}?`, d: "Ya pasaron 48 horas desde que lo anotaste.", a: ["Decidir", "comprar"] });
-  const pv = planEnUso(); if (pv) pv.items.forEach(i => { const d = i.tipo !== "entra" && !i.paso && (+i.prio || 1) === 1 && proximaFecha(i); if (!d) return; const k = diff(today(), d); if (k <= 2) a.push({ n: k < 0 ? "rojo" : "ambar", t: `${i.que} ${k < 0 ? "ya venció" : k === 0 ? "toca hoy" : k === 1 ? "toca mañana" : "toca en 2 días"}`, d: `${S0(pendItem(i))}, según tu plan.`, a: ["Ver plan", "plan"] }); });
+  const pv = planEnUso(); if (pv) pv.items.forEach(i => { const d = i.tipo !== "entra" && !i.paso && !i.pausa && (+i.prio || 1) === 1 && proximaFecha(i); if (!d) return; const k = diff(today(), d); if (k <= 2) a.push({ n: k < 0 ? "rojo" : "ambar", t: `${i.que} ${k < 0 ? "ya venció" : k === 0 ? "toca hoy" : k === 1 ? "toca mañana" : "toca en 2 días"}`, d: `${S0(pendItem(i))}, según tu plan.`, a: ["Ver plan", "plan"] }); });
   if (st.cur && !(c.fijos || []).length) a.push({ n: "info", t: "Agrega tus gastos fijos", d: "Alquiler, internet, cuotas. Sin ellos, la plata libre sale más alta de lo real.", a: ["Agregar", "fijos"] });
   const o = { rojo: 0, ambar: 1, info: 2 }; return a.sort((x, y) => o[x.n] - o[y.n]);
 }
 
 /* ---------- ¿cómo pega este gasto? ---------- */
 function evaluar(g, skip) {
+  if (g.viaje && planEnUso()) return { lvl: 0, r: ["Tus pasajes ya estaban separados en tu plan."] };
   const st0 = stats(today(), null, skip), m = pen(g), r = []; let lvl = 0; const up = n => lvl = Math.max(lvl, n), tp = +(cfg.topes[g.categoria] || 0);
   if (tp) { const af = (st0.byCat[g.categoria] || 0) + m, p = af / tp; if (p > 1.005) { up(2); r.push(`Pasas tu tope de ${CATC[g.categoria]}: ${S0(af)} de ${S0(tp)}.`); } else if (p >= .8) { up(1); r.push(`Llegas al ${Math.round(p * 100)} % del tope de ${CATC[g.categoria]}.`); } }
   const inCur = parse(g.fecha) >= st0.s && parse(g.fecha) <= st0.e;
   if (+cfg.fijo > 0 && st0.cur && inCur) {
     if (m > Math.max(st0.libre, 0)) { up(2); r.push(`Cuesta más de lo que te queda libre (${S0(Math.max(st0.libre, 0))}).`); }
     else if (m > st0.libre * .25) { up(1); r.push(`Se lleva el ${Math.round(m / st0.libre * 100)} % de lo que te queda hasta el ${fd(st0.e)}.`); }
-    if (st0.restDays && st0.libre > 0) { const h = porDiaHoy(st0); r.push(`Para hoy pasas de ${S0(h)} por día a ${S0(Math.max(0, h * (st0.libre - m) / st0.libre))}.`); }
+    if (st0.restDays && st0.libre > 0) { const h = porDiaHoy(st0); if (h > 0) r.push(`Para hoy pasas de ${S0(h)} por día a ${S0(Math.max(0, h * (st0.libre - m) / st0.libre))}.`); }
     if (st0.cierre != null && st0.cierre >= 0 && st0.cierre - m < 0) { up(2); r.push("Con esto no llegas al cobro a tu ritmo actual."); }
   }
   if (isImpulse(g)) { up(1); r.push(night(g.hora) ? "Es de noche: una compra grande a esta hora suele ser impulso." : "Estás en descanso y el monto es alto: dale 48 horas."); }
@@ -271,20 +274,24 @@ const PRIO = { 1: "Obligatorio", 2: "Importante", 3: "Puede esperar" };
 const MODOS = { equilibrio: "Equilibrado", todo: "Todo en su fecha", minimo: "Solo lo obligatorio" };
 const masMeses = (d, k) => { const y = d.getFullYear(), m = d.getMonth() + k, n = new Date(y, m, 1); return new Date(n.getFullYear(), n.getMonth(), Math.min(d.getDate(), dim(n.getFullYear(), n.getMonth()))); };
 const suma = v => { const p = String(v ?? "").split("+").map(num).filter(x => isFinite(x)); return p.length ? r2(p.reduce((a, b) => a + b, 0)) : NaN; };
-const planNuevo = o => ({ id: "pl" + nid(), nombre: "Mi plan", saldo: null, saldoTs: Date.now(), reserva: +cfg.fijo ? Math.max(50, Math.round(cfg.fijo * .05 / 50) * 50) : 100, vivirC: null, vivirD: null, hz: null, modo: "equilibrio", items: [], creado: Date.now(), ...o });
+const planNuevo = o => ({ id: "pl" + nid(), nombre: "Mi plan", saldo: null, saldoTs: Date.now(), reserva: +cfg.fijo ? Math.max(50, Math.round(cfg.fijo * .05 / 50) * 50) : 100, vivirC: null, vivirD: null, mes: mesAhora(), hz: null, modo: "equilibrio", items: [], creado: Date.now(), ...o });
 /* Tres finales posibles: la víspera del próximo cobro y los dos cobros siguientes */
 function horizontes() { const h = []; let r = today(); for (let i = 0; i < 3; i++) { const c = cycleOf(r); h.push(c.e); r = addD(c.e, 1); } return h; }
 /* Gasto diario para vivir: lo que escribiste o, si no, tu promedio real de campo y de descanso */
-function vivirDe(plan) { const R = ritmo(), v = k => plan[k] != null ? +plan[k] : R ? Math.round(k === "vivirC" ? R.campo : R.descanso) : 0; const c = v("vivirC"), d = v("vivirD"); return { c, d, auto: !!R && (plan.vivirC == null || plan.vivirD == null), falta: !R && plan.vivirD == null && plan.vivirC == null, en: x => { const f = fase(x); return f && f.f === "campo" ? c : d; } }; }
+function vivirDe(plan) { const R = ritmo(), v = k => plan[k] != null ? +plan[k] : R ? Math.round(k === "vivirC" ? R.campo : R.descanso) : 0; const c = cfg.regimen && cfg.campoCero ? 0 : v("vivirC"), d = v("vivirD"); return { c, d, auto: !!R && (plan.vivirD == null || (plan.vivirC == null && !(cfg.regimen && cfg.campoCero))), falta: !R && plan.vivirD == null && plan.vivirC == null, en: x => { const f = fase(x); return f && f.f === "campo" ? c : d; } }; }
 /* Todo lo que hay que pagar hasta "fin": lo del plan, cuota por cuota, y tus gastos fijos pendientes */
 function pagosPlan(plan, fin) {
   const t = today(), out = [], luego = [];
-  for (const it of plan.items) { if (it.hecho || it.paso || it.tipo === "entra" || !(+it.monto > 0)) continue; const n = Math.max(1, +it.veces || 1);
+  for (const it of plan.items) { if (it.hecho || it.paso || it.pausa || it.tipo === "entra" || !(+it.monto > 0)) continue; const n = Math.max(1, +it.veces || 1);
     for (let k = +it.hechas || 0; k < n; k++) { const f = it.fecha ? masMeses(parse(it.fecha), k) : k ? masMeses(t, k) : null, p = { it, k, n, que: it.que, tipo: it.tipo, monto: k === (+it.hechas || 0) ? pendItem(it) : +it.monto, prio: +it.prio || 1, tea: +it.tea || 0, parte: !!it.parte, pide: f, venc: !!f && f < t }; if (f && f > fin) { luego.push(p); continue; } out.push(p); } }
-  const nombres = plan.items.filter(i => i.tipo !== "entra" && !i.paso).map(i => norm(i.que)).filter(Boolean);
+  const nombres = plan.items.filter(i => i.tipo !== "entra" && !i.paso && !i.pausa).map(i => norm(i.que)).filter(Boolean);
   for (let r = t; r <= fin;) { const c = cycleOf(r); fijosCiclo(c.s).filter(f => !f.paid && f.due <= fin && !nombres.some(n => n.includes(norm(f.nombre)) || norm(f.nombre).includes(n))).forEach(f => out.push({ fijo: f, k: 0, n: 1, que: f.nombre, tipo: "pago", monto: f.monto, prio: 1, tea: 0, parte: false, pide: f.due, venc: f.due < t })); r = addD(c.e, 1); }
+  /* pasajes para volver a casa: uno por cada salida de campo */
+  if (+plan.pasaje > 0) salidas(t, fin).forEach(d => { if (!store.gastos.some(g => g.viaje && Math.abs(diff(parse(g.viaje), d)) <= 12)) out.push({ viaje: true, k: 0, n: 1, que: "Pasajes de retorno", tipo: "pago", monto: +plan.pasaje, prio: 1, tea: 0, parte: false, pide: d, venc: false }); });
   return { out, luego };
 }
+/* Días en que sales de campo, desde mañana */
+const salidas = (t, fin) => { const L = []; for (let d = addD(t, 1); d <= fin; d = addD(d, 1)) { const f = fase(d); if (f && f.f === "descanso" && f.dia === 1) L.push(d); } return L; };
 function entradasPlan(plan, fin) {
   const t = today(), E = []; if (+cfg.fijo > 0) for (let c = cycleOf(t); addD(c.e, 1) <= fin; c = cycleOf(addD(c.e, 1))) E.push({ d: addD(c.e, 1), que: "Sueldo", monto: r2(cfg.fijo * (1 - (+cfg.ahorroPct || 0) / 100)), sueldo: true });
   for (const it of plan.items) if (it.tipo === "entra" && !it.hecho && !it.paso && +it.monto > 0) { const n = Math.max(1, +it.veces || 1); for (let k = +it.hechas || 0; k < n; k++) { let d = it.fecha ? masMeses(parse(it.fecha), k) : masMeses(t, k); if (d < t) d = t; if (d <= fin) E.push({ d, que: it.que || "Ingreso", monto: +it.monto, it }); } }
@@ -310,10 +317,10 @@ function simula(plan, modo, fin) {
   const ord = { entra: 0 }; pasos.sort((a, b) => a.d - b.d || (ord[a.tipo] ?? 1) - (ord[b.tipo] ?? 1) || (a.prio || 0) - (b.prio || 0)); /* saldo después de cada paso; el último del día ya descuenta lo que gastas para vivir */
   for (let i = 0; i < pasos.length;) { let j = i; while (j < pasos.length && +pasos[j].d === +pasos[i].d) j++; let q1 = B[diff(t, pasos[i].d)] - pasos.slice(i, j).reduce((a, p) => a + (p.tipo === "entra" ? p.monto : -p.monto), 0); for (; i < j; i++) { q1 = r2(q1 + (pasos[i].tipo === "entra" ? pasos[i].monto : -pasos[i].monto)); pasos[i].queda = q1; } }
   let mi = 0; B.forEach((v, i) => { if (v < B[mi]) mi = i; }); const neg = B.findIndex(v => v < -.005), S1 = f => r2(pasos.filter(f).reduce((a, p) => a + p.monto, 0));
-  return { modo, fin, B, base, pasos, fuera, luego, final: B[n - 1], min: B[mi], minD: addD(t, mi), falla: neg < 0 ? null : addD(t, neg), tarde: pasos.filter(p => p.tarde > 0 && p.prio === 1), entra: S1(p => p.tipo === "entra"), pagos: S1(p => p.tipo === "deuda" || p.tipo === "pago"), compras: S1(p => p.tipo === "compra"), vivir: r2(viv), sueldos: E.filter(e => e.sueldo), V };
+  return { modo, fin, B, base, pasos, fuera, luego, final: B[n - 1], min: B[mi], minD: addD(t, mi), falla: neg < 0 ? null : addD(t, neg), tarde: pasos.filter(p => p.tarde > 0 && p.prio === 1), entra: S1(p => p.tipo === "entra"), pagos: S1(p => (p.tipo === "deuda" || p.tipo === "pago") && !p.viaje && !(p.it && p.it.hogar)), viajes: S1(p => p.viaje), casa: S1(p => p.it && p.it.hogar), compras: S1(p => p.tipo === "compra"), vivir: r2(viv), sueldos: E.filter(e => e.sueldo), V };
 }
 /* Hasta cuándo mirar, si no lo elegiste: el primer cobro que cubre todas tus fechas y donde entra más de lo que quieres */
-function finAuto(plan) { const H = horizontes(), t = today(), ult = plan.items.filter(i => !i.hecho && !i.paso && i.fecha).reduce((m, i) => { const d = masMeses(parse(i.fecha), +i.hechas || 0); return d > m ? d : m; }, t); if (cycleOf(t).real && ult <= H[0]) return 0; let mejor = null; H.forEach((h, i) => { if (h < ult && i < 2) return; const s = simula(plan, "equilibrio", h), k = s.fuera.length + s.tarde.length; if (!mejor || k < mejor.k) mejor = { i, k }; }); return mejor ? mejor.i : 2; }
+function finAuto(plan) { const H = horizontes(), t = today(), ult = plan.items.filter(i => !i.hecho && !i.paso && !i.pausa && !i.luego && i.fecha).reduce((m, i) => { const d = masMeses(parse(i.fecha), +i.hechas || 0); return d > m ? d : m; }, t); if (cycleOf(t).real && ult <= H[0]) return 0; let mejor = null; H.forEach((h, i) => { if (h < ult && i < 2) return; const s = simula(plan, "equilibrio", h), k = s.fuera.length + s.tarde.length; if (!mejor || k < mejor.k) mejor = { i, k }; }); return mejor ? mejor.i : 2; }
 function verPlan(plan) { const H = horizontes(), hz = plan.hz != null ? plan.hz : finAuto(plan), fin = H[hz], S = {}; Object.keys(MODOS).forEach(m => { S[m] = simula(plan, m, fin); }); return { H, hz, fin, S, s: S[plan.modo] || S.equilibrio }; }
 /* "Tienes hoy" se mueve solo: parte del saldo que escribiste y le aplica lo que registraste con fecha y hora posteriores */
 function despuesDe(x, ts) { const d = new Date(+ts), f = ymd(d), h = pad(d.getHours()) + ":" + pad(d.getMinutes()); return x.fecha !== f ? x.fecha > f : x.hora && x.hora !== h ? x.hora > h : (+x.creado || 0) > +ts; }
@@ -325,7 +332,7 @@ const saldoHoy = plan => plan.saldo == null ? null : r2(+plan.saldo + movSaldo(p
 
 /* ---------- el plan se cumple: cada pago queda anotado con su fecha, su medio y su captura ----------
    it.hechas: cuotas completas · it.ab: lo abonado a la cuota abierta · it.pagos: historial [{ g, f, m, me, ts, k, c }] */
-const pendItem = it => it.hecho || it.paso ? 0 : Math.max(0, r2(+it.monto - (+it.ab || 0)));
+const pendItem = it => it.hecho || it.paso || it.pausa ? 0 : Math.max(0, r2(+it.monto - (+it.ab || 0)));
 const completa = (it, m) => (+it.ab || 0) + m >= +it.monto - Math.max(.5, +it.monto * .03);
 function aplicaPago(plan, id, pago, cierra) {
   return { ...plan, items: plan.items.map(i => { if (i.id !== id) return i; const k = +i.hechas || 0, c = cierra ?? completa(i, pago.m), h = c ? k + 1 : k; return { ...i, pagos: [...(i.pagos || []), { ts: Date.now(), ...pago, m: r2(pago.m), k, ...(c ? { c: true } : {}) }], ab: c ? 0 : r2((+i.ab || 0) + pago.m), hechas: h, hecho: h >= Math.max(1, +i.veces || 1), visto: Date.now() }; }) };
@@ -349,20 +356,38 @@ function sugierePlan(plan) {
 const cumplido = i => !!i.hecho || (+i.veces > 1 && (i.pagos || []).some(p => p.c));
 function totalMes(plan) {
   const I = plan.items.filter(i => i.tipo !== "entra"), P = I.flatMap(i => (i.pagos || []).map(p => ({ ...p, it: i }))).concat(I.filter(i => i.hecho && !(i.pagos || []).length).map(i => ({ it: i, m: +i.monto, f: null, viejo: true }))), medios = {}; P.forEach(p => { const k = p.me || "otro"; medios[k] = r2((medios[k] || 0) + p.m); });
-  const A = I.filter(i => !cumplido(i) && !i.paso); return { n: I.filter(i => !i.paso).length, hechos: I.filter(cumplido).length, pagado: r2(P.reduce((a, p) => a + p.m, 0)), falta: r2(A.reduce((a, i) => a + pendItem(i), 0)), faltan: A.length, P: P.sort((a, b) => (b.f || "").localeCompare(a.f || "") || (b.ts || 0) - (a.ts || 0)), medios: Object.entries(medios).sort((a, b) => b[1] - a[1]), sin: A, paso: I.filter(i => i.paso) };
+  const A = I.filter(i => !cumplido(i) && !i.paso && !i.pausa); return { n: I.filter(i => !i.paso && !(i.pausa && !cumplido(i))).length, hechos: I.filter(cumplido).length, pagado: r2(P.reduce((a, p) => a + p.m, 0)), falta: r2(A.reduce((a, i) => a + pendItem(i), 0)), faltan: A.length, P: P.sort((a, b) => (b.f || "").localeCompare(a.f || "") || (b.ts || 0) - (a.ts || 0)), medios: Object.entries(medios).sort((a, b) => b[1] - a[1]), sin: A, paso: I.filter(i => i.paso), pausa: I.filter(i => i.pausa && !i.paso && !cumplido(i)) };
 }
+/* ---------- alimentos de la casa: cuánto puedes dejar hoy y qué puede esperar para dejar más ----------
+   Paga todo lo del plan en su fecha y busca el día con menos plata hasta el próximo cobro. Lo que sobra ese día es lo que puedes dejar. */
+function paraCasa(plan, piso = 0) {
+  const fin = horizontes()[0], base = { ...plan, items: plan.items.filter(i => !i.hogar) }, s = simula(base, "todo", fin), dd = diff(today(), fin) + 1, m = r2(s.min - piso); return { fin, dias: dd, semanas: Math.max(1, dd / 7), monto: Math.floor(m + .005), minD: s.minD, porSemana: Math.max(0, m) / Math.max(1, dd / 7) };
+}
+/* Pagos que pueden esperar: lo que marcaste como no obligatorio se deja para después; una deuda se parte en dos. Servicios, pensiones y alquiler no entran. */
+function palancas(plan) {
+  const fin = horizontes()[0], O = pagosPlan(plan, fin).out; return plan.items.filter(i => i.tipo !== "entra" && !i.hogar && O.some(x => x.it === i)).map(i => { const p = r2(O.filter(x => x.it === i).reduce((t, x) => t + x.monto, 0)); return i.tipo === "compra" || (+i.prio || 1) > 1 ? { id: i.id, que: i.que, acc: "pausa", libera: p, prio: +i.prio || 1, it: i } : i.tipo === "deuda" && (+i.veces || 1) === 1 && p >= 40 ? { id: i.id, que: i.que, acc: "mitad", libera: Math.floor(p / 2), prio: 1, it: i } : null; }).filter(Boolean).sort((a, b) => b.prio - a.prio || b.libera - a.libera);
+}
+function aplicaPalancas(plan, sel) {
+  const S = new Map(sel.map(x => [x.id, x])), luego = ymd(addD(horizontes()[0], 1)), extra = []; const items = plan.items.map(i => { const x = S.get(i.id); if (!x) return i; if (x.acc === "pausa") return { ...i, pausa: true }; const { pagos, hechas, hecho, ab, visto, ...b } = i; extra.push({ ...b, id: i.id + "b", que: `${i.que}, saldo`, monto: x.libera, fecha: luego, luego: true, creado: Date.now() }); return { ...i, monto: r2(+i.monto - x.libera) }; }); return { ...plan, items: [...items, ...extra] };
+}
+/* Sin IA: primero lo que puede esperar, luego lo importante y al final partir deudas, solo hasta llegar a tu meta */
+function eligePalancas(L, falta) { const out = []; let q = falta; for (const x of L) { if (falta != null && q <= 0) break; if (falta == null && x.acc === "mitad") continue; out.push(x); q -= x.libera; } if (falta != null) for (let i = out.length - 1; i >= 0; i--) if (q + out[i].libera <= 0) { q += out[i].libera; out.splice(i, 1); } return out; }
+function dejaCasa(plan, monto) { const v = plan.items.find(i => i.hogar), m = r2(monto); if (!v) return m > 0 ? { ...plan, items: [...plan.items, { id: nid(), que: "Alimentos de la casa", tipo: "pago", prio: 1, veces: 1, fecha: "", monto: m, hogar: true, creado: Date.now() }] } : plan; const pg = r2((v.pagos || []).reduce((a, p) => a + p.m, 0)); return { ...plan, items: m > 0 || pg > 0 ? plan.items.map(i => i !== v ? i : { ...i, monto: r2(pg + m), ab: m > 0 ? pg : 0, hechas: m > 0 ? 0 : 1, hecho: !(m > 0), pagos: (i.pagos || []).map(p => ({ ...p, k: 0, c: undefined })) }) : plan.items.filter(i => i !== v) }; }
 /* Planes por mes */
 const mesDe = d => ymd(d).slice(0, 7), mesPlan = p => p.mes || mesDe(new Date(+p.creado || Date.now()));
 const mesMas = (m, n) => { const [y, k] = m.split("-").map(Number); return mesDe(new Date(y, k - 1 + n, 1)); };
 const nomMes = m => { const [y, k] = m.split("-").map(Number); return `${MESL[k - 1]} ${y}`; }, mayus = t => t.replace(/^./, c => c.toUpperCase());
 const nomPlan = p => /^(Mi plan|Plan \d+)?$/.test(p.nombre || "") ? mayus(nomMes(mesPlan(p))) : p.nombre;
 const planesOrd = () => [...store.planes].sort((a, b) => mesPlan(a).localeCompare(mesPlan(b)) || (+a.creado || 0) - (+b.creado || 0));
-const mesNuevo = () => { const L = planesOrd(), u = L.length ? mesMas(mesPlan(L[L.length - 1]), 1) : mesDe(today()), h = mesDe(today()); return u > h ? u : h; };
+/* El mes trabajado que paga este ciclo: si cobras a fin de mes o en los primeros días del siguiente, es el mismo sueldo */
+const mesCiclo = c => { const n = nominal(c.k); return (+cfg.diaCobro || 1) <= 15 ? mesMas(mesDe(n), -1) : mesDe(n); };
+const mesAhora = () => { const c = cycleOf(today()); return c.real ? mesCiclo(c) : mesDe(today()); };
+const mesNuevo = () => { const L = planesOrd(), h = mesAhora(), u = L.length ? mesMas(mesPlan(L[L.length - 1]), 1) : h; return u > h ? u : h; };
 /* Lo que pasa al mes siguiente: lo pendiente, las cuotas que siguen y los pagos que se repiten */
 function itemsSiguiente(plan) {
-  return plan.items.filter(i => !i.paso).map(i => { const n = Math.max(1, +i.veces || 1), h = +i.hechas || 0, { pagos, hecho, hechas, visto, ab, ...b } = i, f = i.fecha ? parse(i.fecha) : null;
+  return plan.items.filter(i => !i.paso && !i.hogar).map(i => { const n = Math.max(1, +i.veces || 1), h = +i.hechas || 0, { pagos, hecho, hechas, visto, ab, pausa, luego, ...b } = i, f = i.fecha ? parse(i.fecha) : null;
     if (i.hecho) { const rep = n === 1 && i.tipo === "pago"; return { de: i.id, it: { ...b, veces: 1, fecha: f ? ymd(masMeses(f, h || 1)) : "" }, si: rep, por: rep ? "Se repite cada mes" : "Ya lo terminaste" }; }
-    return { de: i.id, mueve: true, it: { ...b, veces: n - h, ...(+ab > 0 ? n - h > 1 ? { ab: +ab, ab0: +ab } : { monto: pendItem(i) } : {}), fecha: f ? ymd(masMeses(f, h)) : "" }, si: true, por: n > 1 && h ? `Cuota ${h + 1} de ${n}` : i.tipo === "entra" ? "Todavía no te entra" : +ab > 0 ? "Quedó una parte" : "Quedó pendiente" }; });
+    return { de: i.id, mueve: true, it: { ...b, veces: n - h, ...(+ab > 0 ? n - h > 1 ? { ab: +ab, ab0: +ab } : { monto: Math.max(0, r2(+i.monto - +ab)) } : {}), fecha: f ? ymd(masMeses(f, h)) : "" }, si: true, por: pausa ? "Lo dejaste para después" : n > 1 && h ? `Cuota ${h + 1} de ${n}` : i.tipo === "entra" ? "Todavía no te entra" : +ab > 0 ? "Quedó una parte" : "Quedó pendiente" }; });
 }
 
 /* "Tengo 1,800. El 5 pago 600 del préstamo, debo 350 a mi hermano y quiero zapatillas de 250" → plan, sin IA */
@@ -389,4 +414,4 @@ function leerPlan(txt) {
 }
 /* Plan en uso: el último que abriste, igual en todos tus celulares */
 const planEnUso = () => store.planes.reduce((m, p) => !m || (+p.uso || +p.creado || 0) > (+m.uso || +m.creado || 0) ? p : m, null);
-const proximaFecha = it => it.fecha && !it.hecho && !it.paso ? masMeses(parse(it.fecha), +it.hechas || 0) : null;
+const proximaFecha = it => it.fecha && !it.hecho && !it.paso && !it.pausa ? masMeses(parse(it.fecha), +it.hechas || 0) : null;

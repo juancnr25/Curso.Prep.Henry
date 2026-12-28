@@ -1,4 +1,4 @@
-// Lógica de avisos de Bolsillo (misma regla que la app 2.4). Fechas en hora de Lima.
+// Lógica de avisos de Bolsillo (misma regla que la app 2.5). Fechas en hora de Lima.
 // deno-lint-ignore-file no-explicit-any
 export type Cfg = any; export type Item = any;
 export const DAY = 864e5;
@@ -58,6 +58,8 @@ export function fase(d: Date, c: Cfg) {
   }
   return { f: g.f, dia: diff(g.s, d) + 1, de: diff(g.s, g.e) + 1, fin: g.e };
 }
+/* En campo la empresa cubre todo: esos días no se espera ningún gasto */
+const sinGasto = (d: Date, c: Cfg) => c.campoCero !== false && fase(d, c)?.f === "campo";
 const night = (h: string, c: Cfg) => { if (!h) return false; const x = +h.split(":")[0]; return x >= (+c.nocheDesde || 22) || x < 5; };
 export function fijosPendientes(ref: Date, c: Cfg, gastos: Item[]) {
   const ci = cycleOf(ref, c), { s, e } = ci;
@@ -72,13 +74,15 @@ export function fijosPendientes(ref: Date, c: Cfg, gastos: Item[]) {
   }).filter((f: Item) => !f.paid);
 }
 /* Con el sueldo ya recibido, los pagos pendientes del plan en uso también se separan de la plata libre. */
-const pendItem = (i: Item) => i.hecho || i.paso ? 0 : Math.max(0, +i.monto - (+i.ab || 0));
-function planPag(c: Cfg, ci: ReturnType<typeof cycleOf>) {
+const pendItem = (i: Item) => i.hecho || i.paso || i.pausa ? 0 : Math.max(0, +i.monto - (+i.ab || 0));
+function planPag(c: Cfg, ci: ReturnType<typeof cycleOf>, gastos: Item[]) {
   const L = (c._planes || []) as Item[]; if (!ci.real || !L.length) return { total: 0, nombres: [] as string[] };
   const p = L.reduce((m, x) => (+x.uso || +x.creado || 0) > (+m.uso || +m.creado || 0) ? x : m); if (p.fuera) return { total: 0, nombres: [] };
   const I = (p.items || []).filter((i: Item) => i.tipo !== "entra" && pendItem(i) > 0); let total = 0;
   for (const i of I) { if (i.tipo === "compra" && +i.prio !== 1) continue; const n = Math.max(1, +i.veces || 1), h = +i.hechas || 0; for (let k = h; k < n; k++) { const b = i.fecha ? P(i.fecha) : k ? limaHoy() : null; if (b) { const y = b.getUTCFullYear(), m = b.getUTCMonth() + k, d = new Date(Date.UTC(y, m, Math.min(b.getUTCDate(), dim(y, m)))); if (d > ci.e) continue; } total += k === h ? pendItem(i) : +i.monto; } }
-  return { total, nombres: (p.items || []).filter((i: Item) => i.tipo !== "entra" && !i.paso).map((i: Item) => norm(i.que)).filter(Boolean) as string[] };
+  /* pasajes para volver a casa: uno por cada salida de campo que todavía no pagó */
+  if (+p.pasaje > 0) for (let d = addD(limaHoy(), 1); d <= ci.e; d = addD(d, 1)) { const f = fase(d, c); if (f && f.f === "descanso" && f.dia === 1 && !gastos.some((g) => g.viaje && Math.abs(diff(P(g.viaje), d)) <= 12)) total += +p.pasaje; }
+  return { total, nombres: (p.items || []).filter((i: Item) => i.tipo !== "entra" && !i.paso && !i.pausa).map((i: Item) => norm(i.que)).filter(Boolean) as string[] };
 }
 /** "libre" ya descuenta los gastos fijos que faltan pagar en el ciclo. */
 export function stats(ref: Date, c: Cfg, gastos: Item[], ingresos: Item[], skip?: string) {
@@ -90,14 +94,14 @@ export function stats(ref: Date, c: Cfg, gastos: Item[], ingresos: Item[], skip?
   const gastable = fijo - ahorro + (c.varAhorro === false ? varIn : 0);
   const byCat: Record<string, number> = {};
   list.forEach((g) => byCat[g.categoria] = (byCat[g.categoria] || 0) + pen(g, c));
-  const hoy = limaHoy(), pl = hoy >= s && hoy <= e ? planPag(c, ci) : { total: 0, nombres: [] as string[] };
+  const hoy = limaHoy(), pl = hoy >= s && hoy <= e ? planPag(c, ci, gastos) : { total: 0, nombres: [] as string[] };
   const porPagar = fijosPendientes(ref, c, gastos).filter((f: Item) => !pl.nombres.some((n) => n.includes(norm(f.nombre)) || norm(f.nombre).includes(n))).reduce((a: number, f: Item) => a + +f.monto, 0) + pl.total;
   return { s, e, real: ci.real, list, spent, varIn, fijo, ahorro, gastable, byCat, porPagar, libre: gastable - spent - porPagar };
 }
 
 /** Aviso inmediato al registrar un gasto: topes, presupuesto e impulso. */
 export function avisoGasto(g: Item, c: Cfg, gastos: Item[], ingresos: Item[]) {
-  if (!g || !+c.fijo || g.plan) return null; /* lo del plan ya estaba previsto */
+  if (!g || !+c.fijo || g.plan || g.viaje) return null; /* lo del plan y los pasajes ya estaban previstos */
   const d = P(g.fecha), st0 = stats(d, c, gastos, ingresos, g.id), m = pen(g, c), out: string[] = [];
   const tp = +((c.topes || {})[g.categoria] || 0);
   if (tp) {
@@ -111,11 +115,12 @@ export function avisoGasto(g: Item, c: Cfg, gastos: Item[], ingresos: Item[]) {
   if (!out.length) return null;
   return { title: "Ojo con ese gasto", body: out.join(" "), tag: "gasto", url: "./" };
 }
-/** Recordatorio de la noche. Con 3 días o más sin registrar, invita a ponerse al día. */
+/** Recordatorio de la noche. Con 3 días o más sin registrar, invita a ponerse al día. En campo no molesta. */
 export function avisoNoche(hoy: Date, _c: Cfg, gastos: Item[]) {
+  if (sinGasto(hoy, _c)) return null;
   const h = ymd(hoy), deHoy = gastos.filter((g) => g.fecha === h);
   if (deHoy.some((g) => g.medio === "efectivo")) return null;
-  const ult = gastos.reduce((m, g) => g.fecha > m && g.fecha <= h ? g.fecha : m, ""), n = ult ? diff(P(ult), hoy) : 0;
+  const ult = gastos.reduce((m, g) => g.fecha > m && g.fecha <= h ? g.fecha : m, ""), n = ult ? Array.from({ length: Math.max(0, Math.min(400, diff(P(ult), hoy))) }, (_, i) => addD(hoy, -i)).filter((d) => !sinGasto(d, _c)).length : 0;
   if (n >= 3) return { title: `Llevas ${n} días sin registrar`, body: "Sube tus capturas juntas o escribe tu saldo de hoy, y Bolsillo se pone al día.", tag: "noche", url: "./?go=aldia" };
   const t = deHoy.reduce((a, g) => a + pen(g, _c), 0);
   return { title: "¿Gastaste en efectivo hoy?", body: deHoy.length ? `Hoy registraste ${S0(t)}. Si pagaste algo en efectivo, anótalo ahora.` : "Hoy no registraste gastos. Si pagaste algo en efectivo o con Yape, anótalo ahora.", tag: "noche", url: "./?go=manual" };
