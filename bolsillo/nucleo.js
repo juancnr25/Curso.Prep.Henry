@@ -1,6 +1,6 @@
 /* Bolsillo · núcleo: fechas, dinero, ciclo, proyección y lectura de textos. Sin pantalla ni red: se prueba solo. */
 "use strict";
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.3.0";
 const CATS = [["comida", "Comida y mercado"], ["delivery", "Delivery y restaurantes"], ["transporte", "Transporte"], ["servicios", "Servicios"], ["vivienda", "Vivienda"], ["salud", "Salud"], ["familia", "Familia"], ["tecno", "Tecnología"], ["ocio", "Ocio y salidas"], ["ropa", "Ropa y cuidado"], ["educacion", "Educación"], ["deudas", "Deudas y préstamos"], ["otros", "Otros"]];
 const CATN = Object.fromEntries(CATS);
 const CATC = { comida: "Comida", delivery: "Delivery", transporte: "Transporte", servicios: "Servicios", vivienda: "Vivienda", salud: "Salud", familia: "Familia", tecno: "Tecnología", ocio: "Ocio", ropa: "Ropa", educacion: "Educación", deudas: "Deudas", otros: "Otros" };
@@ -87,13 +87,13 @@ function fijosCiclo(ref) {
 const ultimoRegistro = () => { const h = ymd(today()); return store.gastos.reduce((m, g) => g.fecha > m && g.fecha <= h ? g.fecha : m, ""); };
 /* Días completos sin registrar nada. Con 3 o más, esos días no cuentan como "gasto cero" en el promedio. */
 function hueco() { const u = ultimoRegistro(); return u ? Math.max(0, diff(parse(u), today())) : 0; }
-function ritmo() {
+function ritmo(sin) {
   const t = today(), from = addD(t, -84), u = ultimoRegistro(); if (!u) return null;
   let st = parse(store.gastos.reduce((m, g) => g.fecha < m ? g.fecha : m, "9999")); if (st < from) st = from;
   const fin = hueco() >= 3 ? addD(parse(u), 1) : t, n = diff(st, fin); if (n < 5) return null;
   const acc = { campo: [0, 0], descanso: [0, 0] }; let tot = 0;
   for (let d = st; d < fin; d = addD(d, 1)) { const f = fase(d); if (f) acc[f.f][1]++; }
-  store.gastos.forEach(g => { if (g.fijoRef || FIJAS.includes(g.categoria)) return; const d = parse(g.fecha); if (d < st || d >= fin) return; const f = fase(d), m = pen(g); if (f) acc[f.f][0] += m; tot += m; });
+  store.gastos.forEach(g => { if (g.id === sin || g.fijoRef || FIJAS.includes(g.categoria)) return; const d = parse(g.fecha); if (d < st || d >= fin) return; const f = fase(d), m = pen(g); if (f) acc[f.f][0] += m; tot += m; });
   const all = tot / n, r = k => acc[k][1] >= 4 ? acc[k][0] / acc[k][1] : all;
   return { campo: r("campo"), descanso: r("descanso"), todo: all, n, medido: { campo: acc.campo[1] >= 4, descanso: acc.descanso[1] >= 4 }, en: d => { const f = fase(d); return f ? r(f.f) : all; } };
 }
