@@ -29,6 +29,12 @@ Simulación aparte: no cambia gastos, topes ni la plata libre. Vive en la colecc
 - Plan está en la barra de abajo. Análisis pasó a Movimientos, en el selector Lista / Análisis.
 - "Para vivir" se edita en `hojaVivir`, por monto total o por día. Se guarda por día (`vivirC`, `vivirD`): null usa tu promedio y 0 no separa nada.
 - `subeHoja` levanta las hojas sobre el teclado con `visualViewport`.
+- **Cobro real:** los ingresos de tipo "Sueldo" abren el ciclo en su fecha (`cycleOf`). `cfg.prox` guarda la fecha esperada del siguiente y `cfg.diaCobro` queda como aproximación. Cada ciclo conserva el nombre de su mes de cobro (`id`), así las marcas de gastos fijos no cambian si se mueve la fecha.
+- **Rotación real:** `cfg.turnos` guarda las entradas a campo y las salidas a descanso como pasaron. `fase` las respeta y después sigue el régimen.
+- **Pagos unidos al plan:** cada gasto puede llevar `plan: "idPlan|idPago"` y cada pago guarda su historial en `pagos`. `casaPlan` compara monto y nombre; si dos pagos empatan, la app pregunta. `enlaza` une, mueve o suelta.
+- **Saldo:** `saldoHoy` parte del saldo escrito y le aplica lo registrado después. El plan ya no se corrige a mano con cada pago.
+- **Meses:** cada plan tiene `mes`. `itemsSiguiente` arma el mes que sigue con lo que se repite y lo pendiente; lo que pasa de mes queda marcado con `paso`.
+- **Plata libre:** con el sueldo confirmado, `stats` separa los pagos pendientes del plan (`planPag`). Se apaga en las opciones del plan. La función `avisos` usa la misma regla.
 - El plan de ejemplo (`verEjemplo`) vive en la variable `demo`: `planGuarda` nunca lo escribe en IndexedDB ni en Supabase, y se borra al salir de Plan.
 - iPhone: `app.css` alarga `html` en modo standalone porque iOS 26 deja la pantalla corta por el alto de la barra de estado (WebKit 301108).
 - `simula` hace las cuentas día por día en tres modos: Equilibrado, Todo en su fecha y Solo lo obligatorio. La IA recibe esos resultados y aconseja; no calcula saldos.

@@ -15,12 +15,14 @@ async function getConf() {
   return conf;
 }
 async function cargar(uid: string) {
-  const { data, error } = await sb.from("bolsillo_items").select("col,id,data").eq("user_id", uid).eq("deleted", false).in("col", ["config", "gastos", "ingresos"]);
+  const { data, error } = await sb.from("bolsillo_items").select("col,id,data").eq("user_id", uid).eq("deleted", false).in("col", ["config", "gastos", "ingresos", "planes"]);
   if (error) throw error;
   const rows = data || [];
   const cfg = rows.find((r) => r.col === "config")?.data || {};
   const gastos = rows.filter((r) => r.col === "gastos").map((r) => ({ ...r.data, id: r.id }));
   const ingresos = rows.filter((r) => r.col === "ingresos").map((r) => ({ ...r.data, id: r.id }));
+  /* el cálculo del ciclo necesita los sueldos reales y el plan en uso */
+  cfg._ing = ingresos; cfg._planes = rows.filter((r) => r.col === "planes").map((r) => ({ ...r.data, id: r.id }));
   return { cfg, gastos, ingresos };
 }
 async function enviar(uid: string, msg: unknown) {

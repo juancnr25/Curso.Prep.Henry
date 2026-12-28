@@ -24,7 +24,7 @@
 
 <div id="app">
 <header class="top">
-  <div class="marca"><h1>Bolsillo</h1><p id="fase"></p></div>
+  <div class="marca"><h1>Bolsillo</h1><button type="button" id="fase" data-go="fase"></button></div>
   <div class="tacts">
     <button class="ib" id="ojo" aria-label="Ocultar montos" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-ojo"/></svg></button>
     <button class="ib" id="syncB" aria-label="Sincronización"><svg class="ic" aria-hidden="true"><use href="#i-nubeno"/></svg></button>
@@ -61,7 +61,7 @@
 <section id="t-mov" class="tab" aria-label="Movimientos">
   <div class="seg vis"><button class="on" aria-pressed="true">Lista</button><button data-go="ana" aria-pressed="false">Análisis</button></div>
   <div class="buscar"><svg class="ic" aria-hidden="true"><use href="#i-buscar"/></svg><input id="ms" type="search" placeholder="Buscar en todos los meses" aria-label="Buscar en todos los meses" enterkeyhint="search" autocomplete="off"></div>
-  <div class="ciclo" id="mc"><button class="ib" id="mp" aria-label="Ciclo anterior"><svg class="ic" aria-hidden="true"><use href="#i-izq"/></svg></button><div><b id="ml"></b><span id="mt"></span></div><button class="ib" id="mn" aria-label="Ciclo siguiente"><svg class="ic" aria-hidden="true"><use href="#i-der"/></svg></button></div>
+  <div class="ciclo" id="mc"><button class="ib" id="mp" aria-label="Anterior"><svg class="ic" aria-hidden="true"><use href="#i-izq"/></svg></button><button type="button" id="mm" data-go="meses"><b><span id="ml"></span><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></b><span id="mt"></span></button><button class="ib" id="mn" aria-label="Siguiente"><svg class="ic" aria-hidden="true"><use href="#i-der"/></svg></button></div>
   <div class="chips" id="mf"></div>
   <div id="ml2"></div>
 </section>
@@ -76,7 +76,7 @@
 </section>
 
 <section id="t-plan" class="tab" aria-label="Plan">
-  <div class="plh"><h2 id="plN">Plan</h2><button class="ib" id="plM" aria-label="Mis planes y opciones" hidden><svg class="ic" aria-hidden="true"><use href="#i-puntos"/></svg></button></div>
+  <div class="plh"><h2 id="plN">Plan</h2><button class="ib" id="plP" hidden><svg class="ic" aria-hidden="true"><use href="#i-izq"/></svg></button><button class="ib" id="plS" hidden><svg class="ic" aria-hidden="true"><use href="#i-der"/></svg></button><button class="ib" id="plM" aria-label="Mis planes y opciones" hidden><svg class="ic" aria-hidden="true"><use href="#i-puntos"/></svg></button></div>
   <div id="pln"></div>
 </section>
 
@@ -85,11 +85,12 @@
  <form id="af" autocomplete="off">
   <details class="gr" id="g-ing"><summary><svg class="ic" aria-hidden="true"><use href="#i-sueldo"/></svg><span><b>Sueldo y ahorro</b><i data-s="ing"></i></span><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></summary><div class="gb g2">
    <label>Sueldo fijo neto al mes<input id="a_fijo" inputmode="decimal" class="mono"></label>
-   <label>Día de cobro<input id="a_dia" type="number" inputmode="numeric" min="1" max="31" class="mono"></label>
+   <label>Día de cobro aproximado<input id="a_dia" type="number" inputmode="numeric" min="1" max="31" class="mono"></label>
    <label>Ahorro, % del fijo<input id="a_aho" type="number" inputmode="numeric" min="0" max="80" class="mono"></label>
    <label>Soles por dólar<input id="a_tc" inputmode="decimal" class="mono"></label>
    <label class="tog w"><span>Bonos y sobretiempos van directo a ahorro</span><input type="checkbox" role="switch" id="a_var"></label>
-   <p class="hint w">Tu presupuesto se arma con el sueldo fijo. Así un mes flojo de sobretiempos no te deja en rojo.</p>
+   <button type="button" class="sec w" data-go="cobro"><svg class="ic" aria-hidden="true"><use href="#i-sueldo"/></svg>Me pagaron o cambió la fecha</button>
+   <p class="hint w">Cuando te paguen otro día, regístralo ahí y tu ciclo empieza en la fecha real. Tu presupuesto se arma con el sueldo fijo. Así un mes flojo de sobretiempos no te deja en rojo.</p>
   </div></details>
   <details class="gr" id="g-fij"><summary><svg class="ic" aria-hidden="true"><use href="#i-fijos"/></svg><span><b>Gastos fijos</b><i data-s="fij"></i></span><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></summary><div class="gb">
    <div id="fjs"></div><button type="button" class="sec" id="fjAdd"><svg class="ic" aria-hidden="true"><use href="#i-mas"/></svg>Agregar gasto fijo</button>
@@ -101,10 +102,10 @@
   </div></details>
   <details class="gr" id="g-rot"><summary><svg class="ic" aria-hidden="true"><use href="#i-calendario"/></svg><span><b>Rotación campo y descanso</b><i data-s="rot"></i></span><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></summary><div class="gb g2">
    <label class="tog w"><span>Trabajo por rotación</span><input type="checkbox" role="switch" id="a_reg"></label>
-   <label class="w">Primer día de un ingreso a campo<input type="date" id="a_ref"></label>
    <label>Días en campo<input id="a_dc" type="number" inputmode="numeric" min="1" class="mono"></label>
    <label>Días de descanso<input id="a_dd" type="number" inputmode="numeric" min="1" class="mono"></label>
-   <p class="hint w">La proyección usa tu gasto promedio de campo y de descanso por separado.</p>
+   <button type="button" class="sec w" data-go="rotacion"><svg class="ic" aria-hidden="true"><use href="#i-calendario"/></svg>Ajustar fechas reales</button>
+   <p class="hint w">Los días son tu régimen normal. Si entras o sales otro día, ajusta la fecha y lo demás se recalcula. La proyección usa tu gasto promedio de campo y de descanso por separado.</p>
   </div></details>
   <details class="gr" id="g-alm"><summary><svg class="ic" aria-hidden="true"><use href="#i-alerta"/></svg><span><b>Cuándo alertarte</b><i data-s="alm"></i></span><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></summary><div class="gb g2">
    <label>Compra chica: menos de S/<input id="a_hor" inputmode="decimal" class="mono"></label>
@@ -167,6 +168,7 @@
     <div id="rEv" aria-live="polite"></div>
     <div class="inp"><input id="rC" placeholder="¿En qué? Ej. Tambo, mototaxi" aria-label="Comercio o detalle" autocomplete="off" enterkeyhint="done"></div>
     <div class="chips" id="rSug"></div>
+    <div id="rPlL" hidden><label class="rpl"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg><select id="rPl" aria-label="Pago del plan"></select><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></label><div class="seg" id="rPz" hidden></div></div>
     <div id="rCats" class="cats"></div>
     <div class="chips" id="rMed"></div>
     <button type="button" class="rmas" id="rMas" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-calendario"/></svg><span id="rMasT"></span><svg class="ic" aria-hidden="true"><use href="#i-abajo"/></svg></button>
