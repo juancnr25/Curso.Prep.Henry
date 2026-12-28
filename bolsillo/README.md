@@ -26,6 +26,9 @@ Sube `APP_VERSION` en `nucleo.js` y `VERSION` en `sw.js` al mismo número. Los c
 ## Plan
 Simulación aparte: no cambia gastos, topes ni la plata libre. Vive en la colección `planes` (IndexedDB versión 4) y se sincroniza igual que lo demás.
 - `leerPlan` convierte un texto en saldo, deudas, pagos y compras sin IA. Con IA, `hojaEntendi` marca los montos que no están en el texto.
+- Plan está en la barra de abajo. Análisis pasó a Movimientos, en el selector Lista / Análisis.
+- El plan de ejemplo (`verEjemplo`) vive en la variable `demo`: `planGuarda` nunca lo escribe en IndexedDB ni en Supabase, y se borra al salir de Plan.
+- iPhone: `app.css` alarga `html` en modo standalone porque iOS 26 deja la pantalla corta por el alto de la barra de estado (WebKit 301108).
 - `simula` hace las cuentas día por día en tres modos: Equilibrado, Todo en su fecha y Solo lo obligatorio. La IA recibe esos resultados y aconseja; no calcula saldos.
 - Equilibrado paga primero lo obligatorio por fecha. Lo demás entra solo si ningún día futuro baja de la reserva.
 

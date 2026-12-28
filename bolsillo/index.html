@@ -59,13 +59,14 @@
 </section>
 
 <section id="t-mov" class="tab" aria-label="Movimientos">
+  <div class="seg vis"><button class="on" aria-pressed="true">Lista</button><button data-go="ana" aria-pressed="false">Análisis</button></div>
   <div class="buscar"><svg class="ic" aria-hidden="true"><use href="#i-buscar"/></svg><input id="ms" type="search" placeholder="Buscar en todos los meses" aria-label="Buscar en todos los meses" enterkeyhint="search" autocomplete="off"></div>
   <div class="ciclo" id="mc"><button class="ib" id="mp" aria-label="Ciclo anterior"><svg class="ic" aria-hidden="true"><use href="#i-izq"/></svg></button><div><b id="ml"></b><span id="mt"></span></div><button class="ib" id="mn" aria-label="Ciclo siguiente"><svg class="ic" aria-hidden="true"><use href="#i-der"/></svg></button></div>
   <div class="chips" id="mf"></div>
   <div id="ml2"></div>
 </section>
 
-<section id="t-ana" class="tab" aria-label="Análisis"><div id="ana"></div></section>
+<section id="t-ana" class="tab" aria-label="Análisis"><div class="seg vis"><button data-go="mov" aria-pressed="false">Lista</button><button class="on" aria-pressed="true">Análisis</button></div><div id="ana"></div></section>
 
 <section id="t-ase" class="tab" aria-label="Asesor">
   <div class="aseh"><p id="aiLbl"></p><button class="lk" id="cdel" hidden>Borrar conversación</button></div>
@@ -75,7 +76,7 @@
 </section>
 
 <section id="t-plan" class="tab" aria-label="Plan">
-  <div class="plh"><button class="ib" data-go="inicio" aria-label="Volver a Inicio"><svg class="ic" aria-hidden="true"><use href="#i-izq"/></svg></button><h2 id="plN">Plan</h2><button class="ib" id="plM" aria-label="Mis planes y opciones" hidden><svg class="ic" aria-hidden="true"><use href="#i-puntos"/></svg></button></div>
+  <div class="plh"><h2 id="plN">Plan</h2><button class="ib" id="plM" aria-label="Mis planes y opciones" hidden><svg class="ic" aria-hidden="true"><use href="#i-puntos"/></svg></button></div>
   <div id="pln"></div>
 </section>
 
@@ -151,7 +152,7 @@
   <button data-t="res" class="on"><svg class="ic" aria-hidden="true"><use href="#i-inicio"/></svg><span>Inicio</span></button>
   <button data-t="mov"><svg class="ic" aria-hidden="true"><use href="#i-lista"/></svg><span>Movimientos</span></button>
   <button id="fab" aria-label="Registrar gasto"><svg viewBox="0 0 60 64" aria-hidden="true"><path class="fb" d="M12 2H48Q58 2 58 12V41Q58 46 54 48.500L35 60Q30 63 25 60L6 48.500Q2 46 2 41V12Q2 2 12 2Z"/><path class="fs" d="M13 7H47Q53 7 53 13V40Q53 43 50.500 44.500L33 55Q30 57 27 55L9.500 44.500Q7 43 7 40V13Q7 7 13 7Z"/><path class="fp" d="M30 18V40M19 29H41"/></svg></button>
-  <button data-t="ana"><svg class="ic" aria-hidden="true"><use href="#i-analisis"/></svg><span>Análisis</span></button>
+  <button data-t="plan"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg><span>Plan</span></button>
   <button data-t="ase"><svg class="ic" aria-hidden="true"><use href="#i-asesor"/></svg><span>Asesor</span></button>
 </nav>
 

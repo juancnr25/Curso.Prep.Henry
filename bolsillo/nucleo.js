@@ -1,6 +1,6 @@
 /* Bolsillo · núcleo: fechas, dinero, ciclo, proyección y lectura de textos. Sin pantalla ni red: se prueba solo. */
 "use strict";
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.2.0";
 const CATS = [["comida", "Comida y mercado"], ["delivery", "Delivery y restaurantes"], ["transporte", "Transporte"], ["servicios", "Servicios"], ["vivienda", "Vivienda"], ["salud", "Salud"], ["familia", "Familia"], ["tecno", "Tecnología"], ["ocio", "Ocio y salidas"], ["ropa", "Ropa y cuidado"], ["educacion", "Educación"], ["deudas", "Deudas y préstamos"], ["otros", "Otros"]];
 const CATN = Object.fromEntries(CATS);
 const CATC = { comida: "Comida", delivery: "Delivery", transporte: "Transporte", servicios: "Servicios", vivienda: "Vivienda", salud: "Salud", familia: "Familia", tecno: "Tecnología", ocio: "Ocio", ropa: "Ropa", educacion: "Educación", deudas: "Deudas", otros: "Otros" };

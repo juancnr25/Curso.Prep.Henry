@@ -53,6 +53,8 @@ label{display:grid;gap:5px;font-size:14px;color:var(--mu);align-content:start}la
 .hint{font-size:14px;color:var(--mu)}
 
 /* armazón */
+/* iPhone, app de pantalla de inicio: iOS 26 deja la pantalla corta por el alto de la barra de estado (WebKit 301108) y difumina lo que queda pegado a ella */
+@media(display-mode:standalone){@supports(-webkit-touch-callout:none){html{min-height:calc(100% + var(--st));min-height:min(100lvh,calc(100% + var(--st)))}@media(orientation:portrait){#app .top{padding-top:26px}}}}
 #app{--px:16px;max-width:1080px;margin:0 auto;padding:var(--st) calc(var(--px) + env(safe-area-inset-right,0px)) calc(var(--nav) + 34px + var(--sb)) calc(var(--px) + env(safe-area-inset-left,0px))}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0 12px}
 .marca h1{font-size:22px;letter-spacing:-.01em}.marca p{font-size:14px;color:var(--mu);display:flex;align-items:center;gap:7px;margin-top:2px;white-space:nowrap}
@@ -126,8 +128,10 @@ label{display:grid;gap:5px;font-size:14px;color:var(--mu);align-content:start}la
 #qs button{background:var(--s1)}
 
 /* plan */
-.plh{display:flex;align-items:center;gap:2px;margin:0 -10px 10px}.plh h2{flex:1;font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plv{display:grid;gap:12px}.plv h3{font-size:20px}.plv textarea{background:var(--s1)}
+.plh{display:flex;align-items:center;gap:2px;margin:0 -10px 10px 0;min-height:44px}.plh h2{flex:1;font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plv{display:grid;gap:12px}.plv .g2{gap:8px}.plv .plc{font-size:17px;margin-top:14px}.pasos{margin:0;padding:0;list-style:none;counter-reset:p;display:grid;gap:12px}.pasos li{counter-increment:p;display:grid;grid-template-columns:30px 1fr;gap:12px;color:var(--mu)}.pasos li::before{content:counter(p);width:30px;height:30px;border-radius:9px;background:var(--s2);color:var(--amt);font:700 15px/30px var(--mono);text-align:center}
+.vis{margin-bottom:14px}#chat .op{margin-top:4px;padding:14px 12px 14px 16px}
+.plv h3{font-size:20px}.plv textarea{background:var(--s1)}
 .plq{margin-bottom:14px;display:grid;gap:10px;justify-items:start}.plq h3{margin:0}.plq .fila{width:100%}.plq .sec{background:var(--s3)}
 .plh1{background:var(--s1);border-radius:16px 16px 26px 26px;padding:18px 16px 14px;margin-bottom:28px}.plh1 .k{font-size:15px;color:var(--mu)}.plh1 .d{font-size:15px;min-height:44px}.plh1 .d b{font-family:var(--mono)}
 .plg{display:block;width:100%;margin-top:4px;touch-action:pan-y;overflow:visible}.plg .area{fill:var(--llena)}.plg .sin{fill:var(--vacio)}.plg .lin{fill:none;stroke:var(--am);stroke-width:2.4;stroke-linejoin:round}.plg .ax{stroke:var(--ln)}.plg .rsv{stroke:var(--costura);stroke-width:1.6;stroke-dasharray:7 5;stroke-linecap:round}.plg .pg{fill:var(--ink);stroke:var(--s1);stroke-width:2}.plg text{font:500 12.5px var(--sans);fill:var(--mu)}.plg .hoyl{stroke:var(--ink);opacity:.7}
