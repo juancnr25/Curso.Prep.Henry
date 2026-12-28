@@ -20,6 +20,8 @@ Sube `APP_VERSION` en `nucleo.js` y `VERSION` en `sw.js` al mismo número. Los c
 
 ## Cómo calcula
 - **Libre** = sueldo fijo − ahorro − gastado − gastos fijos por pagar del ciclo.
+- **Inicio con el sueldo cobrado:** `cuentaSueldo` muestra lo que queda del sueldo (entró menos lo que ya salió) y en qué se va: por pagar, alimentos, pasajes y descanso, y lo que sobra. Sin sueldo registrado sigue el gráfico de plata libre.
+- Si el plan tiene escrito cuánto gastas para vivir, la proyección usa ese monto y no el promedio.
 - **Por día** reparte lo libre según tu gasto medido en campo y en descanso.
 - **Te alcanza hasta** proyecta con tu promedio de los últimos 84 días. Necesita 5 días de registros. Si pasan 3 días o más sin registrar, esos días no cuentan como gasto cero.
 

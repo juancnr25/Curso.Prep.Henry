@@ -1,6 +1,6 @@
 /* Bolsillo · núcleo: fechas, dinero, ciclo, proyección y lectura de textos. Sin pantalla ni red: se prueba solo. */
 "use strict";
-const APP_VERSION = "2.5.0";
+const APP_VERSION = "2.6.0";
 const CATS = [["comida", "Comida y mercado"], ["delivery", "Delivery y restaurantes"], ["transporte", "Transporte"], ["servicios", "Servicios"], ["vivienda", "Vivienda"], ["salud", "Salud"], ["familia", "Familia"], ["tecno", "Tecnología"], ["ocio", "Ocio y salidas"], ["ropa", "Ropa y cuidado"], ["educacion", "Educación"], ["deudas", "Deudas y préstamos"], ["otros", "Otros"]];
 const CATN = Object.fromEntries(CATS);
 const CATC = { comida: "Comida", delivery: "Delivery", transporte: "Transporte", servicios: "Servicios", vivienda: "Vivienda", salud: "Salud", familia: "Familia", tecno: "Tecnología", ocio: "Ocio", ropa: "Ropa", educacion: "Educación", deudas: "Deudas", otros: "Otros" };
@@ -140,17 +140,26 @@ function stats(ref, extra, skip) {
   /* con el sueldo ya en la mano, los pagos de tu plan se separan igual que los gastos fijos */
   const porPagar = pend.filter(f => !enP(f)).reduce((a, f) => a + f.monto, 0), planPag = plan ? r2(pagosPlan(plan, e).out.filter(x => !x.fijo && (x.tipo !== "compra" || x.prio === 1)).reduce((a, x) => a + x.monto, 0)) : 0;
   const left = gastable - spent, libre = left - (cur ? porPagar + planPag : 0), restDays = cur ? diff(t, e) + 1 : 0;
-  const R = cur ? ritmo() : null; let q = libre, agota = null; const hu = cur ? hueco() : 0;
-  if (R) { if (hu >= 3) for (let d = addD(parse(ultimoRegistro()), 1); d < t; d = addD(d, 1)) if (d >= s) q -= R.en(d); for (let d = addD(t, 1); d <= e; d = addD(d, 1)) { q -= R.en(d); if (q < 0 && !agota) agota = d; } if (libre < 0) agota = t; }
+  const R = cur ? ritmo() : null, pr = cur && plan && plan.vivirD != null ? { en: vivirDe(plan).en } : R; let q = libre, agota = null; const hu = cur ? hueco() : 0; /* si dijiste cuánto gastas para vivir, eso manda sobre el promedio */
+  if (pr) { if (hu >= 3) for (let d = addD(parse(ultimoRegistro()), 1); d < t; d = addD(d, 1)) if (d >= s) q -= pr.en(d); for (let d = addD(t, 1); d <= e; d = addD(d, 1)) { q -= pr.en(d); if (q < 0 && !agota) agota = d; } if (libre < 0) agota = t; }
   const hormigas = list.filter(g => pen(g) < (+cfg.hormiga || 15) && !FIJAS.includes(g.categoria) && !g.fijoRef && !g.plan);
-  return { s, e, cic, list, spent, varIn, fijo, ahorro, gastable, byCat, cur, fx, pend, porPagar, plan, planPag, left, libre, restDays, diario: restDays ? libre / restDays : 0, R, cierre: R ? q : null, agota, hueco: hu, hormigas, impuls: list.filter(isImpulse) };
+  return { s, e, cic, list, spent, varIn, fijo, ahorro, gastable, byCat, cur, fx, pend, porPagar, plan, planPag, left, libre, restDays, diario: restDays ? libre / restDays : 0, R, pr, cierre: pr ? q : null, agota, hueco: hu, hormigas, impuls: list.filter(isImpulse) };
 }
 /* Cuánto queda libre al final de cada día del ciclo; después de hoy, la proyección. */
 function serie(st) {
   const t = today(), pagos = new Set([...st.fx.filter(f => f.gid).map(f => f.gid), ...st.list.filter(g => st.plan && g.plan && g.plan.startsWith(st.plan.id + "|")).map(g => g.id)]), base = st.gastable - st.porPagar - st.planPag - sum(st.list.filter(g => pagos.has(g.id))), out = []; let q = base;
   const porDia = {}; st.list.forEach(g => { if (!pagos.has(g.id)) porDia[g.fecha] = (porDia[g.fecha] || 0) + pen(g); });
-  for (let d = st.s; d <= st.e; d = addD(d, 1)) { const fut = d > t; if (fut && !st.R) break; const g = porDia[ymd(d)] || 0; q -= fut ? Math.max(g, st.R.en(d)) : g; out.push({ d, q, g, fut }); }
+  for (let d = st.s; d <= st.e; d = addD(d, 1)) { const fut = d > t; if (fut && !st.pr) break; const g = porDia[ymd(d)] || 0; q -= fut ? Math.max(g, st.pr.en(d)) : g; out.push({ d, q, g, fut }); }
   return { base, pts: out };
+}
+/* Con el sueldo en la mano: lo que te queda de él y a dónde va. Siempre se cumple
+   entró + por entrar = salió + por pagar + alimentos + pasajes + vivir + ahorro + sobra */
+function cuentaSueldo(st) {
+  if (!st.cur || !st.cic.real) return null; const p = st.plan, e = st.e, dentro = f => f && f >= ymd(st.s) && f <= ymd(e);
+  let sinG = 0; if (p) p.items.forEach(i => (i.pagos || []).forEach(x => { if (!x.g && dentro(x.f)) sinG += i.tipo === "entra" ? -x.m : x.m; })); /* pagos marcados sin registrar el gasto */
+  const entro = r2(st.fijo + st.varIn), salio = r2(st.spent + sinG), O = p ? pagosPlan(p, e).out.filter(x => !x.fijo && (x.tipo !== "compra" || x.prio === 1)) : [], S = f => r2(O.filter(f).reduce((a, x) => a + x.monto, 0));
+  const casa = S(x => x.it && x.it.hogar), viaje = S(x => x.viaje), por = r2(S(x => !x.viaje && !(x.it && x.it.hogar)) + st.porPagar), s = p ? simula(p, "todo", e) : null, vivir = s ? s.vivir : 0, entra = s ? r2(s.entra - s.sueldos.reduce((a, x) => a + x.monto, 0)) : 0, queda = r2(entro - salio);
+  return { entro, salio, queda, por, casa, viaje, vivir, entra, ahorro: r2(st.ahorro), sobra: r2(queda + entra - por - casa - viaje - vivir - st.ahorro) };
 }
 function presFase(st) {
   const f = fase(today()); if (!f || !st.cur || !st.fijo) return null; const R = st.R, cero = !!cfg.campoCero, ratio = cero ? 0 : R && R.medido.campo && R.medido.descanso && R.descanso > 0 ? Math.min(1, R.campo / R.descanso) : .4;
@@ -166,7 +175,9 @@ function alerts(st) {
   const a = [], c = cfg; if (!(+c.fijo)) return [];
   if (st.hueco >= 3) a.push({ n: "ambar", t: `Llevas ${st.hueco} días sin registrar`, d: `El último gasto es del ${fd(parse(ultimoRegistro()))}. Lo que pagaste después no está descontado.`, a: ["Ponte al día", "alDia"] });
   if (st.cur) {
-    if (st.libre < 0) a.push({ n: "rojo", t: `Te pasaste ${S0(-st.libre)}`, d: st.porPagar + st.planPag ? `Ya cuento ${S0(st.porPagar + st.planPag)} de pagos que te faltan. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` : `Estás usando tu ahorro del ciclo. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` });
+    const Q = cuentaSueldo(st), corto = Q && st.plan && Q.sobra < -.5;
+    if (corto) a.push({ n: "rojo", t: `Te faltan ${S0(-Q.sobra)} para pagar todo`, d: "Tu sueldo no cubre lo que queda en tu plan. Revisa qué pago puede esperar.", a: ["Ver plan", "plan"] });
+    else if (st.libre < 0) a.push({ n: "rojo", t: `Te pasaste ${S0(-st.libre)}`, d: st.porPagar + st.planPag ? `Ya cuento ${S0(st.porPagar + st.planPag)} de pagos que te faltan. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` : `Estás usando tu ahorro del ciclo. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` });
     else if (st.agota) a.push({ n: "rojo", t: `A este ritmo te quedas sin plata el ${fd(st.agota)}`, d: `Te faltarían ${S0(-st.cierre)} para llegar al cobro. Baja a ${S0(porDiaHoy(st) || (presFase(st) || {}).porDiaD || 0)} por día${(presFase(st) || {}).cero ? " de descanso" : ""}.` });
     else if (st.cierre != null && st.cierre < st.gastable * .08) a.push({ n: "ambar", t: "Vas justo", d: `Cerrarías con ${S0(st.cierre)} de margen. Un gasto grande te saca del presupuesto.` });
     st.pend.filter(x => diff(today(), x.due) <= 3).forEach(x => { const dd = diff(today(), x.due); a.push({ n: dd < 0 ? "rojo" : "ambar", t: `${x.nombre} ${dd < 0 ? "está vencido" : dd === 0 ? "vence hoy" : dd === 1 ? "vence mañana" : `vence en ${dias(dd)}`}`, d: `${S0(x.monto)}, con fecha ${fd(x.due)}.`, a: ["Ya lo pagué", "fijo:" + x.id] }); });
@@ -179,7 +190,7 @@ function alerts(st) {
   const due = store.espera.filter(x => Date.now() - x.creado >= 48 * 36e5);
   if (due.length) a.push({ n: "info", t: due.length > 1 ? `Decide ${due.length} compras en espera` : `¿Todavía quieres ${due[0].que}?`, d: "Ya pasaron 48 horas desde que lo anotaste.", a: ["Decidir", "comprar"] });
   const pv = planEnUso(); if (pv) pv.items.forEach(i => { const d = i.tipo !== "entra" && !i.paso && !i.pausa && (+i.prio || 1) === 1 && proximaFecha(i); if (!d) return; const k = diff(today(), d); if (k <= 2) a.push({ n: k < 0 ? "rojo" : "ambar", t: `${i.que} ${k < 0 ? "ya venció" : k === 0 ? "toca hoy" : k === 1 ? "toca mañana" : "toca en 2 días"}`, d: `${S0(pendItem(i))}, según tu plan.`, a: ["Ver plan", "plan"] }); });
-  if (st.cur && !(c.fijos || []).length) a.push({ n: "info", t: "Agrega tus gastos fijos", d: "Alquiler, internet, cuotas. Sin ellos, la plata libre sale más alta de lo real.", a: ["Agregar", "fijos"] });
+  if (st.cur && !(c.fijos || []).length && !(st.plan && st.plan.items.length)) a.push({ n: "info", t: "Agrega tus gastos fijos", d: "Alquiler, internet, cuotas. Sin ellos, la plata libre sale más alta de lo real.", a: ["Agregar", "fijos"] });
   const o = { rojo: 0, ambar: 1, info: 2 }; return a.sort((x, y) => o[x.n] - o[y.n]);
 }
 
