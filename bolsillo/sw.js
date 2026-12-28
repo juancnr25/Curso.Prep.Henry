@@ -1,5 +1,5 @@
 // Bolsillo · service worker. Sube VERSION (igual que APP_VERSION en nucleo.js) en cada despliegue.
-const VERSION = '2.6.0', CACHE = 'bolsillo-v' + VERSION;
+const VERSION = '2.6.1', CACHE = 'bolsillo-v' + VERSION;
 const SHELL = ['./', 'app.css', 'nucleo.js', 'xlsx.js', 'app.js', 'manifest.webmanifest', 'vendor/supabase.js',
   'icons/icon-96.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-500-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2',

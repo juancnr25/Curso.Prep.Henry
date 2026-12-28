@@ -1,6 +1,6 @@
 /* Bolsillo · núcleo: fechas, dinero, ciclo, proyección y lectura de textos. Sin pantalla ni red: se prueba solo. */
 "use strict";
-const APP_VERSION = "2.6.0";
+const APP_VERSION = "2.6.1";
 const CATS = [["comida", "Comida y mercado"], ["delivery", "Delivery y restaurantes"], ["transporte", "Transporte"], ["servicios", "Servicios"], ["vivienda", "Vivienda"], ["salud", "Salud"], ["familia", "Familia"], ["tecno", "Tecnología"], ["ocio", "Ocio y salidas"], ["ropa", "Ropa y cuidado"], ["educacion", "Educación"], ["deudas", "Deudas y préstamos"], ["otros", "Otros"]];
 const CATN = Object.fromEntries(CATS);
 const CATC = { comida: "Comida", delivery: "Delivery", transporte: "Transporte", servicios: "Servicios", vivienda: "Vivienda", salud: "Salud", familia: "Familia", tecno: "Tecnología", ocio: "Ocio", ropa: "Ropa", educacion: "Educación", deudas: "Deudas", otros: "Otros" };
@@ -177,13 +177,13 @@ function alerts(st) {
   if (st.cur) {
     const Q = cuentaSueldo(st), corto = Q && st.plan && Q.sobra < -.5;
     if (corto) a.push({ n: "rojo", t: `Te faltan ${S0(-Q.sobra)} para pagar todo`, d: "Tu sueldo no cubre lo que queda en tu plan. Revisa qué pago puede esperar.", a: ["Ver plan", "plan"] });
-    else if (st.libre < 0) a.push({ n: "rojo", t: `Te pasaste ${S0(-st.libre)}`, d: st.porPagar + st.planPag ? `Ya cuento ${S0(st.porPagar + st.planPag)} de pagos que te faltan. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` : `Estás usando tu ahorro del ciclo. Congela Ocio, Delivery y Tecnología hasta el ${fd(st.e)}.` });
+    else if (st.libre < 0) a.push({ n: "rojo", t: `Te pasaste ${S0(-st.libre)}`, d: st.porPagar + st.planPag ? `Ya cuento ${S0(st.porPagar + st.planPag)} de pagos que te faltan. Congela Ocio, Delivery y Tecnología hasta tu próximo sueldo.` : `Estás usando tu ahorro del ciclo. Congela Ocio, Delivery y Tecnología hasta tu próximo sueldo.` });
     else if (st.agota) a.push({ n: "rojo", t: `A este ritmo te quedas sin plata el ${fd(st.agota)}`, d: `Te faltarían ${S0(-st.cierre)} para llegar al cobro. Baja a ${S0(porDiaHoy(st) || (presFase(st) || {}).porDiaD || 0)} por día${(presFase(st) || {}).cero ? " de descanso" : ""}.` });
     else if (st.cierre != null && st.cierre < st.gastable * .08) a.push({ n: "ambar", t: "Vas justo", d: `Cerrarías con ${S0(st.cierre)} de margen. Un gasto grande te saca del presupuesto.` });
     st.pend.filter(x => diff(today(), x.due) <= 3).forEach(x => { const dd = diff(today(), x.due); a.push({ n: dd < 0 ? "rojo" : "ambar", t: `${x.nombre} ${dd < 0 ? "está vencido" : dd === 0 ? "vence hoy" : dd === 1 ? "vence mañana" : `vence en ${dias(dd)}`}`, d: `${S0(x.monto)}, con fecha ${fd(x.due)}.`, a: ["Ya lo pagué", "fijo:" + x.id] }); });
   }
   const topes = CATS.map(([k, n]) => { const tp = +(c.topes[k] || 0), sp = st.byCat[k] || 0; return { k, n, tp, sp, p: tp ? sp / tp : 0 }; }).filter(x => x.p >= .8).sort((x, y) => y.p - x.p);
-  topes.forEach(x => { if (x.p > 1.005) a.push({ n: "rojo", t: `${CATC[x.k]}: pasaste el tope`, d: `${S0(x.sp)} de ${S0(x.tp)}, ${Math.round(x.p * 100)} %.`, a: ["Ver gastos", "cat:" + x.k] }); else if (x.p < .995 && !FIJAS.includes(x.k)) a.push({ n: "ambar", t: `${CATC[x.k]} va en ${Math.round(x.p * 100)} % del tope`, d: `Te quedan ${S0(x.tp - x.sp)} hasta el ${fd(st.e)}.`, a: ["Ver gastos", "cat:" + x.k] }); });
+  topes.forEach(x => { if (x.p > 1.005) a.push({ n: "rojo", t: `${CATC[x.k]}: pasaste el tope`, d: `${S0(x.sp)} de ${S0(x.tp)}, ${Math.round(x.p * 100)} %.`, a: ["Ver gastos", "cat:" + x.k] }); else if (x.p < .995 && !FIJAS.includes(x.k)) a.push({ n: "ambar", t: `${CATC[x.k]} va en ${Math.round(x.p * 100)} % del tope`, d: `Te quedan ${S0(x.tp - x.sp)} hasta tu próximo sueldo.`, a: ["Ver gastos", "cat:" + x.k] }); });
   const hs = sum(st.hormigas);
   if (st.hormigas.length >= 3 && hs >= c.fijo * (+c.hormigaPct || 5) / 100) a.push({ n: "ambar", t: `${st.hormigas.length} compras chicas suman ${S0(hs)}`, d: `Repetido todo el año son ${S0(hs * 12)}.`, a: ["Ver cuáles", "hormiga"] });
   if (st.impuls.length) a.push({ n: "ambar", t: `${st.impuls.length} compra${st.impuls.length > 1 ? "s" : ""} con pinta de impulso`, d: st.impuls.slice(-3).map(g => `${g.comercio || CATN[g.categoria]} ${S0(pen(g))}`).join(", ") + "." });
@@ -202,7 +202,7 @@ function evaluar(g, skip) {
   const inCur = parse(g.fecha) >= st0.s && parse(g.fecha) <= st0.e;
   if (+cfg.fijo > 0 && st0.cur && inCur) {
     if (m > Math.max(st0.libre, 0)) { up(2); r.push(`Cuesta más de lo que te queda libre (${S0(Math.max(st0.libre, 0))}).`); }
-    else if (m > st0.libre * .25) { up(1); r.push(`Se lleva el ${Math.round(m / st0.libre * 100)} % de lo que te queda hasta el ${fd(st0.e)}.`); }
+    else if (m > st0.libre * .25) { up(1); r.push(`Se lleva el ${Math.round(m / st0.libre * 100)} % de lo que te queda hasta tu próximo sueldo.`); }
     if (st0.restDays && st0.libre > 0) { const h = porDiaHoy(st0); if (h > 0) r.push(`Para hoy pasas de ${S0(h)} por día a ${S0(Math.max(0, h * (st0.libre - m) / st0.libre))}.`); }
     if (st0.cierre != null && st0.cierre >= 0 && st0.cierre - m < 0) { up(2); r.push("Con esto no llegas al cobro a tu ritmo actual."); }
   }
@@ -344,7 +344,11 @@ const saldoHoy = plan => plan.saldo == null ? null : r2(+plan.saldo + movSaldo(p
 /* ---------- el plan se cumple: cada pago queda anotado con su fecha, su medio y su captura ----------
    it.hechas: cuotas completas · it.ab: lo abonado a la cuota abierta · it.pagos: historial [{ g, f, m, me, ts, k, c }] */
 const pendItem = it => it.hecho || it.paso || it.pausa ? 0 : Math.max(0, r2(+it.monto - (+it.ab || 0)));
-const completa = (it, m) => (+it.ab || 0) + m >= +it.monto - Math.max(.5, +it.monto * .03);
+const completa = (it, m) => (+it.ab || 0) + m >= +it.monto - Math.max(.5, Math.min(5, +it.monto * .05)); /* un recibo que llega por unos soles menos también cuenta como pagado */
+/* Si bajaste el monto de un pago hasta lo que ya abonaste, ese pago está hecho */
+function sana(plan) {
+  let toca = false; const items = plan.items.map(i => { const P = i.pagos || [], k = +i.hechas || 0; if (i.hecho || !P.length || !(+i.ab > 0) || !completa(i, 0)) return i; toca = true; const u = P.reduce((a, p, n) => p.k === k ? n : a, -1); return { ...i, ab: 0, hechas: k + 1, hecho: k + 1 >= Math.max(1, +i.veces || 1), pagos: P.map((p, n) => n === u ? { ...p, c: true } : p) }; }); return toca ? { ...plan, items } : plan;
+}
 function aplicaPago(plan, id, pago, cierra) {
   return { ...plan, items: plan.items.map(i => { if (i.id !== id) return i; const k = +i.hechas || 0, c = cierra ?? completa(i, pago.m), h = c ? k + 1 : k; return { ...i, pagos: [...(i.pagos || []), { ts: Date.now(), ...pago, m: r2(pago.m), k, ...(c ? { c: true } : {}) }], ab: c ? 0 : r2((+i.ab || 0) + pago.m), hechas: h, hecho: h >= Math.max(1, +i.veces || 1), visto: Date.now() }; }) };
 }

@@ -54,7 +54,7 @@ label{display:grid;gap:5px;font-size:14px;color:var(--mu);align-content:start}la
 
 /* armazón */
 /* iPhone, app de pantalla de inicio: iOS 26 deja la pantalla corta por el alto de la barra de estado (WebKit 301108) y difumina lo que queda pegado a ella */
-@media(display-mode:standalone){@supports(-webkit-touch-callout:none){html{min-height:calc(100% + var(--st));min-height:min(100lvh,calc(100% + var(--st)))}@media(orientation:portrait){#app .top{padding-top:26px}}}}
+@media(display-mode:standalone){@supports(-webkit-touch-callout:none){html{min-height:calc(100% + var(--st));min-height:min(100lvh,calc(100% + var(--st)))}@media(orientation:portrait){#app .top{padding-top:36px}}}}
 #app{--px:16px;max-width:1080px;margin:0 auto;padding:var(--st) calc(var(--px) + env(safe-area-inset-right,0px)) calc(var(--nav) + 34px + var(--sb)) calc(var(--px) + env(safe-area-inset-left,0px))}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0 12px}
 .marca h1{font-size:22px;letter-spacing:-.01em}#fase{font-size:14px;color:var(--mu);display:flex;align-items:center;gap:7px;margin:-7px 0 -9px;min-height:36px;white-space:nowrap}#fase .ic{width:14px;height:14px;opacity:.85}
