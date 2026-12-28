@@ -23,5 +23,11 @@ Sube `APP_VERSION` en `nucleo.js` y `VERSION` en `sw.js` al mismo número. Los c
 - **Por día** reparte lo libre según tu gasto medido en campo y en descanso.
 - **Te alcanza hasta** proyecta con tu promedio de los últimos 84 días. Necesita 5 días de registros. Si pasan 3 días o más sin registrar, esos días no cuentan como gasto cero.
 
+## Plan
+Simulación aparte: no cambia gastos, topes ni la plata libre. Vive en la colección `planes` (IndexedDB versión 4) y se sincroniza igual que lo demás.
+- `leerPlan` convierte un texto en saldo, deudas, pagos y compras sin IA. Con IA, `hojaEntendi` marca los montos que no están en el texto.
+- `simula` hace las cuentas día por día en tres modos: Equilibrado, Todo en su fecha y Solo lo obligatorio. La IA recibe esos resultados y aconseja; no calcula saldos.
+- Equilibrado paga primero lo obligatorio por fecha. Lo demás entra solo si ningún día futuro baja de la reserva.
+
 ## Datos
 Todo se guarda primero en el celular. Los datos suben antes que las fotos, y cada foto por separado. Gana la última edición de cada registro. Las fotos por confirmar no se suben hasta que las guardas.

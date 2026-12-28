@@ -1,6 +1,6 @@
 /* Bolsillo · núcleo: fechas, dinero, ciclo, proyección y lectura de textos. Sin pantalla ni red: se prueba solo. */
 "use strict";
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.1.0";
 const CATS = [["comida", "Comida y mercado"], ["delivery", "Delivery y restaurantes"], ["transporte", "Transporte"], ["servicios", "Servicios"], ["vivienda", "Vivienda"], ["salud", "Salud"], ["familia", "Familia"], ["tecno", "Tecnología"], ["ocio", "Ocio y salidas"], ["ropa", "Ropa y cuidado"], ["educacion", "Educación"], ["deudas", "Deudas y préstamos"], ["otros", "Otros"]];
 const CATN = Object.fromEntries(CATS);
 const CATC = { comida: "Comida", delivery: "Delivery", transporte: "Transporte", servicios: "Servicios", vivienda: "Vivienda", salud: "Salud", familia: "Familia", tecno: "Tecnología", ocio: "Ocio", ropa: "Ropa", educacion: "Educación", deudas: "Deudas", otros: "Otros" };
@@ -15,7 +15,7 @@ const DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "s
 const DEF = { fijo: 0, diaCobro: 1, ahorroPct: 20, varAhorro: true, tc: 3.75, topes: {}, hormiga: 15, hormigaPct: 5, impulso: 150, nocheDesde: 22, regimen: true, refCampo: "2026-10-07", diasCampo: 21, diasDesc: 21, contexto: "", evitado: 0, prov: "anthropic", keys: {}, models: {}, modelsX: {}, lists: {}, iaVia: "auto", fijos: [] };
 
 let cfg = { ...DEF };
-const store = { gastos: [], ingresos: [], espera: [], metas: [] };
+const store = { gastos: [], ingresos: [], espera: [], metas: [], planes: [] };
 
 /* ---------- fechas ---------- */
 const pad = n => String(n).padStart(2, "0");
@@ -46,8 +46,8 @@ const numDec = v => parseFloat(String(v ?? "").replace(",", ".")); // tipo de ca
 const NF2 = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), NF0 = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 let oculto = false; // "ocultar montos": todo lo que pasa por S y S0 sale con puntos
 const sinOcultar = fn => { const o = oculto; oculto = false; try { return fn(); } finally { oculto = o; } };
-const S = n => oculto ? "S/ •••" : (n < 0 ? "-" : "") + "S/ " + NF2.format(Math.abs(n || 0));
-const S0 = n => { if (oculto) return "S/ •••"; const r = Math.round(Math.abs(n || 0)); return (n < 0 && r ? "-" : "") + "S/ " + NF0.format(r); };
+const S = n => oculto ? "S/\u00a0•••" : (n < 0 ? "-" : "") + "S/\u00a0" + NF2.format(Math.abs(n || 0));
+const S0 = n => { if (oculto) return "S/\u00a0•••"; const r = Math.round(Math.abs(n || 0)); return (n < 0 && r ? "-" : "") + "S/\u00a0" + NF0.format(r); };
 const pen = x => (+x.monto || 0) * (x.moneda === "USD" ? (+cfg.tc || 3.75) : 1);
 const sum = a => a.reduce((t, x) => t + pen(x), 0);
 const r2 = n => Math.round(n * 100) / 100;
@@ -145,6 +145,7 @@ function alerts(st) {
   if (st.impuls.length) a.push({ n: "ambar", t: `${st.impuls.length} compra${st.impuls.length > 1 ? "s" : ""} con pinta de impulso`, d: st.impuls.slice(-3).map(g => `${g.comercio || CATN[g.categoria]} ${S0(pen(g))}`).join(", ") + "." });
   const due = store.espera.filter(x => Date.now() - x.creado >= 48 * 36e5);
   if (due.length) a.push({ n: "info", t: due.length > 1 ? `Decide ${due.length} compras en espera` : `¿Todavía quieres ${due[0].que}?`, d: "Ya pasaron 48 horas desde que lo anotaste.", a: ["Decidir", "comprar"] });
+  const pv = planEnUso(); if (pv) pv.items.forEach(i => { const d = i.tipo !== "entra" && (+i.prio || 1) === 1 && proximaFecha(i); if (!d) return; const k = diff(today(), d); if (k <= 2) a.push({ n: k < 0 ? "rojo" : "ambar", t: `${i.que} ${k < 0 ? "ya venció" : k === 0 ? "toca hoy" : k === 1 ? "toca mañana" : "toca en 2 días"}`, d: `${S0(i.monto)}, según tu plan.`, a: ["Ver plan", "plan"] }); });
   if (st.cur && !(c.fijos || []).length) a.push({ n: "info", t: "Agrega tus gastos fijos", d: "Alquiler, internet, cuotas. Sin ellos, la plata libre sale más alta de lo real.", a: ["Agregar", "fijos"] });
   const o = { rojo: 0, ambar: 1, info: 2 }; return a.sort((x, y) => o[x.n] - o[y.n]);
 }
@@ -231,3 +232,87 @@ function buscar(q) {
   return [...store.gastos.map(g => ({ ...g, col: "gastos" })), ...store.ingresos.map(g => ({ ...g, col: "ingresos" }))].filter(x => { const d = parse(x.fecha), h = norm([x.comercio, x.nota, CATN[x.categoria], x.tipo, MEDN[x.medio], MESL[d.getMonth()], d.getFullYear(), fd(d), (+x.monto || 0).toFixed(2)].join(" ")); return T.every(w => h.includes(w)); }).sort(orden);
 }
 const orden = (a, b) => (b.fecha + (b.hora || "")).localeCompare(a.fecha + (a.hora || "")) || (b.creado || 0) - (a.creado || 0);
+
+/* ---------- Plan: qué pasa con tu plata si pagas esto y compras aquello ----------
+   Es una simulación aparte. Nada de aquí cambia los gastos registrados ni la plata libre. */
+const TIPOP = { deuda: "Deuda", pago: "Pago", compra: "Compra", entra: "Me entra" };
+const PRIO = { 1: "Obligatorio", 2: "Importante", 3: "Puede esperar" };
+const MODOS = { equilibrio: "Equilibrado", todo: "Todo en su fecha", minimo: "Solo lo obligatorio" };
+const masMeses = (d, k) => { const y = d.getFullYear(), m = d.getMonth() + k, n = new Date(y, m, 1); return new Date(n.getFullYear(), n.getMonth(), Math.min(d.getDate(), dim(n.getFullYear(), n.getMonth()))); };
+const suma = v => { const p = String(v ?? "").split("+").map(num).filter(x => isFinite(x)); return p.length ? r2(p.reduce((a, b) => a + b, 0)) : NaN; };
+const planNuevo = o => ({ id: "pl" + nid(), nombre: "Mi plan", saldo: null, saldoTs: Date.now(), reserva: +cfg.fijo ? Math.max(50, Math.round(cfg.fijo * .05 / 50) * 50) : 100, vivirC: null, vivirD: null, hz: null, modo: "equilibrio", items: [], creado: Date.now(), ...o });
+/* Tres finales posibles: la víspera del próximo cobro y los dos cobros siguientes */
+function horizontes() { const h = []; let r = today(); for (let i = 0; i < 3; i++) { const c = cycleOf(r); h.push(c.e); r = addD(c.e, 1); } return h; }
+/* Gasto diario para vivir: lo que escribiste o, si no, tu promedio real de campo y de descanso */
+function vivirDe(plan) { const R = ritmo(), v = k => plan[k] != null ? +plan[k] : R ? Math.round(k === "vivirC" ? R.campo : R.descanso) : 0; const c = v("vivirC"), d = v("vivirD"); return { c, d, auto: !!R && (plan.vivirC == null || plan.vivirD == null), falta: !R && plan.vivirD == null && plan.vivirC == null, en: x => { const f = fase(x); return f && f.f === "campo" ? c : d; } }; }
+/* Todo lo que hay que pagar hasta "fin": lo del plan, cuota por cuota, y tus gastos fijos pendientes */
+function pagosPlan(plan, fin) {
+  const t = today(), out = [], luego = [];
+  for (const it of plan.items) { if (it.hecho || it.tipo === "entra" || !(+it.monto > 0)) continue; const n = Math.max(1, +it.veces || 1);
+    for (let k = +it.hechas || 0; k < n; k++) { const f = it.fecha ? masMeses(parse(it.fecha), k) : k ? masMeses(t, k) : null, p = { it, k, n, que: it.que, tipo: it.tipo, monto: +it.monto, prio: +it.prio || 1, tea: +it.tea || 0, parte: !!it.parte, pide: f, venc: !!f && f < t }; if (f && f > fin) { luego.push(p); continue; } out.push(p); } }
+  const nombres = plan.items.map(i => norm(i.que)).filter(Boolean);
+  for (let r = t; r <= fin;) { const c = cycleOf(r); fijosCiclo(c.s).filter(f => !f.paid && f.due <= fin && !nombres.some(n => n.includes(norm(f.nombre)) || norm(f.nombre).includes(n))).forEach(f => out.push({ fijo: f, k: 0, n: 1, que: f.nombre, tipo: "pago", monto: f.monto, prio: 1, tea: 0, parte: false, pide: f.due, venc: f.due < t })); r = addD(c.e, 1); }
+  return { out, luego };
+}
+function entradasPlan(plan, fin) {
+  const t = today(), E = []; if (+cfg.fijo > 0) for (let c = cycleOf(t); addD(c.e, 1) <= fin; c = cycleOf(addD(c.e, 1))) E.push({ d: addD(c.e, 1), que: "Sueldo", monto: r2(cfg.fijo * (1 - (+cfg.ahorroPct || 0) / 100)), sueldo: true });
+  for (const it of plan.items) if (it.tipo === "entra" && !it.hecho && +it.monto > 0) { const n = Math.max(1, +it.veces || 1); for (let k = +it.hechas || 0; k < n; k++) { let d = it.fecha ? masMeses(parse(it.fecha), k) : masMeses(t, k); if (d < t) d = t; if (d <= fin) E.push({ d, que: it.que || "Ingreso", monto: +it.monto, it }); } }
+  return E.sort((a, b) => a.d - b.d);
+}
+/* Motor del plan. "saldo[i]" es tu plata al final del día i.
+   Equilibrado: primero lo obligatorio por fecha, después lo demás solo si ningún día futuro baja de la reserva. */
+function simula(plan, modo, fin) {
+  const t = today(), n = diff(t, fin) + 1, V = vivirDe(plan), E = entradasPlan(plan, fin), { out: P, luego } = pagosPlan(plan, fin), B = [], res = +plan.reserva || 0; let q = +plan.saldo || 0, viv = 0;
+  for (let i = 0; i < n; i++) { const d = addD(t, i), v = V.en(d); viv += v; q += E.filter(e => +e.d === +d).reduce((a, e) => a + e.monto, 0) - v; B.push(r2(q)); }
+  const base = B.slice(), pasos = E.map(e => ({ tipo: "entra", d: e.d, que: e.que, monto: e.monto, it: e.it, sueldo: e.sueldo })), fuera = [];
+  const idx = p => p.pide ? Math.max(0, diff(t, p.pide)) : 0, desde = i => { let m = Infinity; for (let j = n - 1; j >= i; j--) m = Math.min(m, B[j]); return m; };
+  const pon = (p, i, m, x) => { for (let j = i; j < n; j++) B[j] = r2(B[j] - m); pasos.push({ ...p, d: addD(t, i), monto: r2(m), total: p.monto, tarde: p.pide ? Math.max(0, diff(p.venc ? t : p.pide, addD(t, i))) : 0, ...x }); };
+  const cabe = (i, m, r) => { for (let j = i; j < n; j++) if (desde(j) >= r + m - .005) return j; return -1; };
+  const peso = { deuda: 0, pago: 1, compra: 2 }, cola = P.slice().sort((a, b) => a.prio - b.prio || (a.prio === 1 ? idx(a) - idx(b) : 0) || peso[a.tipo] - peso[b.tipo] || b.tea - a.tea || idx(a) - idx(b) || a.monto - b.monto);
+  for (const p of cola) {
+    if (modo === "minimo" && p.prio !== 1) { fuera.push({ ...p, espera: true }); continue; }
+    const i = idx(p); if (modo === "todo") { pon(p, i, p.monto); continue; }
+    let j = cabe(i, p.monto, res), r = res; if (p.prio === 1 && j !== i) { const j0 = cabe(i, p.monto, 0); if (j0 >= 0 && (j < 0 || j0 < j)) { j = j0; r = 0; } }
+    if (p.parte && j !== i) { let falta = p.monto, k = i, pz = 0; const piso = p.prio === 1 ? 0 : res, antes = B.slice(), np = pasos.length; while (falta > .5 && k < n && pz < 6) { const hay = Math.floor(Math.min(falta, desde(k) - piso)); if (hay >= Math.min(falta, Math.max(20, p.monto * .1))) { const m = Math.abs(falta - hay) < 1 ? falta : hay; pon(p, k, m, { pz: ++pz }); falta = r2(falta - m); } k++; } if (falta <= .5) { pasos.filter(x => x.it === p.it && x.k === p.k && x.pz).forEach(x => { x.partes = pz; }); continue; } if (pz && j < 0) { pasos.filter(x => x.it === p.it && x.k === p.k && x.pz).forEach(x => { x.partes = pz; }); fuera.push({ ...p, falta, resto: true }); continue; } antes.forEach((v, z) => { B[z] = v; }); pasos.length = np; }
+    if (j >= 0) pon(p, j, p.monto, { justo: r === 0 && res > 0 }); else fuera.push({ ...p, falta: r2(p.monto + (p.prio === 1 ? 0 : res) - Math.max(...B.map((_, z) => z < i ? -Infinity : desde(z)))) });
+  }
+  const ord = { entra: 0 }; pasos.sort((a, b) => a.d - b.d || (ord[a.tipo] ?? 1) - (ord[b.tipo] ?? 1) || (a.prio || 0) - (b.prio || 0)); /* saldo después de cada paso; el último del día ya descuenta lo que gastas para vivir */
+  for (let i = 0; i < pasos.length;) { let j = i; while (j < pasos.length && +pasos[j].d === +pasos[i].d) j++; let q1 = B[diff(t, pasos[i].d)] - pasos.slice(i, j).reduce((a, p) => a + (p.tipo === "entra" ? p.monto : -p.monto), 0); for (; i < j; i++) { q1 = r2(q1 + (pasos[i].tipo === "entra" ? pasos[i].monto : -pasos[i].monto)); pasos[i].queda = q1; } }
+  let mi = 0; B.forEach((v, i) => { if (v < B[mi]) mi = i; }); const neg = B.findIndex(v => v < -.005), S1 = f => r2(pasos.filter(f).reduce((a, p) => a + p.monto, 0));
+  return { modo, fin, B, base, pasos, fuera, luego, final: B[n - 1], min: B[mi], minD: addD(t, mi), falla: neg < 0 ? null : addD(t, neg), tarde: pasos.filter(p => p.tarde > 0 && p.prio === 1), entra: S1(p => p.tipo === "entra"), pagos: S1(p => p.tipo === "deuda" || p.tipo === "pago"), compras: S1(p => p.tipo === "compra"), vivir: r2(viv), sueldos: E.filter(e => e.sueldo), V };
+}
+/* Hasta cuándo mirar, si no lo elegiste: el primer cobro que cubre todas tus fechas y donde entra más de lo que quieres */
+function finAuto(plan) { const H = horizontes(), t = today(), ult = plan.items.filter(i => !i.hecho && i.fecha).reduce((m, i) => { const d = masMeses(parse(i.fecha), +i.hechas || 0); return d > m ? d : m; }, t); let mejor = null; H.forEach((h, i) => { if (h < ult && i < 2) return; const s = simula(plan, "equilibrio", h), k = s.fuera.length + s.tarde.length; if (!mejor || k < mejor.k) mejor = { i, k }; }); return mejor ? mejor.i : 2; }
+function verPlan(plan) { const H = horizontes(), hz = plan.hz != null ? plan.hz : finAuto(plan), fin = H[hz], S = {}; Object.keys(MODOS).forEach(m => { S[m] = simula(plan, m, fin); }); return { H, hz, fin, S, s: S[plan.modo] || S.equilibrio }; }
+/* Lo que registraste en Bolsillo desde que escribiste tu saldo */
+function desdeSaldo(plan) { const f = x => (+x.creado || 0) > (+plan.saldoTs || 0); return { g: r2(sum(store.gastos.filter(f))), i: r2(sum(store.ingresos.filter(f))) }; }
+/* Un gasto registrado después de crear el pago, con el mismo nombre y casi el mismo monto */
+function yaPagado(it) { const n = norm(it.que); if (n.length < 3 || it.tipo === "entra") return null; return store.gastos.find(g => (+g.creado || 0) > (+it.visto || +it.creado || 0) && Math.abs(pen(g) - it.monto) <= Math.max(1, it.monto * .02) && (norm(g.comercio).includes(n) || (norm(g.comercio).length > 3 && n.includes(norm(g.comercio))))) || null; }
+
+/* "Tengo 1,800. El 5 pago 600 del préstamo, debo 350 a mi hermano y quiero zapatillas de 250" → plan, sin IA */
+function fechaFutura(t) {
+  const h = today(), fut = (y, m, d) => { let x = new Date(y, m, Math.min(d, dim(y, m))); if (x < h) x = masMeses(x, 12); return x; }; let m;
+  if ((m = t.match(/\bpasado ma[ñn]ana\b/i))) return [addD(h, 2), m[0]]; if ((m = t.match(/\bma[ñn]ana\b/i))) return [addD(h, 1), m[0]]; if ((m = t.match(/\bhoy\b/i))) return [h, m[0]];
+  if ((m = t.match(/\b(?:(?:para |antes d)?(?:el |del )(?:d[ií]a )?)?(\d{1,2})[\/-](\d{1,2})\b/)) && +m[2] >= 1 && +m[2] <= 12 && +m[1] <= 31) return [fut(h.getFullYear(), +m[2] - 1, +m[1]), m[0]];
+  if ((m = t.match(new RegExp("\\b(?:(?:para |antes d)?(?:el |del )(?:d[ií]a )?)?(\\d{1,2})(?: de)? (" + MES.join("|") + ")[a-z]*\\b", "i")))) return [fut(h.getFullYear(), MES.indexOf(m[2].toLowerCase().slice(0, 3)), +m[1]), m[0]];
+  if ((m = t.match(/\b(?:a |para )?(?:fin|fines) de mes\b/i))) return [new Date(h.getFullYear(), h.getMonth() + 1, 0), m[0]];
+  if ((m = t.match(/\b(?:para |antes d)?(?:el |del )(?:d[ií]a )?(\d{1,2})\b(?!\s*(?:soles|sol\b|cuotas|%|[.,]\d))/i)) && +m[1] >= 1 && +m[1] <= 31) { let x = new Date(h.getFullYear(), h.getMonth(), Math.min(+m[1], dim(h.getFullYear(), h.getMonth()))); if (x < h) x = masMeses(new Date(h.getFullYear(), h.getMonth(), 1), 1), x = new Date(x.getFullYear(), x.getMonth(), Math.min(+m[1], dim(x.getFullYear(), x.getMonth()))); return [x, m[0]]; }
+  if ((m = t.match(/\b(?:el |este )?(domingo|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado)\b/i))) { const k = DIA.findIndex(x => norm(x) === norm(m[1])), n = (k - h.getDay() + 7) % 7 || 7; return [addD(h, n), m[0]]; } return null;
+}
+function leerPlan(txt) {
+  const o = { saldo: null, vivir: null, items: [] }, NUM = /(?:S\/\.?\s*|US?\$\s*)?\d[\d.,]*\d|\d/, tiene = s => NUM.test(s); let ctxT = null;
+  const seg = String(txt).replace(/\r/g, "").split(/\n|;|\.(?=\s|$)|,(?!\d)/).flatMap(s => { const p = s.split(/\s(?:y|e|adem[áa]s|tambi[ée]n)\s/i), sinF = x => { const f = fechaFutura(x); return f ? x.replace(f[1], " ") : x; }; return p.length > 1 && p.every(x => tiene(sinF(x))) ? p : [s]; }).map(s => s.trim()).filter(Boolean);
+  for (const s0 of seg) {
+    let s = " " + s0 + " ", m; if ((m = s.match(/(\d[\d.,]*)\s*(?:soles\s*)?(?:al|por|cada) d[ií]a|(\d[\d.,]*)\s*(?:soles\s*)?diari[oa]s?/i))) { o.vivir = num(m[1] || m[2]); continue; }
+    const esT = /\b(tengo|tenemos|cuento con|me quedan?|hay|saldo|dispongo)\b/i.test(s) && !/\btengo (que|una? deuda|deudas?)\b/i.test(s); if (esT || (ctxT === "tengo" && /^\s*(?:S\/\.?\s*)?\d[\d.,]*\s*(?:soles)?\s*(?:en |de )?(?:el |la )?(yape|plin|efectivo|banco|bcp|cuenta|ahorros?|tarjeta)?\s*$/i.test(s))) { const ns = (s.match(/\d[\d.,]*/g) || []).map(num).filter(x => x > 0); if (ns.length) { o.saldo = r2((o.saldo || 0) + ns.reduce((a, b) => a + b, 0)); ctxT = "tengo"; continue; } }
+    const it = { tipo: "pago", que: "", monto: 0, fecha: "", prio: 1, veces: 1 }; if ((m = s.match(/(?:en |por |faltan |son )?(\d{1,2})\s*(?:cuotas|meses|pagos)/i))) { it.veces = Math.min(60, +m[1]); s = s.replace(m[0], " "); }
+    const f = fechaFutura(s); if (f) { it.fecha = ymd(f[0]); s = s.replace(f[1], " "); } m = s.match(/(?:S\/\.?\s*|US?\$\s*)?(\d[\d.,]*)\s*(?:soles|sol\b|lucas)?/i); if (!m || !(num(m[1]) > 0)) { ctxT = null; continue; } it.monto = r2(num(m[1]));
+    it.tipo = /\bme (pagan|deben|debe|entra|entran|depositan?|devuelven?|van a pagar)\b|\b(cobro|cobrar[ée]?|recibo|recibir[ée]?|bono|gratificaci[óo]n|sobretiempo|cts)\b/i.test(s) ? "entra" : /\b(debo|deuda|pr[ée]stamo|cuotas?|tarjeta|cr[ée]dito|letra)\b/i.test(s0) ? "deuda" : /\b(comprar|compro|quiero|regalos?|necesito|zapat|celular|ropa)/i.test(s) ? "compra" : "pago"; if (it.tipo === "compra") it.prio = /necesito|urgente/i.test(s) ? 2 : 3;
+    it.que = s.replace(m[0], " ").replace(/\b(me (pagan|deben|debe|entran?|depositan?|devuelven?|van a pagar)|debo|tengo que|hay que|quiero|necesito|comprar(?:me)?|compro|pagar|pago|cuesta[n]?|vale[n]?|unos|unas|soles|además|también)\b/gi, " ").replace(/\s+/g, " ").trim().replace(/^(?:(?:de|del|a|al|en|por|para|el|la|los|las|y|con|una?)\s+)+/i, "").replace(/(?:\s+(?:de|del|a|al|en|por|para|el|la|y|con|es|son))+$/i, "").replace(/^./, c => c.toUpperCase()).slice(0, 60) || TIPOP[it.tipo]; o.items.push(it); ctxT = null;
+  } return o;
+}
+/* Plan en uso: el último que abriste, igual en todos tus celulares */
+const planEnUso = () => store.planes.reduce((m, p) => !m || (+p.uso || +p.creado || 0) > (+m.uso || +m.creado || 0) ? p : m, null);
+/* Cobros que pasaron desde que escribiste tu saldo: hay que sumarlos o confirmar que ya están */
+function cobrosDesde(plan) { if (!(+cfg.fijo > 0) || plan.saldo == null) return []; const t = today(), a = new Date(+plan.saldoTs || Date.now()), out = []; for (let d = addD(new Date(a.getFullYear(), a.getMonth(), a.getDate()), 1); d <= t && out.length < 6; d = addD(d, 1)) if (+cycleOf(d).s === +d) out.push(d); return out; }
+const proximaFecha = it => it.fecha && !it.hecho ? masMeses(parse(it.fecha), +it.hechas || 0) : null;
