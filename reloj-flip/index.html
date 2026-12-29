@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reloj Flip</title>
+<meta name="description" content="Reloj de paletas a pantalla completa con fecha, semana, alarmas y temporizador.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Reloj Flip">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#000000;
+  --card:#0a0a0a;
+  --digit:#909090;
+  --text:#6b6b6b;
+  --dim:#2c2c2c;
+  --ui:#141414;
+  --ui-2:#1c1c1c;
+  --ui-line:#262626;
+  --ui-text:#b0b0b0;
+  --ui-strong:#dedede;
+
+  --seam-pct:2.6;
+  --cal-w:clamp(150px, 11vw, 220px);
+  --edge:max(14px, 1.4vw);
+  --d1:240ms;
+  --d2:360ms;
+  --font:"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+}
+body{
+  --s:min(45.3vw, 64vh);
+  --gap:calc(var(--s) * .086);
+  --seam:max(3px, calc(var(--s) * var(--seam-pct) / 100));
+  --radius:calc(var(--s) * .062);
+}
+/* Con calendario visible, la tarjeta cede el espacio lateral justo para que nada se cruce */
+body.cal-on{--s:min(45.3vw, 64vh, calc((100vw - 2 * (var(--cal-w) + var(--edge) * 2)) / 2.086))}
+@media (orientation:portrait){ body, body.cal-on{ --s:min(78vw, 36vh); } }
+*{box-sizing:border-box;margin:0;padding:0}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;background:var(--bg);overflow:hidden}
+body{
+  font-family:var(--font);color:var(--digit);
+  -webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+body.idle{cursor:none}
+button,input{font:inherit;color:inherit}
+[hidden]{display:none !important}
+
+/* ---------- escenario ---------- */
+.stage{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform 4s ease-in-out}
+.clock{display:flex;gap:var(--gap)}
+@media (orientation:portrait){ .clock{flex-direction:column} }
+
+/* ---------- tarjeta de paletas ---------- */
+.card{position:relative;width:var(--s);height:var(--s);perspective:calc(var(--s) * 3.2)}
+.half{position:absolute;left:0;right:0;height:calc(50% - var(--seam) / 2);overflow:hidden;background:var(--card)}
+.half.top{top:0;border-radius:var(--radius) var(--radius) 0 0;transform-origin:50% calc(100% + var(--seam) / 2)}
+.half.bottom{bottom:0;border-radius:0 0 var(--radius) var(--radius);transform-origin:50% calc(var(--seam) / -2)}
+.inner{position:absolute;left:0;top:0;width:var(--s);height:var(--s)}
+.half.bottom .inner{top:calc((var(--s) + var(--seam)) / -2)}
+.num{
+  display:flex;justify-content:center;line-height:var(--s);
+  font-size:calc(var(--s) * 1.045);font-weight:700;font-variant-numeric:tabular-nums;
+  transform:scaleX(.85);
+}
+.num i{font-style:normal;margin:0 -.026em}
+.lbl{
+  position:absolute;left:6.2%;top:12.6%;
+  font-size:calc(var(--s) * .1);font-weight:700;line-height:1;
+  transform:scaleX(.9);transform-origin:left center;
+}
+.lbl.unit{top:4.2%;font-size:calc(var(--s) * .062);color:var(--text);transform:none}
+.flap{display:none;backface-visibility:hidden;-webkit-backface-visibility:hidden;z-index:2}
+.flap::after,.half.bottom.static::after{content:"";position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+.card.flipping .flap{display:block}
+.card.flipping .flap.top{animation:fall var(--d1) cubic-bezier(.55,.05,.85,.35) forwards}
+.card.flipping .flap.top::after{animation:shade-in var(--d1) ease-in forwards}
+.card.flipping .flap.bottom{transform:rotateX(90deg);animation:land var(--d2) cubic-bezier(.2,.7,.3,1) var(--d1) forwards}
+.card.flipping .flap.bottom::after{opacity:.55;animation:shade-out var(--d2) ease-out var(--d1) forwards}
+.card.flipping .half.bottom.static::after{animation:cover var(--d1) ease-in forwards}
+@keyframes fall{from{transform:rotateX(0)}to{transform:rotateX(-90deg)}}
+@keyframes land{0%{transform:rotateX(90deg)}72%{transform:rotateX(0)}86%{transform:rotateX(9deg)}100%{transform:rotateX(0)}}
+@keyframes shade-in{to{opacity:.6}}
+@keyframes shade-out{to{opacity:0}}
+@keyframes cover{to{opacity:.35}}
+
+/* ---------- pie ---------- */
+.foot{
+  width:calc(var(--s) * 2 + var(--gap));margin-top:calc(var(--s) * .07);
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline;gap:1.5em;
+  font-size:max(12px, calc(var(--s) * .043));color:var(--text);font-variant-numeric:tabular-nums;
+}
+@media (orientation:portrait){ .foot{width:var(--s);grid-template-columns:1fr;justify-items:center;gap:.7em;text-align:center} }
+.date{font-weight:700}
+.week{justify-self:end}
+.week b{font-weight:700;color:var(--digit)}
+@media (orientation:portrait){ .week{justify-self:center} }
+.days{display:flex;gap:.55em;list-style:none;font-weight:700;font-size:.82em}
+.days li{color:var(--dim);position:relative}
+.days li.today{color:var(--digit)}
+.days li.today::after{content:"";position:absolute;left:0;right:0;bottom:-.45em;height:max(2px,.12em);background:var(--digit);border-radius:1px}
+
+.status{
+  min-height:1.4em;margin-top:calc(var(--s) * .045);display:flex;gap:2.2em;justify-content:center;flex-wrap:wrap;
+  font-size:max(11px, calc(var(--s) * .034));color:var(--text);font-variant-numeric:tabular-nums;
+}
+.status button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;gap:.45em;color:inherit;padding:.15em .3em;border-radius:6px}
+.status button:hover{color:var(--digit)}
+.status svg{width:1em;height:1em;flex:none}
+.status .warn{color:#a58a5a}
+
+/* ---------- calendario del mes ---------- */
+.cal{
+  position:absolute;left:var(--edge);bottom:var(--edge);width:var(--cal-w);
+  font-size:calc(var(--cal-w) * .066);color:var(--text);font-variant-numeric:tabular-nums;
+  background:var(--card);border-radius:calc(var(--cal-w) * .06);padding:.85em .7em .6em;
+}
+body:not(.cal-on) .cal{display:none}
+@media (orientation:portrait){ .cal{display:none} }
+.cal-head{display:grid;grid-template-columns:1.6em 1fr 1.6em;align-items:center;margin-bottom:.45em}
+.cal-title{background:none;border:0;cursor:pointer;font-weight:700;font-size:1.08em;color:var(--text);padding:.1em 0;border-radius:4px}
+.cal-title::first-letter{text-transform:uppercase}
+.cal-title:hover{color:var(--digit)}
+.cal-nav{background:none;border:0;cursor:pointer;color:#4a4a4a;font-size:1.2em;line-height:1;padding:.15em 0;border-radius:4px}
+.cal-nav:hover{color:var(--digit)}
+body.idle .cal-nav{visibility:hidden}
+.cal table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
+.cal th{font-weight:700;font-size:.82em;color:#4a4a4a;padding-bottom:.45em}
+.cal th.wk,.cal td.wk{color:#2f2f2f;font-size:.78em;font-weight:700;width:1.9em}
+.cal tr.now td.wk{color:var(--digit)}
+.cal td{padding:.16em 0;position:relative}
+.cal td span{display:inline-block;min-width:1.85em;line-height:1.75em;border-radius:.4em}
+.cal td.we{color:#4c4c4c}
+.cal td.out{color:#232323}
+.cal td.today span{color:var(--digit);font-weight:700;box-shadow:inset 0 0 0 max(1px, .09em) var(--digit)}
+.cal td.al span::after{
+  content:"";position:absolute;left:50%;bottom:.1em;width:.26em;height:.26em;margin-left:-.13em;border-radius:50%;background:#7a7a7a;
+}
+.cal td.out.al span::after{background:#3a3a3a}
+.cal td.today.al span::after{bottom:.42em;background:var(--digit)}
+
+/* ---------- riel de controles ---------- */
+.rail{
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 16px);right:calc(env(safe-area-inset-right,0px) + 16px);
+  display:flex;flex-direction:column;gap:8px;z-index:10;transition:opacity .5s ease;
+}
+body.idle .rail{opacity:0;pointer-events:none}
+.btn{
+  width:44px;height:44px;border-radius:10px;border:1px solid var(--ui-line);
+  background:var(--ui);color:var(--digit);display:grid;place-items:center;cursor:pointer;position:relative;
+}
+.btn:hover,.btn[aria-expanded="true"]{background:var(--ui-2);color:var(--ui-strong)}
+.btn svg{width:20px;height:20px}
+.btn .dot{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--digit)}
+:focus-visible{outline:2px solid var(--digit);outline-offset:2px}
+
+/* ---------- paneles ---------- */
+.panel{
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 16px);right:calc(env(safe-area-inset-right,0px) + 72px);
+  width:min(340px, calc(100vw - 96px));max-height:calc(100vh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  overflow:auto;z-index:11;background:var(--ui);border:1px solid var(--ui-line);border-radius:14px;padding:16px;
+  font-size:14px;color:var(--ui-text);user-select:text;-webkit-user-select:text;
+}
+.panel h2{font-size:15px;font-weight:700;color:var(--ui-strong);margin-bottom:12px}
+.panel h3{font-size:13px;font-weight:700;color:var(--ui-strong);margin:16px 0 8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #1f1f1f;cursor:pointer}
+.row:first-of-type{border-top:0}
+.row input[type=checkbox]{position:absolute;opacity:0;pointer-events:none}
+.sw{flex:none;width:36px;height:20px;border-radius:10px;background:#2a2a2a;position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#6b6b6b;transition:transform .2s,background .2s}
+input:checked+.sw{background:#4a4a4a}
+input:checked+.sw::after{transform:translateX(16px);background:var(--ui-strong)}
+input[type=checkbox]:focus-visible+.sw{outline:2px solid var(--digit);outline-offset:2px}
+.range{display:block;padding:9px 0;border-top:1px solid #1f1f1f}
+.range span{display:flex;justify-content:space-between;margin-bottom:6px}
+.range output{color:var(--ui-strong);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:#9a9a9a}
+.field{
+  width:100%;background:#0c0c0c;border:1px solid var(--ui-line);border-radius:8px;padding:9px 10px;color:var(--ui-strong);
+  font-variant-numeric:tabular-nums;
+}
+.field:focus{outline:none;border-color:#5a5a5a}
+input[type=time].field{font-size:22px;font-weight:700;color-scheme:dark}
+.pill{
+  border:1px solid var(--ui-line);background:#0f0f0f;border-radius:8px;padding:7px 0;cursor:pointer;font-weight:700;font-size:13px;color:#7a7a7a;
+}
+.pill[aria-pressed="true"]{background:#3a3a3a;color:var(--ui-strong);border-color:#4a4a4a}
+.daypick{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0}
+.action{
+  width:100%;border:1px solid #4a4a4a;background:#2e2e2e;color:var(--ui-strong);border-radius:9px;padding:10px;font-weight:700;cursor:pointer;
+}
+.action:hover{background:#383838}
+.action.ghost{background:transparent;border-color:var(--ui-line);color:var(--ui-text)}
+.action:disabled{opacity:.4;cursor:default}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.hint{margin-top:10px;font-size:12px;line-height:1.5;color:#727272}
+.hint kbd{font-family:inherit;font-weight:700;color:var(--ui-text)}
+
+.alarms{list-style:none}
+.alarm{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #1f1f1f}
+.alarm .t{font-size:24px;font-weight:700;color:var(--ui-strong);font-variant-numeric:tabular-nums;line-height:1.1}
+.alarm.off .t{color:#555}
+.alarm .m{font-size:12px;color:#7a7a7a;margin-top:2px}
+.icon-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--ui-line);background:transparent;color:#7a7a7a;display:grid;place-items:center;cursor:pointer}
+.icon-btn:hover{color:var(--ui-strong);background:var(--ui-2)}
+.icon-btn svg{width:16px;height:16px}
+.empty{padding:12px 0;color:#6a6a6a;font-size:13px}
+
+.readout{font-size:44px;font-weight:700;text-align:center;color:var(--ui-strong);font-variant-numeric:tabular-nums;letter-spacing:-.01em;padding:4px 0 2px}
+.readout small{display:block;font-size:12px;font-weight:400;color:#727272;letter-spacing:0}
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.hms{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.hms label{font-size:11px;color:#727272;display:grid;gap:4px}
+.hms .field{text-align:center;font-size:18px;font-weight:700;padding:7px 4px}
+
+.diag{list-style:none;font-size:12.5px}
+.diag li{display:grid;grid-template-columns:18px 1fr;gap:6px;padding:4px 0;line-height:1.4}
+.diag .ok{color:#8fb38f}
+.diag .bad{color:#c08a6a}
+.diag .na{color:#777}
+
+/* ---------- aviso de alarma ---------- */
+.ring{
+  position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(0,0,0,.9);
+  padding:env(safe-area-inset-top,0px) 24px env(safe-area-inset-bottom,0px);
+}
+.ring-box{
+  width:min(560px, 100%);background:var(--card);border:2px solid #3a3a3a;border-radius:22px;padding:34px 28px;text-align:center;
+  animation:pulse 1s ease-in-out infinite alternate;
+}
+.ring-kind{font-size:15px;color:var(--text);font-weight:700}
+.ring-time{font-size:min(22vw, 120px);font-weight:700;color:var(--digit);line-height:1.05;font-variant-numeric:tabular-nums;transform:scaleX(.88)}
+.ring-label{font-size:20px;color:var(--ui-text);margin-top:4px;min-height:1.3em}
+.ring-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:26px}
+.ring-actions button{padding:16px;font-size:17px;border-radius:12px}
+@keyframes pulse{from{border-color:#2a2a2a;box-shadow:0 0 0 0 rgba(144,144,144,0)}to{border-color:#8a8a8a;box-shadow:0 0 60px 0 rgba(144,144,144,.18)}}
+
+@media (prefers-reduced-motion:reduce){ .stage{transition:none} .ring-box{animation:none;border-color:#8a8a8a} }
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <div class="clock" role="timer" aria-live="off" aria-label="Hora actual">
+    <div class="card" id="cardL"></div>
+    <div class="card" id="cardR"></div>
+  </div>
+  <footer class="foot">
+    <p class="date" id="date"></p>
+    <ol class="days" id="days" aria-label="Días de la semana"></ol>
+    <p class="week" id="week"></p>
+  </footer>
+  <div class="status" id="status" aria-live="polite"></div>
+  <aside class="cal" id="cal" aria-label="Calendario del mes">
+    <div class="cal-head">
+      <button class="cal-nav" id="calPrev" aria-label="Mes anterior">‹</button>
+      <button class="cal-title" id="calTitle" title="Volver al mes actual"></button>
+      <button class="cal-nav" id="calNext" aria-label="Mes siguiente">›</button>
+    </div>
+    <table>
+      <thead><tr><th class="wk" title="Semana">S</th><th>Lu</th><th>Ma</th><th>Mi</th><th>Ju</th><th>Vi</th><th>Sá</th><th>Do</th></tr></thead>
+      <tbody id="calBody"></tbody>
+    </table>
+  </aside>
+</main>
+
+<nav class="rail" aria-label="Controles">
+  <button class="btn" id="btnFs" title="Pantalla completa (F)" aria-label="Pantalla completa">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button class="btn" data-panel="pAlarm" title="Alarmas (A)" aria-label="Alarmas" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4 3 6M19 4l2 2"/></svg>
+    <span class="dot" id="alarmDot" hidden></span>
+  </button>
+  <button class="btn" data-panel="pTimer" title="Temporizador (T)" aria-label="Temporizador" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg>
+    <span class="dot" id="timerDot" hidden></span>
+  </button>
+  <button class="btn" data-panel="pCfg" title="Ajustes" aria-label="Ajustes" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  </button>
+  <button class="btn" id="btnInstall" title="Instalar app" aria-label="Instalar app" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+  </button>
+</nav>
+
+<!-- Alarmas -->
+<section class="panel" id="pAlarm" aria-label="Alarmas" hidden>
+  <h2>Alarmas</h2>
+  <input type="time" class="field" id="aTime" aria-label="Hora de la alarma" required>
+  <input type="text" class="field" id="aLabel" placeholder="Nombre (opcional)" maxlength="40" style="margin-top:8px">
+  <div class="daypick" id="aDays" role="group" aria-label="Repetir"></div>
+  <button class="action" id="aAdd">Agregar alarma</button>
+  <p class="hint" id="aDaysHint">Sin días marcados suena una sola vez.</p>
+  <h3>Programadas</h3>
+  <ul class="alarms" id="aList"></ul>
+  <div class="actions">
+    <button class="action ghost" id="aTest">Probar sonido</button>
+    <button class="action ghost" id="aNotify">Activar avisos</button>
+  </div>
+  <p class="hint">Suenan mientras la app esté abierta, aunque esté minimizada o detrás de otras ventanas. Si la cierras, no suenan. Desactiva la suspensión del equipo para alarmas largas.</p>
+</section>
+
+<!-- Temporizador -->
+<section class="panel" id="pTimer" aria-label="Temporizador" hidden>
+  <h2>Temporizador</h2>
+  <p class="readout" id="tRead">05:00<small id="tEnds">Listo para iniciar</small></p>
+  <div class="presets" id="tPresets"></div>
+  <div class="hms">
+    <label>Horas<input type="number" class="field" id="tH" min="0" max="23" value="0" inputmode="numeric"></label>
+    <label>Minutos<input type="number" class="field" id="tM" min="0" max="59" value="5" inputmode="numeric"></label>
+    <label>Segundos<input type="number" class="field" id="tS" min="0" max="59" value="0" inputmode="numeric"></label>
+  </div>
+  <div class="actions">
+    <button class="action" id="tGo">Iniciar</button>
+    <button class="action ghost" id="tReset">Reiniciar</button>
+  </div>
+  <label class="row" style="margin-top:8px">Mostrar en las tarjetas<input type="checkbox" id="tView" checked><span class="sw"></span></label>
+  <p class="hint">Con el temporizador en marcha, <kbd>T</kbd> alterna entre la cuenta regresiva y la hora.</p>
+</section>
+
+<!-- Ajustes -->
+<section class="panel" id="pCfg" aria-label="Ajustes" hidden>
+  <h2>Ajustes</h2>
+  <label class="row">Formato 24 horas<input type="checkbox" id="opt24"><span class="sw"></span></label>
+  <label class="row">Sonido de paleta<input type="checkbox" id="optSound"><span class="sw"></span></label>
+  <label class="row">Proteger pantalla (mover levemente)<input type="checkbox" id="optShift"><span class="sw"></span></label>
+  <label class="row">Pantalla completa al primer clic<input type="checkbox" id="optAutoFs"><span class="sw"></span></label>
+  <label class="row">Calendario del mes<input type="checkbox" id="optCal"><span class="sw"></span></label>
+  <label class="row">Vibración al tocar<input type="checkbox" id="optHaptic"><span class="sw"></span></label>
+  <label class="range"><span>Grosor de la línea divisoria <output id="seamOut"></output></span><input type="range" id="optSeam" min="1" max="6" step="0.2"></label>
+  <label class="range"><span>Volumen de alarma <output id="volOut"></output></span><input type="range" id="optVol" min="0.1" max="1" step="0.05"></label>
+  <p class="hint" id="wakeInfo"></p>
+  <h3>Instalación</h3>
+  <button class="action" id="cfgInstall" hidden>Instalar Reloj Flip</button>
+  <ul class="diag" id="diag"></ul>
+  <p class="hint" id="diagHint"></p>
+  <p class="hint"><kbd>F</kbd> pantalla completa · <kbd>A</kbd> alarmas · <kbd>T</kbd> temporizador · <kbd>C</kbd> calendario · <kbd>H</kbd> 12/24 h · <kbd>S</kbd> sonido de paleta</p>
+</section>
+
+<!-- Aviso -->
+<div class="ring" id="ring" role="alertdialog" aria-modal="true" aria-labelledby="ringLabel" hidden>
+  <div class="ring-box">
+    <p class="ring-kind" id="ringKind">Alarma</p>
+    <p class="ring-time" id="ringTime">0:00</p>
+    <p class="ring-label" id="ringLabel"></p>
+    <div class="ring-actions">
+      <button class="action ghost" id="ringSnooze">Posponer 5 min</button>
+      <button class="action" id="ringStop">Detener</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  /* =========================================================
+     Repositorio (IndexedDB, con respaldo en localStorage)
+     ========================================================= */
+  const Repo = (() => {
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('reloj-flip', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction('kv', mode);
+        const req = fn(t.objectStore('kv'));
+        t.oncomplete = () => res(req ? req.result : undefined);
+        t.onerror = () => rej(t.error);
+      });
+    };
+    const lsGet = k => { try { return JSON.parse(localStorage.getItem('rf:' + k)); } catch (e) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem('rf:' + k, JSON.stringify(v)); } catch (e) {} };
+    return {
+      get: k => tx('readonly', s => s.get(k)).then(v => v ?? lsGet(k)).catch(() => lsGet(k)),
+      set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => lsSet(k, v))
+    };
+  })();
+
+  /* =========================================================
+     Estado
+     ========================================================= */
+  const DEF = { h24:false, sound:false, shift:true, autoFs:true, haptic:true, seam:2.6, vol:0.8, cal:true };
+  let cfg = { ...DEF };
+  let alarms = [];              // {id, time:'HH:MM', label, days:[0..6 lunes=0], enabled, snoozeUntil, }
+  let tmr = { dur:300000, endAt:null, left:null, view:true };
+  const saveCfg = () => Repo.set('cfg', cfg);
+  const saveAlarms = () => Repo.set('alarms', alarms);
+  const saveTimer = () => Repo.set('timer', tmr);
+
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const isInstalled = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+
+  /* =========================================================
+     Tarjetas de paletas
+     ========================================================= */
+  function buildCard(el){
+    el.innerHTML = ['top static','bottom static','top flap','bottom flap'].map(c => `<div class="half ${c}"><div class="inner"></div></div>`).join('');
+    const q = s => el.querySelector(s + ' .inner');
+    const card = { el, current:null, sTop:q('.top.static'), sBot:q('.bottom.static'), fTop:q('.top.flap'), fBot:q('.bottom.flap') };
+    el.querySelector('.bottom.flap').addEventListener('animationend', e => {
+      if (e.animationName === 'land'){ card.sBot.innerHTML = card.current; el.classList.remove('flipping'); }
+    });
+    return card;
+  }
+  function setCard(card, html, animate){
+    if (html === card.current) return false;
+    const old = card.current;
+    card.current = html;
+    if (!animate || old === null || reduceMotion.matches || document.hidden){
+      card.sTop.innerHTML = card.sBot.innerHTML = html;
+      card.el.classList.remove('flipping');
+      return false;
+    }
+    card.el.classList.remove('flipping');
+    card.sTop.innerHTML = html; card.sBot.innerHTML = old;
+    card.fTop.innerHTML = old;  card.fBot.innerHTML = html;
+    void card.el.offsetWidth;
+    card.el.classList.add('flipping');
+    return true;
+  }
+  const L = buildCard($('cardL')), R = buildCard($('cardR'));
+  const D = t => [...t].map(c => `<i>${c}</i>`).join('');
+  const face = (digits, label, unit) => (label ? `<span class="lbl${unit ? ' unit' : ''}">${label}</span>` : '') + `<span class="num">${D(digits)}</span>`;
+  const pad = n => String(n).padStart(2, '0');
+
+  /* =========================================================
+     Fecha y semana
+     ========================================================= */
+  const DIAS = ['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
+  const DIAS_LARGO = ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+  const fmtFecha = new Intl.DateTimeFormat('es-PE', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  $('days').innerHTML = DIAS.map(d => `<li>${d}</li>`).join('');
+  const dayIdx = d => (d.getDay() + 6) % 7;
+  function isoWeek(d){
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+    const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return { week: Math.ceil(((t - y0) / 864e5 + 1) / 7), year: t.getUTCFullYear() };
+  }
+  let lastDay = '';
+  function renderFooter(now){
+    const key = now.toDateString();
+    if (key === lastDay) return;
+    lastDay = key;
+    const f = fmtFecha.format(now).replace(',', '');
+    $('date').textContent = f.charAt(0).toUpperCase() + f.slice(1);
+    [...$('days').children].forEach((li, i) => li.classList.toggle('today', i === dayIdx(now)));
+    const { week, year } = isoWeek(now);
+    $('week').innerHTML = `Semana <b>${week}</b> de ${isoWeek(new Date(year, 11, 28)).week}`;
+    if (typeof renderCal === 'function') renderCal();
+  }
+  const fmtHM = (h, m) => cfg.h24 ? `${pad(h)}:${pad(m)}` : `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
+  const fmtDur = ms => {
+    const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  };
+
+  /* =========================================================
+     Audio: paleta, alarma (un solo AudioContext)
+     ========================================================= */
+  let ac = null, master = null;
+  function audio(){
+    if (!ac){
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      ac = new C(); master = ac.createGain(); master.connect(ac.destination);
+    }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    return ac;
+  }
+  const audioReady = () => ac && ac.state === 'running';
+  function clack(){
+    if (!cfg.sound || !audioReady()) return;
+    const tap = (delay, gain, freq) => {
+      const len = Math.floor(ac.sampleRate * 0.03), buf = ac.createBuffer(1, len, ac.sampleRate), ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+      const src = ac.createBufferSource(); src.buffer = buf;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.2;
+      const g = ac.createGain(); g.gain.value = gain;
+      src.connect(bp).connect(g).connect(ac.destination);
+      src.start(ac.currentTime + delay);
+    };
+    tap(0, 0.3, 2600); tap(0.25, 0.5, 1700);
+  }
+  function beeps(level){
+    if (!audio()) return;
+    master.gain.value = cfg.vol;
+    const t0 = ac.currentTime;
+    [0, 0.17, 0.34].forEach((d, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square'; o.frequency.value = i === 1 ? 1046 : 880;
+      g.gain.setValueAtTime(0, t0 + d);
+      g.gain.linearRampToValueAtTime(0.22 * level, t0 + d + 0.01);
+      g.gain.setValueAtTime(0.22 * level, t0 + d + 0.11);
+      g.gain.linearRampToValueAtTime(0, t0 + d + 0.13);
+      o.connect(g).connect(master); o.start(t0 + d); o.stop(t0 + d + 0.15);
+    });
+  }
+  const unlock = () => { audio(); renderStatus(); };
+  addEventListener('pointerdown', unlock, { passive:true });
+  addEventListener('keydown', unlock);
+
+  /* =========================================================
+     Aviso de alarma / fin de temporizador
+     ========================================================= */
+  let ring = null, ringTimer = null;
+  function startRing(kind, title, alarmId){
+    ring = { kind, alarmId, started: Date.now() };
+    const now = new Date();
+    $('ringKind').textContent = kind === 'timer' ? 'Temporizador' : 'Alarma';
+    $('ringTime').textContent = kind === 'timer' ? '00:00' : fmtHM(now.getHours(), now.getMinutes());
+    $('ringLabel').textContent = title || (kind === 'timer' ? 'Tiempo cumplido' : '');
+    $('ringSnooze').textContent = kind === 'timer' ? 'Sumar 1 min' : 'Posponer 5 min';
+    $('ring').hidden = false;
+    closePanels();
+    $('ringStop').focus();
+    clearInterval(ringTimer);
+    const tick = () => {
+      const el = Date.now() - ring.started;
+      if (el > 10 * 60e3){ stopRing(); return; }            // corta solo a los 10 min
+      beeps(Math.min(1, 0.35 + el / 30000));
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    };
+    tick(); ringTimer = setInterval(tick, 1000);
+    notify(kind === 'timer' ? 'Temporizador terminado' : 'Alarma ' + fmtHM(now.getHours(), now.getMinutes()), title || '');
+  }
+  function stopRing(){
+    clearInterval(ringTimer); ring = null; $('ring').hidden = true;
+    if (navigator.vibrate) navigator.vibrate(0);
+  }
+  $('ringStop').addEventListener('click', stopRing);
+  $('ringSnooze').addEventListener('click', () => {
+    if (!ring) return;
+    if (ring.kind === 'timer'){ tmr.endAt = Date.now() + 60000; tmr.left = null; tmr.view = true; saveTimer(); }
+    else {
+      const a = alarms.find(x => x.id === ring.alarmId);
+      if (a){ a.enabled = true; a.snoozeUntil = Date.now() + 5 * 60e3; saveAlarms(); renderAlarms(); }
+    }
+    stopRing(); render(true);
+  });
+  async function notify(title, body){
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const opts = { body, tag:'reloj-flip', renotify:true, requireInteraction:true, icon:'icons/icon-192.png' };
+      if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+    } catch (e) {}
+  }
+
+  /* =========================================================
+     Alarmas
+     ========================================================= */
+  const parseHM = s => s.split(':').map(Number);
+  function nextOccurrence(a, from){
+    if (a.snoozeUntil) return a.snoozeUntil;
+    const [h, m] = parseHM(a.time);
+    for (let i = 0; i < 8; i++){
+      const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i, h, m);
+      if (d > from && (!a.days.length || a.days.includes(dayIdx(d)))) return d.getTime();
+    }
+    return null;
+  }
+  let lastCheck = Date.now();
+  function checkAlarms(nowMs){
+    const prev = lastCheck; lastCheck = nowMs;
+    let changed = false;
+    for (const a of alarms){
+      if (!a.enabled) continue;
+      if (a.snoozeUntil){
+        if (a.snoozeUntil <= nowMs){
+          a.snoozeUntil = null; if (!a.days.length) a.enabled = false;
+          startRing('alarm', a.label, a.id); changed = true;
+        }
+        continue;
+      }
+      const [h, m] = parseHM(a.time);
+      for (const base of [nowMs, nowMs - 864e5]){
+        const b = new Date(base);
+        const t = new Date(b.getFullYear(), b.getMonth(), b.getDate(), h, m).getTime();
+        // Ventana entre el chequeo anterior y ahora: resiste pestañas en segundo plano
+        if (t > prev && t <= nowMs && nowMs - t < 15 * 60e3 && (!a.days.length || a.days.includes(dayIdx(new Date(t))))){
+          if (!a.days.length) a.enabled = false;
+          startRing('alarm', a.label, a.id); changed = true;
+          break;
+        }
+      }
+    }
+    if (changed){ saveAlarms(); renderAlarms(); }
+  }
+  function daysText(days){
+    if (!days.length) return 'Una vez';
+    if (days.length === 7) return 'Todos los días';
+    const s = [...days].sort().join('');
+    if (s === '01234') return 'Lunes a viernes';
+    if (s === '56') return 'Fines de semana';
+    return [...days].sort().map(i => DIAS[i]).join(' ');
+  }
+  function nextAlarm(){
+    const now = new Date();
+    let best = null;
+    for (const a of alarms){
+      if (!a.enabled) continue;
+      const t = nextOccurrence(a, now);
+      if (t && (!best || t < best.t)) best = { a, t };
+    }
+    return best;
+  }
+  function whenText(t){
+    const d = new Date(t), now = new Date();
+    const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+    const hm = fmtHM(d.getHours(), d.getMinutes());
+    return diff === 0 ? hm : diff === 1 ? `${hm} mañana` : `${hm} el ${DIAS_LARGO[dayIdx(d)]}`;
+  }
+
+  const pickDays = new Set();
+  $('aDays').innerHTML = DIAS.map((d, i) => `<button type="button" class="pill" data-d="${i}" aria-pressed="false" aria-label="${DIAS_LARGO[i]}">${d}</button>`).join('');
+  $('aDays').addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'); if (!b) return;
+    const i = +b.dataset.d;
+    pickDays.has(i) ? pickDays.delete(i) : pickDays.add(i);
+    b.setAttribute('aria-pressed', pickDays.has(i));
+    $('aDaysHint').textContent = pickDays.size ? `Se repite: ${daysText([...pickDays])}.` : 'Sin días marcados suena una sola vez.';
+  });
+  $('aAdd').addEventListener('click', () => {
+    const time = $('aTime').value;
+    if (!time){ $('aTime').focus(); $('aDaysHint').textContent = 'Elige la hora de la alarma.'; return; }
+    alarms.push({ id: Date.now().toString(36), time, label: $('aLabel').value.trim(), days: [...pickDays].sort(), enabled: true, snoozeUntil: null });
+    alarms.sort((a, b) => a.time.localeCompare(b.time));
+    saveAlarms(); renderAlarms();
+    $('aLabel').value = ''; pickDays.clear();
+    [...$('aDays').children].forEach(b => b.setAttribute('aria-pressed', 'false'));
+    const n = nextAlarm();
+    $('aDaysHint').textContent = n ? `Próxima: ${whenText(n.t)}.` : '';
+    askNotify();
+  });
+  function renderAlarms(){
+    const ul = $('aList');
+    if (!alarms.length){ ul.innerHTML = '<li class="empty">Aún no tienes alarmas. Elige una hora y agrégala.</li>'; }
+    else ul.innerHTML = alarms.map(a => {
+      const [h, m] = parseHM(a.time);
+      const meta = [a.label && esc(a.label), daysText(a.days), a.snoozeUntil ? 'pospuesta' : ''].filter(Boolean).join(' · ');
+      return `<li class="alarm ${a.enabled ? '' : 'off'}" data-id="${a.id}">
+        <div><div class="t">${fmtHM(h, m)}</div><div class="m">${meta}</div></div>
+        <label class="row" style="border:0;padding:0" aria-label="Activar alarma"><input type="checkbox" data-act="toggle" ${a.enabled ? 'checked' : ''}><span class="sw"></span></label>
+        <button class="icon-btn" data-act="del" aria-label="Eliminar alarma"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>
+      </li>`;
+    }).join('');
+    $('alarmDot').hidden = !alarms.some(a => a.enabled);
+    renderStatus();
+    renderCal();
+  }
+  $('aList').addEventListener('change', e => {
+    if (e.target.dataset.act !== 'toggle') return;
+    const a = alarms.find(x => x.id === e.target.closest('[data-id]').dataset.id);
+    a.enabled = e.target.checked; a.snoozeUntil = null;
+    saveAlarms(); renderAlarms();
+  });
+  $('aList').addEventListener('click', e => {
+    const b = e.target.closest('[data-act="del"]'); if (!b) return;
+    alarms = alarms.filter(x => x.id !== b.closest('[data-id]').dataset.id);
+    saveAlarms(); renderAlarms();
+  });
+  $('aTest').addEventListener('click', () => { audio(); beeps(1); setTimeout(() => beeps(1), 1000); });
+  function askNotify(){
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(updNotifyBtn);
+  }
+  function updNotifyBtn(){
+    const b = $('aNotify');
+    if (!('Notification' in window)){ b.hidden = true; return; }
+    const p = Notification.permission;
+    b.disabled = p !== 'default';
+    b.textContent = p === 'granted' ? 'Avisos activos' : p === 'denied' ? 'Avisos bloqueados' : 'Activar avisos';
+  }
+  $('aNotify').addEventListener('click', askNotify);
+
+  /* =========================================================
+     Temporizador
+     ========================================================= */
+  const tActive = () => !!(tmr.endAt || tmr.left);
+  const tRemaining = () => tmr.endAt ? Math.max(0, tmr.endAt - Date.now()) : (tmr.left ?? tmr.dur);
+  const PRESETS = [1, 3, 5, 10, 15, 20, 30, 60];
+  $('tPresets').innerHTML = PRESETS.map(p => `<button type="button" class="pill" data-min="${p}">${p < 60 ? p + ' min' : '1 h'}</button>`).join('');
+  $('tPresets').addEventListener('click', e => {
+    const b = e.target.closest('[data-min]'); if (!b) return;
+    const ms = +b.dataset.min * 60000;
+    tmr = { ...tmr, dur: ms, endAt: Date.now() + ms, left: null, view: $('tView').checked };
+    syncHMS(); saveTimer(); renderTimer(); render(true);
+  });
+  function syncHMS(){
+    const t = Math.round(tmr.dur / 1000);
+    $('tH').value = Math.floor(t / 3600); $('tM').value = Math.floor(t % 3600 / 60); $('tS').value = t % 60;
+  }
+  function readHMS(){
+    const v = id => Math.max(0, Math.floor(+$(id).value || 0));
+    return (Math.min(v('tH'), 23) * 3600 + Math.min(v('tM'), 59) * 60 + Math.min(v('tS'), 59)) * 1000;
+  }
+  ['tH','tM','tS'].forEach(id => $(id).addEventListener('input', () => {
+    if (tActive()) return;
+    tmr.dur = readHMS(); saveTimer(); renderTimer();
+  }));
+  $('tGo').addEventListener('click', () => {
+    if (tmr.endAt){ tmr.left = tmr.endAt - Date.now(); tmr.endAt = null; }          // pausar
+    else if (tmr.left){ tmr.endAt = Date.now() + tmr.left; tmr.left = null; }        // reanudar
+    else {
+      const ms = readHMS();
+      if (!ms){ $('tEnds').textContent = 'Indica una duración mayor a cero.'; return; }
+      tmr.dur = ms; tmr.endAt = Date.now() + ms; tmr.view = $('tView').checked;
+    }
+    saveTimer(); renderTimer(); render(true);
+  });
+  $('tReset').addEventListener('click', () => { tmr.endAt = null; tmr.left = null; saveTimer(); renderTimer(); render(true); });
+  $('tView').addEventListener('change', e => { tmr.view = e.target.checked; saveTimer(); render(true); });
+  function renderTimer(){
+    const rem = tRemaining();
+    $('tRead').firstChild.nodeValue = fmtDur(rem);
+    const e = $('tEnds');
+    if (tmr.endAt){ const d = new Date(tmr.endAt); e.textContent = `Termina a las ${fmtHM(d.getHours(), d.getMinutes())}`; }
+    else if (tmr.left) e.textContent = 'En pausa';
+    else e.textContent = 'Listo para iniciar';
+    $('tGo').textContent = tmr.endAt ? 'Pausar' : tmr.left ? 'Reanudar' : 'Iniciar';
+    $('timerDot').hidden = !tActive();
+    ['tH','tM','tS'].forEach(id => $(id).disabled = tActive());
+    $('tView').checked = tmr.view;
+  }
+
+  /* =========================================================
+     Calendario del mes
+     ========================================================= */
+  const fmtMes = new Intl.DateTimeFormat('es-PE', { month:'long', year:'numeric' });
+  let calView = null;            // {y, m} cuando navegas a otro mes
+  let calBack = null;
+  const ymd = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  function alarmMarks(y, m){
+    // Días del mes con alarmas pendientes (de hoy en adelante) y sus horas
+    const marks = new Map(), now = new Date();
+    const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const put = (d, txt) => { const k = ymd(d); marks.set(k, [...(marks.get(k) || []), txt]); };
+    const first = new Date(y, m, 1 - 7), last = new Date(y, m + 1, 7);
+    for (const a of alarms){
+      if (!a.enabled) continue;
+      const [h, mi] = parseHM(a.time), label = fmtHM(h, mi) + (a.label ? ' ' + a.label : '');
+      if (a.snoozeUntil){ put(new Date(a.snoozeUntil), label + ' (pospuesta)'); continue; }
+      if (!a.days.length){ const t = nextOccurrence(a, now); if (t) put(new Date(t), label); continue; }
+      for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)){
+        if (d >= today0 && a.days.includes(dayIdx(d))) put(new Date(d), label);
+      }
+    }
+    return marks;
+  }
+  function renderCal(){
+    if (!cfg.cal) return;
+    const now = new Date();
+    const y = calView ? calView.y : now.getFullYear(), m = calView ? calView.m : now.getMonth();
+    $('calTitle').textContent = fmtMes.format(new Date(y, m, 1)).replace(' de ', ' ');
+    const start = new Date(y, m, 1 - dayIdx(new Date(y, m, 1)));   // lunes de la primera fila
+    const marks = alarmMarks(y, m), todayKey = ymd(now), nowWeek = isoWeek(now).week + '-' + isoWeek(now).year;
+    let html = '';
+    for (let r = 0; r < 6; r++){
+      const monday = new Date(start.getFullYear(), start.getMonth(), start.getDate() + r * 7);
+      const iw = isoWeek(monday);
+      html += `<tr class="${iw.week + '-' + iw.year === nowWeek ? 'now' : ''}"><td class="wk">${iw.week}</td>`;
+      for (let c = 0; c < 7; c++){
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + c);
+        const k = ymd(d), al = marks.get(k);
+        const cls = [d.getMonth() !== m && 'out', c > 4 && 'we', k === todayKey && 'today', al && 'al'].filter(Boolean).join(' ');
+        html += `<td class="${cls}"${al ? ` title="${esc(al.join(', '))}"` : ''}><span>${d.getDate()}</span></td>`;
+      }
+      html += '</tr>';
+    }
+    $('calBody').innerHTML = html;
+  }
+  function calMove(step){
+    const now = new Date(), base = calView || { y: now.getFullYear(), m: now.getMonth() };
+    const d = new Date(base.y, base.m + step, 1);
+    calView = (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) ? null : { y: d.getFullYear(), m: d.getMonth() };
+    renderCal();
+    clearTimeout(calBack);
+    if (calView) calBack = setTimeout(() => { calView = null; renderCal(); }, 60000);   // regresa solo al mes actual
+  }
+  $('calPrev').addEventListener('click', e => { e.stopPropagation(); calMove(-1); });
+  $('calNext').addEventListener('click', e => { e.stopPropagation(); calMove(1); });
+  $('calTitle').addEventListener('click', e => { e.stopPropagation(); calView = null; renderCal(); });
+  function applyCal(){ document.body.classList.toggle('cal-on', !!cfg.cal); renderCal(); }
+
+  /* =========================================================
+     Línea de estado (próxima alarma, temporizador, avisos)
+     ========================================================= */
+  const ICON = {
+    bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4 3 6M19 4l2 2"/></svg>',
+    sand:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg>',
+    clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    mute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></svg>'
+  };
+  let statusKey = '';
+  function renderStatus(){
+    const parts = [];
+    const now = new Date();
+    const timerOnCards = tActive() && tmr.view;
+    if (timerOnCards) parts.push(`<button data-st="view">${ICON.clock}${fmtHM(now.getHours(), now.getMinutes())}</button>`);
+    else if (tActive()) parts.push(`<button data-st="view">${ICON.sand}${fmtDur(tRemaining())}${tmr.left ? ' en pausa' : ''}</button>`);
+    if (timerOnCards && tmr.left) parts.push(`<button data-st="timer">${ICON.sand}En pausa</button>`);
+    const n = nextAlarm();
+    if (n) parts.push(`<button data-st="alarm">${ICON.bell}${whenText(n.t)}${n.a.label ? ', ' + esc(n.a.label) : ''}</button>`);
+    if ((n || tActive()) && !audioReady()) parts.push(`<button data-st="unlock" class="warn">${ICON.mute}Haz clic una vez para habilitar el sonido</button>`);
+    const html = parts.join('');
+    if (html !== statusKey){ statusKey = html; $('status').innerHTML = html; }
+  }
+  $('status').addEventListener('click', e => {
+    const b = e.target.closest('[data-st]'); if (!b) return;
+    e.stopPropagation();
+    const k = b.dataset.st;
+    if (k === 'view'){ tmr.view = !tmr.view; saveTimer(); renderTimer(); render(true); }
+    else if (k === 'alarm') openPanel('pAlarm');
+    else if (k === 'timer') openPanel('pTimer');
+    else unlock();
+  });
+
+  /* =========================================================
+     Render principal
+     ========================================================= */
+  function render(animate){
+    const now = new Date();
+    let l, r;
+    if (tActive() && tmr.view){
+      const t = Math.ceil(tRemaining() / 1000);
+      if (t >= 3600){ l = face(pad(Math.floor(t / 3600)), 'horas', 1); r = face(pad(Math.floor(t % 3600 / 60)), 'minutos', 1); }
+      else { l = face(pad(Math.floor(t / 60)), 'minutos', 1); r = face(pad(t % 60), 'segundos', 1); }
+    } else {
+      const h = now.getHours(), m = now.getMinutes();
+      l = cfg.h24 ? face(pad(h)) : face(String(h % 12 || 12), h < 12 ? 'AM' : 'PM');
+      r = face(pad(m));
+    }
+    const flippedR = setCard(R, r, animate);
+    const flippedL = setCard(L, l, animate);
+    if (flippedR || flippedL){ clack(); if (!(tActive() && tmr.view)) shift(); }
+    renderFooter(now);
+    renderStatus();
+  }
+
+  function tick(){
+    const nowMs = Date.now();
+    if (tmr.endAt && nowMs >= tmr.endAt){
+      tmr.endAt = null; tmr.left = null; saveTimer(); renderTimer();
+      startRing('timer', 'Tiempo cumplido');
+    }
+    checkAlarms(nowMs);
+    render(true);
+    if (!$('pTimer').hidden) renderTimer();
+  }
+  setInterval(tick, 250);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden){ tick(); lockWake(); } });
+
+  /* ---------- protección de pantalla ---------- */
+  const stage = $('stage');
+  function shift(){
+    if (!cfg.shift){ stage.style.transform = ''; return; }
+    const r = Math.min(innerWidth, innerHeight) * 0.006;
+    stage.style.transform = `translate(${((Math.random() * 2 - 1) * r).toFixed(1)}px, ${((Math.random() * 2 - 1) * r).toFixed(1)}px)`;
+  }
+
+  /* ---------- pantalla siempre encendida ---------- */
+  let wakeLock = null;
+  async function lockWake(){
+    const info = $('wakeInfo');
+    if (!('wakeLock' in navigator)){ info.textContent = 'Tu navegador no puede mantener la pantalla encendida. Ajusta la suspensión en la configuración de energía de Windows.'; return; }
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      info.textContent = 'Pantalla siempre encendida mientras el reloj esté visible.';
+      wakeLock.addEventListener('release', () => { info.textContent = 'La pantalla puede apagarse. Haz clic en el reloj para reactivar.'; });
+    } catch (e) { info.textContent = 'La pantalla puede apagarse. Haz clic en el reloj para reactivar.'; }
+  }
+  lockWake();
+
+  /* ---------- pantalla completa ---------- */
+  const fsOn = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function toggleFs(){
+    const d = document, el = d.documentElement;
+    try {
+      if (fsOn()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      else (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI:'hide' });
+    } catch (e) {}
+  }
+  let autoFsDone = false;
+  addEventListener('pointerdown', e => {
+    if (!wakeLock || wakeLock.released) lockWake();
+    if (cfg.autoFs && isInstalled() && !autoFsDone && !fsOn() && !e.target.closest('.rail,.panel,.ring')){ autoFsDone = true; toggleFs(); }
+  });
+
+  /* =========================================================
+     Paneles y ajustes
+     ========================================================= */
+  const panels = ['pAlarm','pTimer','pCfg'];
+  function openPanel(id){
+    panels.forEach(p => {
+      const open = p === id && $(p).hidden;
+      $(p).hidden = !open;
+      document.querySelector(`[data-panel="${p}"]`).setAttribute('aria-expanded', open);
+    });
+    if (id === 'pCfg' && !$('pCfg').hidden) runDiag();
+    if (id === 'pTimer') renderTimer();
+    if (id === 'pAlarm' && !$('pAlarm').hidden && !$('aTime').value){
+      const d = new Date(Date.now() + 60e3); $('aTime').value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    wake();
+  }
+  const closePanels = () => panels.forEach(p => { $(p).hidden = true; document.querySelector(`[data-panel="${p}"]`).setAttribute('aria-expanded', false); });
+  const anyPanelOpen = () => panels.some(p => !$(p).hidden);
+  document.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openPanel(b.dataset.panel); }));
+  document.querySelectorAll('.panel').forEach(p => p.addEventListener('click', e => e.stopPropagation()));
+  stage.addEventListener('click', closePanels);
+  stage.addEventListener('dblclick', e => { if (!e.target.closest('.status,.cal')) toggleFs(); });
+  $('btnFs').addEventListener('click', toggleFs);
+
+  const bindChk = (id, k, after) => {
+    const el = $(id);
+    el.addEventListener('change', () => { cfg[k] = el.checked; saveCfg(); after && after(); });
+    return el;
+  };
+  bindChk('opt24', 'h24', () => { render(true); renderAlarms(); renderTimer(); });
+  bindChk('optSound', 'sound', () => { audio(); clack(); });
+  bindChk('optShift', 'shift', shift);
+  bindChk('optAutoFs', 'autoFs');
+  bindChk('optHaptic', 'haptic');
+  bindChk('optCal', 'cal', applyCal);
+  function applySeam(){ document.documentElement.style.setProperty('--seam-pct', cfg.seam); $('seamOut').textContent = cfg.seam.toFixed(1) + ' %'; }
+  $('optSeam').addEventListener('input', e => { cfg.seam = +e.target.value; applySeam(); saveCfg(); });
+  $('optVol').addEventListener('input', e => { cfg.vol = +e.target.value; $('volOut').textContent = Math.round(cfg.vol * 100) + ' %'; saveCfg(); });
+  $('optVol').addEventListener('change', () => beeps(1));
+  function applyCfgToUI(){
+    $('opt24').checked = cfg.h24; $('optSound').checked = cfg.sound; $('optShift').checked = cfg.shift;
+    $('optAutoFs').checked = cfg.autoFs; $('optHaptic').checked = cfg.haptic; $('optCal').checked = cfg.cal;
+    $('optSeam').value = cfg.seam; $('optVol').value = cfg.vol;
+    $('volOut').textContent = Math.round(cfg.vol * 100) + ' %';
+    applySeam();
+    applyCal();
+  }
+
+  /* ---------- vibración al tocar (móviles) ---------- */
+  const haptic = ms => { if (cfg.haptic && navigator.vibrate) navigator.vibrate(ms); };
+  addEventListener('pointerdown', e => { if (e.target.closest('button,.row,input[type=range]')) haptic(10); }, { passive:true });
+  addEventListener('input', e => { if (e.target.matches('input[type=text],input[type=number],input[type=time]')) haptic(5); });
+
+  /* ---------- teclado ---------- */
+  document.addEventListener('keydown', e => {
+    if (ring){ if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' '){ e.preventDefault(); stopRing(); } return; }
+    if (e.target.matches('input[type=text],input[type=number],input[type=time]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'f'){ e.preventDefault(); toggleFs(); }
+    else if (k === 'a') openPanel('pAlarm');
+    else if (k === 't'){ if (tActive()){ tmr.view = !tmr.view; saveTimer(); renderTimer(); render(true); } else openPanel('pTimer'); }
+    else if (k === 'h'){ cfg.h24 = !cfg.h24; $('opt24').checked = cfg.h24; saveCfg(); render(true); renderAlarms(); }
+    else if (k === 'c'){ cfg.cal = !cfg.cal; $('optCal').checked = cfg.cal; saveCfg(); applyCal(); }
+    else if (k === 's'){ cfg.sound = !cfg.sound; $('optSound').checked = cfg.sound; saveCfg(); clack(); }
+    else if (k === 'escape') closePanels();
+  });
+
+  /* ---------- cursor y controles se ocultan ---------- */
+  let idleT;
+  function wake(){
+    document.body.classList.remove('idle');
+    clearTimeout(idleT);
+    idleT = setTimeout(() => { if (!anyPanelOpen() && !document.querySelector('.rail:hover')) document.body.classList.add('idle'); else wake(); }, 3000);
+  }
+  ['mousemove','pointerdown','keydown','touchstart'].forEach(ev => addEventListener(ev, wake, { passive:true }));
+
+  /* =========================================================
+     Instalación (PWA) y diagnóstico
+     ========================================================= */
+  let deferredPrompt = null;
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferredPrompt = e;
+    $('btnInstall').hidden = false; $('cfgInstall').hidden = false;
+    if (!$('pCfg').hidden) runDiag();
+  });
+  addEventListener('appinstalled', () => { deferredPrompt = null; $('btnInstall').hidden = true; $('cfgInstall').hidden = true; runDiag(); });
+  async function install(){
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice.catch(() => {});
+    deferredPrompt = null; $('btnInstall').hidden = true; $('cfgInstall').hidden = true;
+  }
+  $('btnInstall').addEventListener('click', install);
+  $('cfgInstall').addEventListener('click', install);
+
+  async function runDiag(){
+    const items = [];
+    const add = (state, text) => items.push(`<li><span class="${state}">${state === 'ok' ? '✓' : state === 'bad' ? '✕' : '–'}</span><span>${text}</span></li>`);
+    const installed = isInstalled();
+    if (installed) add('ok', 'Estás usando la app instalada.');
+    add(location.protocol === 'https:' || location.hostname === 'localhost' ? 'ok' : 'bad',
+        location.protocol === 'https:' ? 'Conexión segura (HTTPS).' : location.hostname === 'localhost' ? 'Servidor local de pruebas.' : 'La página no está en HTTPS. Chrome solo instala apps servidas por HTTPS.');
+    let man = null;
+    try {
+      var href = document.querySelector('link[rel=manifest]').href;
+      const r = await fetch(href, { cache:'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      man = await r.json();
+      add('ok', `Manifiesto cargado (${esc(man.name)}).`);
+    } catch (e) { add('bad', 'No se encontró manifest.webmanifest junto al index.html. Sube la carpeta completa, no solo el HTML.'); }
+    if (man){
+      const sizes = (man.icons || []).map(i => i.sizes);
+      const okIcons = sizes.includes('192x192') && sizes.includes('512x512');
+      let reachable = okIcons;
+      if (okIcons){
+        try {
+          const rs = await Promise.all(man.icons.map(i => fetch(new URL(i.src, document.querySelector('link[rel=manifest]').href), { cache:'no-store' })));
+          reachable = rs.every(r => r.ok && (r.headers.get('content-type') || '').includes('image'));
+        } catch (e) { reachable = false; }
+      }
+      add(reachable ? 'ok' : 'bad', reachable ? 'Íconos 192 y 512 px accesibles.' : 'Faltan los íconos o no cargan. Revisa que exista la carpeta icons junto al index.html.');
+    }
+    let swOk = false;
+    try {
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      swOk = !!(reg && (reg.active || reg.waiting || reg.installing));
+    } catch (e) {}
+    add(swOk ? 'ok' : 'bad', swOk ? 'Service worker activo (funciona sin internet).' : 'El service worker no está registrado. Recarga la página con Ctrl+F5.');
+    if (!installed) add(deferredPrompt ? 'ok' : 'na', deferredPrompt ? 'Chrome permite instalar. Usa el botón de arriba.' : 'Chrome aún no ofreció la instalación en esta pestaña.');
+    $('diag').innerHTML = items.join('');
+    $('diagHint').textContent = installed ? '' :
+      deferredPrompt ? '' :
+      'Si todo sale con ✓ y no aparece el botón: abre el menú ⋮ de Chrome > Transmitir, guardar y compartir > Instalar página como app. Si la instalaste antes y la borraste, revisa chrome://apps.';
+  }
+
+  /* ---------- service worker ---------- */
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    navigator.serviceWorker.register('sw.js', { scope:'./' }).catch(() => {});
+  }
+
+  /* =========================================================
+     Arranque
+     ========================================================= */
+  applyCfgToUI();
+  render(false);
+  wake();
+  (async () => {
+    const [c, a, t] = await Promise.all([Repo.get('cfg'), Repo.get('alarms'), Repo.get('timer')]);
+    if (c) cfg = { ...DEF, ...c };
+    else { try { const old = JSON.parse(localStorage.getItem('reloj-flip:ajustes') || 'null'); if (old) cfg = { ...DEF, ...old }; } catch (e) {} }
+    if (Array.isArray(a)) alarms = a;
+    if (t) tmr = { ...tmr, ...t };
+    applyCfgToUI(); syncHMS(); renderAlarms(); renderTimer(); updNotifyBtn();
+    lastCheck = Date.now();
+    render(false);
+    const q = new URLSearchParams(location.search).get('panel');
+    if (q === 'alarmas') openPanel('pAlarm'); else if (q === 'temporizador') openPanel('pTimer');
+  })();
+})();
+</script>
+</body>
+</html>
