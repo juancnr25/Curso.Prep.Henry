@@ -1,5 +1,8 @@
 // Pruebas unitarias del motor de imagen de Lienzo.  Uso: node lienzo/tests/unit.mjs
-import * as IP from '../js/imgproc.js';
+import * as IP from '../src/imgproc.js';
+import { recognize } from '../src/shapes.js';
+import { findPatch, seamless, maskPath } from '../src/retouch.js';
+import { LOOKS, applyLook } from '../src/looks.js';
 
 let ok = 0, fail = 0;
 const check = (c, name, extra = '') => { if (c) ok++; else fail++; console.log((c ? '  OK    ' : '  FALLA ') + name + (extra ? `  [${extra}]` : '')); };
@@ -155,6 +158,41 @@ function fakeSignature(w, h) {
   check(IP.rgb2hex(...IP.hex2rgb('#1f3a93')) === '#1f3a93', 'hex ida y vuelta');
   const [hh, s, v] = IP.rgb2hsv(31, 58, 147); const back = IP.hsv2rgb(hh, s, v).map(Math.round);
   check(back.join() === '31,58,147', 'hsv ida y vuelta', back.join());
+}
+
+// --- formas inteligentes: trazos a mano con temblor ---
+{
+  const wob = (l) => l.map(([x, y], i) => ({ x: x + Math.sin(i * 2.3) * 3, y: y + Math.cos(i * 1.9) * 3, p: 0.5 })), lerp = (P, n = 24) => P.slice(1).flatMap((b, k) => Array.from({ length: n }, (_, i) => [P[k][0] + (b[0] - P[k][0]) * i / n, P[k][1] + (b[1] - P[k][1]) * i / n])).concat([P.at(-1)]);
+  const ring = (a, b) => Array.from({ length: 61 }, (_, i) => [300 + a * Math.cos(i / 60 * 6.283), 300 + b * Math.sin(i / 60 * 6.283)]);
+  for (const [want, pts] of [['Línea', lerp([[50, 50], [500, 220]])], ['Círculo', ring(150, 150)], ['Elipse', ring(220, 110)], ['Rectángulo', lerp([[80, 80], [520, 84], [516, 300], [84, 296], [80, 82]])], ['Triángulo', lerp([[300, 60], [520, 400], [90, 396], [300, 64]])]]) {
+    const r = recognize(wob(pts)); check(r?.name === want, `forma reconocida: ${want}`, r?.name);
+  }
+}
+
+// --- corrector automático ---
+{
+  const w = 180, h = 140, d = new Uint8ClampedArray(w * h * 4), ref = new Uint8ClampedArray(w * h * 4), m = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = (y * w + x) * 4, v = 120 + x * 0.4 + Math.sin(x * 0.9) * 8 + Math.cos(y * 0.7) * 8; ref.set([v, v * 0.8, v * 0.6, 255], k); d.set(Math.hypot(x - 90, y - 70) < 12 ? [20, 10, 10, 255] : [v, v * 0.8, v * 0.6, 255], k); if (Math.hypot(x - 90, y - 70) < 17) m[y * w + x] = 255; }
+  const q = findPatch(d, w, h, m); check(q && Math.hypot(q.dx, q.dy) > 20, 'corrector: encuentra una zona limpia', q && `${q.dx},${q.dy}`);
+  const src = new Uint8ClampedArray(d.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const X = Math.min(w - 1, Math.max(0, x + q.dx)), Y = Math.min(h - 1, Math.max(0, y + q.dy)); src.set(d.subarray((Y * w + X) * 4, (Y * w + X) * 4 + 4), (y * w + x) * 4); }
+  const out = seamless(d, src, m, w, h) || d; let e = 0, n = 0; for (let i = 0; i < m.length; i++) if (m[i]) { e += Math.abs(out[i * 4] - ref[i * 4]); n++; } check(e / n < 16, 'corrector: la mancha desaparece y respeta el degradado', (e / n).toFixed(1) + ' de 255');
+  check(/^M/.test(maskPath(m, w, h)), 'contorno de selección');
+}
+
+// --- filtros ---
+{
+  const mk = () => { const d = new Uint8ClampedArray(64 * 64 * 4); for (let i = 0; i < 4096; i++) d.set([i % 256, (i * 3) % 256, 90, i % 7 ? 255 : 0], i * 4); return d; }, base = mk();
+  check(LOOKS.every((l) => { const a = applyLook(mk(), 64, 64, l.id, 1); for (let i = 3; i < a.length; i += 4) if (a[i] !== base[i]) return false; return true; }), 'ningún filtro altera la transparencia');
+  check(applyLook(mk(), 64, 64, 'cine', 0).every((v, i) => v === base[i]), 'intensidad 0 deja la imagen igual');
+  const g = applyLook(mk(), 64, 64, 'mono', 1); check([...Array(4096).keys()].every((i) => !g[i * 4 + 3] || Math.abs(g[i * 4] - g[i * 4 + 2]) < 2), 'Mono no deja color');
+  const big = new Uint8ClampedArray(2048 * 1536 * 4).fill(128), [, ms] = time(() => applyLook(big, 2048, 1536, 'rollo', 1)); check(ms < 1500, 'filtro 3 MP en tiempo aceptable', ms.toFixed(0) + ' ms');
+  const dark = new Uint8ClampedArray(64 * 64 * 4); for (let i = 0; i < 4096; i++) dark.set([20 + i % 60, 20 + i % 60, 24 + i % 60, 255], i * 4); const a = IP.autoAdjust(dark); check((a.exposure || 0) + (a.brightness || 0) + (a.shadows || 0) > 0, 'mejora automática aclara una foto oscura', JSON.stringify(a));
+}
+
+// --- versión: app.js y sw.js deben coincidir para avisar bien de las actualizaciones ---
+{
+  const fs = await import('node:fs'), rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), sw = rd('sw.js'), b = rd('src/app.js').match(/BUILD = (\d+)/)?.[1]; check(sw.includes(`'lienzo-v${b}'`), 'BUILD y sw.js coinciden', b);
+  const mods = fs.readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)), miss = mods.filter((m) => !sw.includes(`'${m}'`)); check(!miss.length, 'todos los módulos están en la lista sin conexión', miss.join());
 }
 
 console.log(`\n${ok} OK · ${fail} fallas`);
