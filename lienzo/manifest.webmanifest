@@ -1,5 +1,5 @@
 {
-  "name": "Lienzo · Edición, firmas y animación",
+  "name": "Lienzo",
   "short_name": "Lienzo",
   "description": "Editor de imágenes con capas y tampón, firmas digitales PNG y animación cuadro por cuadro. Funciona sin conexión.",
   "lang": "es",
@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0d0f12",
-  "theme_color": "#0d0f12",
+  "background_color": "#19191a",
+  "theme_color": "#19191a",
   "categories": ["graphics", "photo", "productivity"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

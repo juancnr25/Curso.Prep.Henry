@@ -68,7 +68,7 @@ export function sharpen(data, w, h, amount, radius = 1) {
 }
 
 /* ---------- ajustes de color (LUT + matriz) ---------- */
-export const DEFAULT_ADJ = { brightness: 0, contrast: 0, exposure: 0, saturation: 0, hue: 0, temperature: 0, sharpen: 0, blur: 0, threshold: 0, gray: false, sepia: false, invert: false };
+export const DEFAULT_ADJ = { brightness: 0, contrast: 0, exposure: 0, shadows: 0, highlights: 0, vignette: 0, saturation: 0, hue: 0, temperature: 0, sharpen: 0, blur: 0, threshold: 0, gray: false, sepia: false, invert: false };
 
 export function isNeutral(p) {
   for (const k in DEFAULT_ADJ) if ((p[k] ?? DEFAULT_ADJ[k]) !== DEFAULT_ADJ[k]) return false;
@@ -84,6 +84,8 @@ export function adjust(data, p) {
   const tr = p.temperature * 0.5;
   for (let i = 0; i < 256; i++) {
     let v = i * ex + br;
+    if (p.shadows) { const q = 1 - clamp(v / 255, 0, 1); v += p.shadows * 0.9 * q * q * clamp(v / 40, 0.25, 1); }
+    if (p.highlights) { const q = clamp(v / 255, 0, 1); v += p.highlights * 0.9 * q * q * clamp((255 - v) / 40, 0.25, 1); }
     v = cf * (v - 128) + 128;
     lr[i] = v + tr; lg[i] = v + tr * 0.1; lb[i] = v - tr;
   }
@@ -120,6 +122,10 @@ export function applyAll(data, w, h, p, scale = 1) {
   if (p.blur) blurRGBA(data, w, h, Math.max(1, p.blur * scale), 3);
   adjust(data, p);
   if (p.sharpen) sharpen(data, w, h, p.sharpen / 50, Math.max(1, 1.5 * scale));
+  if (p.vignette) {
+    const cx = w / 2, cy = h / 2, md = cx * cx + cy * cy, k = p.vignette / 100;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const q = Math.pow(((x - cx) ** 2 + (y - cy) ** 2) / md, 1.2) * Math.abs(k); if (k > 0) { data[i] *= 1 - q; data[i + 1] *= 1 - q; data[i + 2] *= 1 - q; } else { data[i] += (255 - data[i]) * q; data[i + 1] += (255 - data[i + 1]) * q; data[i + 2] += (255 - data[i + 2]) * q; } }
+  }
   return data;
 }
 
@@ -540,4 +546,14 @@ export function applyOps(alpha, base, w, h, ops, scale = 1) {
     else if (op.t === 'blob') removeComponentAt(alpha, w, h, op.x * scale, op.y * scale, Math.max(3, Math.round((op.sr ?? 12) * scale)));
   }
   return alpha;
+}
+
+/* ---------- niveles automáticos ---------- */
+export function autoAdjust(data) {
+  const H = new Uint32Array(256); let n = 0, sat = 0;
+  for (let i = 0; i < data.length; i += 16) { if (data[i + 3] < 128) continue; const r = data[i], g = data[i + 1], b = data[i + 2]; H[(0.299 * r + 0.587 * g + 0.114 * b) | 0]++; sat += Math.max(r, g, b) - Math.min(r, g, b); n++; }
+  if (!n) return {};
+  const q = (t) => { let a = 0; for (let i = 0; i < 256; i++) { a += H[i]; if (a >= n * t) return i; } return 255; };
+  const lo = q(0.01), hi = q(0.99), mid = q(0.5), s = sat / n;
+  return { exposure: Math.round(clamp((118 - mid) / 3.4, -28, 34)), contrast: Math.round(clamp((200 - (hi - lo)) / 4.5, 0, 26)), shadows: Math.round(clamp((70 - q(0.2)) / 2.4, 0, 28)), highlights: Math.round(clamp((228 - q(0.95)) / 4, -22, 8)), saturation: Math.round(clamp((52 - s) / 2, 0, 18)) };
 }
