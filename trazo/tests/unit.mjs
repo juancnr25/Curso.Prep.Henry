@@ -167,5 +167,26 @@ ok(near(full, part.filter(p => p[0] > 63 && p[0] < 117)), 'los tramos en vivo ca
   const hull = G.convexHull([[0, 0], [10, 0], [10, 10], [0, 10], [5, 5]]);
   ok(hull.length === 4 && G.coverage([[5, 5], [20, 20]], hull) === 0.5 && G.coverage([[11, 5]], hull, 2) === 1, 'envolvente y cobertura');
 }
+
+{
+  // trazo vectorial
+  const N = 500, tru = i => [i * 0.5, 30 * Math.sin(i / 60)], w = (i, f, p) => Math.sin(2 * Math.PI * f * i / 240 + p);
+  const noisy = Array.from({ length: N }, (_, i) => { const [x, y] = tru(i); return [x + 0.4 * w(i, 9, 1), y + 0.5 * w(i, 10, 2), 0.5]; }).flat();
+  const err = f => { let s = 0, n = 0; for (let i = 0; i + 2 < f.length; i += 3) { s += (f[i + 1] - 30 * Math.sin(f[i] / 0.5 / 60)) ** 2; n++; } return Math.sqrt(s / n); };
+  const v = G.vectorize(noisy, { px: 0.8 });
+  ok(err(v) < err(noisy) * 0.45, `quita el temblor: error ${err(noisy).toFixed(2)} → ${err(v).toFixed(2)}`);
+  ok(v.length < noisy.length / 5, `guarda pocos puntos: ${noisy.length / 3} → ${v.length / 3}`);
+  ok(Math.hypot(v[0] - noisy[0], v[1] - noisy[1]) < 0.3 && Math.hypot(v.at(-3) - noisy.at(-3), v.at(-2) - noisy.at(-2)) < 0.3, 'respeta el inicio y el final');
+  const M = [[0, 40], [10, 0], [20, 30], [30, 0], [40, 40]], mm = []; for (let k = 0; k < 4; k++) for (let j = 0; j < 40; j++) mm.push(M[k][0] + (M[k + 1][0] - M[k][0]) * j / 40, M[k][1] + (M[k + 1][1] - M[k][1]) * j / 40, 0.5); mm.push(40, 40, 0.5);
+  const vm = G.vectorize(mm, { px: 0.8 }), near = q => { let b = 9; for (let i = 0; i < vm.length; i += 3) b = Math.min(b, Math.hypot(vm[i] - q[0], vm[i + 1] - q[1])); return b; };
+  ok(M.slice(1, 4).every(q => near(q) < 0.8), 'la M conserva sus tres puntas: ' + M.slice(1, 4).map(q => near(q).toFixed(2)));
+  const loop = Array.from({ length: 200 }, (_, i) => [6 * Math.cos(i / 32), 6 * Math.sin(i / 32), 0.5]).flat(), rl = G.resampleInto([], loop, 0.8, { i: 0, rest: 0 });
+  ok(G.findCorners(rl).reduce((a, b) => a + b, 0) === 0, 'una curva cerrada pequeña no se toma por esquina');
+  const step = Array.from({ length: 300 }, (_, i) => [Math.round(i * 0.4), Math.round(i * 0.13), 0.5]).flat(), vs = G.vectorize(step, { px: 1, stepped: true });
+  let dv = 0; for (let i = 0; i < vs.length; i += 3) dv = Math.max(dv, Math.abs(vs[i + 1] - vs[i] * 0.325)); ok(dv < 0.6, 'posiciones enteras de Safari: la recta sale recta ' + dv.toFixed(2));
+  const st = { i: 0, rest: 0 }, a = [], full = G.resampleInto([], noisy, 0.8, { i: 0, rest: 0 }); for (let k = 30; k <= noisy.length; k += 30) G.resampleInto(a, noisy.slice(0, k), 0.8, st);
+  ok(a.length === full.length && a.every((q, i) => Math.abs(q - full[i]) < 1e-9), 'remuestrear por partes da lo mismo que de una vez');
+  const t0 = performance.now(); for (let i = 0; i < 20; i++) G.vectorize(noisy, { px: 0.8 }); ok((performance.now() - t0) / 20 < 8, 'rápido: ' + ((performance.now() - t0) / 20).toFixed(2) + ' ms por trazo de 500 puntos');
+}
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);

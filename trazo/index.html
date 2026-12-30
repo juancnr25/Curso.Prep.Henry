@@ -159,10 +159,18 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 #pullAdd svg{transition:transform .15s}
 #pullAdd.ready{color:var(--amber);font-weight:600}#pullAdd.ready svg{transform:rotate(90deg)}
 /* número de página: toca para ver todas */
-#pageInd{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 12px);z-index:9;min-width:48px;height:34px;padding:0 12px;border-radius:17px;background:rgba(27,28,31,.9);color:#fff;font-size:13px;font-variant-numeric:tabular-nums;opacity:.62;transition:opacity .25s}
-#pageInd.hot{opacity:1}
+#corner{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 12px);z-index:9;display:flex;gap:6px;transition:opacity .25s}
+#editor.lefty #corner{left:auto;right:calc(var(--sr) + 12px);flex-direction:row-reverse}
+#corner button{height:36px;border-radius:18px;background:rgba(27,28,31,.9);color:#fff;opacity:.62;transition:opacity .25s}
+#pageInd{min-width:48px;padding:0 12px;font-size:13px;font-variant-numeric:tabular-nums}
+#btnLock{width:40px;display:flex;align-items:center;justify-content:center}
+#btnLock svg{width:18px;height:18px}#btnLock .sh{transition:transform .15s;transform-origin:16px 11px;transform:rotate(28deg)}
+#btnLock.on .sh{transform:none}
+#corner #btnLock.on{background:var(--amber);color:var(--onamb);opacity:1}
+#btnLock.nudge{animation:nudge .4s}@keyframes nudge{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+#corner #pageInd.hot{opacity:1}
 /* mientras escribes, lo flotante se aparta */
-#editor.inking #pageInd,#editor.inking #rail,#editor.inking #toolPill,#editor.inking #exitFocus,#editor.inking #trPill{opacity:.12;pointer-events:none;transition:opacity .15s}
+#editor.inking #corner,#editor.inking #rail,#editor.inking #toolPill,#editor.inking #exitFocus,#editor.inking #trPill{opacity:.12;pointer-events:none;transition:opacity .15s}
 .page{position:relative;background:#fff;box-shadow:0 6px 22px rgba(0,0,0,.35);flex:none;touch-action:none;-webkit-touch-callout:none;--ppu:1}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.det{width:auto;height:auto}
@@ -518,7 +526,7 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
   </header>
   <div id="recbar" class="hidden"></div>
   <div id="scroller"><div id="pages"></div></div>
-  <button id="pageInd" aria-label="Ver páginas">1/1</button>
+  <div id="corner"><button id="btnLock" aria-label="Bloquear la hoja: solo escribe el lápiz"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path class="sh" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button><button id="pageInd" aria-label="Ver páginas">1/1</button></div>
   <div id="pullAdd"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span></span></div>
   <div id="trPill" class="hidden"><span class="seg"><button data-tv="tr" class="on">Español</button><button data-tv="orig">Original</button></span><span class="trm hidden"></span><button class="btn" data-tp="fix">Fijar página</button><button class="ib" data-tp="x" aria-label="Quitar traducción"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="rail" class="hidden"></div>
@@ -536,6 +544,6 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0}
 <input type="file" id="filePdf" accept="application/pdf,.pdf" class="hidden">
 <input type="file" id="fileImg" accept="image/*" class="hidden">
 <input type="file" id="fileBackup" multiple class="hidden">
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>

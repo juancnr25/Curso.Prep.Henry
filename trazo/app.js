@@ -1,9 +1,9 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
-import * as G from './geom.js?v=6';
+import * as G from './geom.js?v=7';
 import * as TP from './templates.js?v=4';
 import * as AI from './ai.js?v=2';
 
-const VERSION = '8.0.0';
+const VERSION = '8.1.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -34,13 +34,15 @@ const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
   sort: 'updated', exportPaper: true, fullWidth: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [], perf: 'balanced', aiLang: 'es',
-  theme: 'dark', predict: true, scribble: true, eraserBack: false, palm: true, zwMag: 2.4,
+  theme: 'dark', predict: true, scribble: true, eraserBack: false, palm: true, hand: 'right', pinch: true, lock: false, zwMag: 2.4,
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
 PERF = PERF_PROFILES[S.perf] || PERF_PROFILES.balanced;
 // v8: el grosor pasó a la barra superior; la barra lateral queda como opción en Ajustes
 if (!S.ui8) { S.ui8 = true; S.railSide = 'off'; if (S.holdMs === 450) S.holdMs = 500; }
+// v8.1: los toques de 2, 3 y 4 dedos se confundían con la palma; quedan apagados salvo que los enciendas
+if (!S.ui81) { S.ui81 = true; S.gestures = false; }
 const saveS = () => localStorage.setItem('trazo.s', JSON.stringify(S));
 
 function buzz(ms = 8) { if (S.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {} }
@@ -91,6 +93,9 @@ const TOOL_DEF = {
 };
 const TOOL_NAME = { pen: 'Pluma', ball: 'Bolígrafo', pencil: 'Lápiz', hl: 'Resaltador', eraser: 'Borrador', lasso: 'Lazo', text: 'Texto', laser: 'Puntero láser' };
 applyTheme();
+// los controles flotantes van del lado contrario a la mano que escribe
+function applyHand() { $('#editor').classList.toggle('lefty', S.hand === 'left'); }
+applyHand();
 mqDark.addEventListener?.('change', () => { applyTheme(); if (ED.note) renderToolOpts(); });
 
 const INK = ['pen', 'ball', 'pencil', 'hl'];
@@ -1381,7 +1386,7 @@ function toolPopover(anchor, tool) {
     ${ink ? `<details class="adv"><summary>Ajustes de escritura</summary>
       ${press ? `<div class="row"><label>Grosor según presión</label><input type="range" id="pi" min="0" max="1" step="0.05" value="${t.pi ?? DEF_PI[tool]}"><span class="val" id="piv">${Math.round((t.pi ?? DEF_PI[tool]) * 100)}%</span></div>
       <div class="row"><label>Sensibilidad</label><input type="range" id="pg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"><span class="val"></span></div>` : ''}
-      <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div>
+      <div class="row"><label>Suavizado del trazo</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div>
       <div class="ph">Figuras geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div></details>` : ''}`;
   popover(anchor, h, pop => {
     pop.classList.add('wide');
@@ -1508,6 +1513,7 @@ function onDown(e, target = e.target) {
   if (target.closest('.selmenu,.txed,button')) return;
   const el = target.closest('.page');
   if (e.pointerType === 'pen') {
+    if (P.id !== null && P.ptype !== 'pen') cancelPointerOp();
     ED.penDown = true; cancelGesture();
     if (!S.penSeen) { S.penSeen = true; if (S.fingerDraw) { S.fingerDraw = false; toast('Apple Pencil detectado: ahora el dedo desplaza y el lápiz escribe'); } saveS(); }
   }
@@ -1518,7 +1524,7 @@ function onDown(e, target = e.target) {
     hit = selHit(el, (e.clientX - r.left) / el._ppu, (e.clientY - r.top) / el._ppu, el._ppu);
   }
   if (e.pointerType === 'touch' && !hit && (!S.fingerDraw || penActive() || GS.fingers > 1)) return;
-  if (e.pointerType === 'touch' && hit && penActive()) return;
+  if (e.pointerType === 'touch' && (penActive() || S.lock || palmScore({ clientX: e.clientX, clientY: e.clientY, radiusX: e.width / 2, radiusY: e.height / 2 }) === 2)) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   if (P.id !== null) return;
   if (ED.text) { commitText(); if (curTool !== 'text') return; }
@@ -1549,7 +1555,10 @@ function onMove(e) {
       case 'stroke': moveStroke(x, y, ev); break;
       case 'erase': moveErase(x, y); break;
       case 'lasso': moveLasso(x, y); break;
-      case 'move': case 'scale': moveSel(x, y); break;
+      case 'move': case 'scale':
+        // con el dedo, 10 px de margen: apoyar la mano no arrastra lo seleccionado
+        if (P.ptype === 'touch' && !P.go) { if (Math.hypot(ev.clientX - P.cx, ev.clientY - P.cy) < 10) break; P.go = true; }
+        moveSel(x, y); break;
       case 'laser': ED.laser.pts.push([x, y, now()]); break;
     }
   }
@@ -1592,12 +1601,10 @@ function strokeOpacity(tool) { return INK.includes(tool) ? (T[tool].opacity ?? 1
 function startStroke(x, y, e) {
   P.type = 'stroke'; P.tool = curTool; P.sim = e.pointerType !== 'pen';
   P.sl = P.tool === 'hl' ? Math.max(S.stab, 0.35) : S.stab;
-  // filtro de entrada: suaviza el temblor de posición y el ruido de presión al capturar
-  P.f = [x, y, pressureOf(e)]; P.raw = [x, y];
-  // estabilizador: el ajuste (0–80) controla cuánto se suaviza el temblor a baja velocidad
-  const mc = 3 - P.sl * 2.5, t0 = e.timeStamp / 1000;
-  P.fx = new G.OneEuro(mc, 0.12); P.fy = new G.OneEuro(mc, 0.12); P.fx.filter(x, t0); P.fy.filter(y, t0);
-  P.pts = [r2(x), r2(y), r2(P.f[2])];
+  // se guardan las muestras tal como llegan; el temblor se quita al trazar la curva (en vivo y al soltar)
+  P.pr = pressureOf(e); P.raw = [x, y]; P.stepped = true;
+  P.pts = [r2(x), r2(y), r2(P.pr)];
+  P.rs = []; P.rst = { i: 0, rest: 0 }; // muestras a distancia constante: 1 px de pantalla
   P.hx = x; P.hy = y; P.bk = 0; P.pred = null; P.cur = [x, y]; P.hist = [[x, y, e.timeStamp]];
   P.dark = pageDark(P.page);
   attachLive(P.el, strokeOpacity(P.tool));
@@ -1614,17 +1621,19 @@ function moveStroke(x, y, ev) {
   if (P.shape) { liveFrame(); return; }
   P.raw = [x, y];
   P.hist.push([x, y, ev.timeStamp || performance.now()]); if (P.hist.length > 12) P.hist.shift();
-  const f = P.f, ts = (ev.timeStamp || performance.now()) / 1000;
-  f[0] = P.fx.filter(x, ts); f[1] = P.fy.filter(y, ts); f[2] += (pressureOf(ev) - f[2]) * 0.3;
+  if (ev.clientX % 1 || ev.clientY % 1) P.stepped = false;
+  P.pr += (pressureOf(ev) - P.pr) * 0.3;
   const n = P.pts.length;
-  if (Math.hypot(f[0] - P.pts[n - 3], f[1] - P.pts[n - 2]) < 0.25) return;
-  P.pts.push(r2(f[0]), r2(f[1]), r2(f[2]));
+  if (Math.hypot(x - P.pts[n - 3], y - P.pts[n - 2]) * P.ppu < 0.3) return;
+  P.pts.push(r2(x), r2(y), r2(P.pr));
   if (Math.hypot(x - P.hx, y - P.hy) * P.ppu > 3) { P.hx = x; P.hy = y; armHold(); }
   liveFrame();
 }
+// curva limpia a partir de lo capturado; keep = con todos sus puntos (para reconocer figuras)
+const cleanPts = keep => G.vectorize(P.pts, { px: 1 / P.ppu, stab: P.sl, keep, stepped: P.stepped });
 function trySnap() {
   if (P.type !== 'stroke' || P.shape || P.pts.length < 18) return;
-  const pairs = G.toPairs(P.pts, 3);
+  const pairs = G.toPairs(cleanPts(true), 3);
   if (G.pathLength(pairs) * P.ppu < 70) return; // una pausa al terminar una letra no debe convertirla en figura
   const r = G.recognizeShape(pairs);
   if (r) setShape(r, false);
@@ -1674,7 +1683,7 @@ function fillOutline(ctx, st, pts, L, ctxPts) {
   ctx.fill(polyPath(pieces));
   return pieces;
 }
-const CHUNK = 64;
+const CHUNK = 160; // px de trazo por tramo horneado
 let liveRaf = 0;
 function liveFrame() {
   if (liveRaf) return;
@@ -1688,19 +1697,24 @@ function liveFrame() {
         clearTailFull(); liveT(L, L.tctx);
         drawStroke(L.tctx, Object.assign({}, st, { o: 1 }), k, 1, P.dark);
       } else {
-        const n = P.pts.length / 3, hl = st.k === 'hl';
+        // ventana reciente de la curva, ya sin temblor; lo anterior quedó horneado y no cambia
+        G.resampleInto(P.rs, P.pts, 1 / P.ppu, P.rst);
+        const n = P.rs.length / 3, hl = st.k === 'hl', w0 = Math.max(0, P.bk - 40);
+        const win = P.rs.slice(w0 * 3), lp = P.pts.length;
+        if (!hl && Math.hypot(P.pts[lp - 3] - win[win.length - 3], P.pts[lp - 2] - win[win.length - 2]) * P.ppu > 0.2) win.push(P.pts[lp - 3], P.pts[lp - 2], P.pts[lp - 1]);
+        const sm = G.smoothWindow(win, G.liveLambda(P.sl), !w0), last = sm.length / 3 - 1;
         // hornear tramos terminados (con los puntos vecinos para que la curva continúe sin costura)
         while (n - 1 - P.bk > CHUNK * 2) {
           const end = P.bk + CHUNK;
-          fillOutline(L.bakedAny ? L.bctx : bakeCtx(L), st, ptsRange(P.pts, P.bk, end), L, { prev: ptAt(P.pts, P.bk - 1), next: ptAt(P.pts, end + 1) });
+          fillOutline(L.bakedAny ? L.bctx : bakeCtx(L), st, ptsRange(sm, P.bk - w0, end - w0), L, { prev: ptAt(sm, P.bk - 1 - w0), next: ptAt(sm, end + 1 - w0) });
           L.bakedAny = true; P.bk = end;
         }
         const tc = L.tctx;
         tc.setTransform(1, 0, 0, 1, 0, 0);
         if (L.dirty) tc.clearRect(L.dirty[0], L.dirty[1], L.dirty[2], L.dirty[3]);
-        let seg = ptsRange(P.pts, P.bk, n - 1);
+        let seg = ptsRange(sm, P.bk - w0, last);
         if (!hl) seg = seg.concat(liveTip());
-        const pieces = fillOutline(tc, st, seg, L, { prev: ptAt(P.pts, P.bk - 1) });
+        const pieces = fillOutline(tc, st, seg, L, { prev: ptAt(sm, P.bk - 1 - w0) });
         if (pieces) {
           let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
           for (const poly of pieces) for (const [x, y] of poly) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
@@ -1727,7 +1741,7 @@ function liveFrame() {
 // Punta en vivo: el filtro va un poco detrás del lápiz, así que se añade la posición real y un punto
 // adelantado unos milisegundos. Solo se dibuja; nunca se guarda en el trazo.
 function liveTip() {
-  if (P.sl > 0.4 || !P.raw) return P.pred || [];
+  if (!P.raw) return P.pred || [];
   const n = P.pts.length, pr = P.pts[n - 1], out = [];
   if (Math.hypot(P.raw[0] - P.pts[n - 3], P.raw[1] - P.pts[n - 2]) > 0.3) out.push([P.raw[0], P.raw[1], pr]);
   if (!S.predict || P.ptype !== 'pen') return out;
@@ -1742,18 +1756,18 @@ function endStroke(cancelled) {
   const isTap = !P.moved && !P.shape && P.pts.length <= 9;
   if (isTap && ED.play && seekByTap(page, P.x0, P.y0)) { clearLive(); return; }
   if (cancelled && P.pts.length < 6) { clearLive(); return; }
-  // el filtro va un poco detrás del lápiz: el trazo termina exactamente donde se levantó
-  if (!P.shape && P.raw) { const n = P.pts.length; if (Math.hypot(P.raw[0] - P.pts[n - 3], P.raw[1] - P.pts[n - 2]) > 0.25) P.pts.push(r2(P.raw[0]), r2(P.raw[1]), P.pts[n - 1]); }
+  // el trazo termina exactamente donde se levantó el lápiz
+  if (!P.shape && P.raw) { const n = P.pts.length; if (Math.hypot(P.raw[0] - P.pts[n - 3], P.raw[1] - P.pts[n - 2]) > 0.05) P.pts.push(r2(P.raw[0]), r2(P.raw[1]), P.pts[n - 1]); }
   if (S.scribble && !P.shape && !cancelled && P.tool !== 'hl' && P.moved && scribbleErase(el, page)) { clearLive(); return; }
   // Trazo predictivo (Sketchbook): al soltar, una figura grande y clara se ajusta sola
   let free = null;
   if (!P.shape && !cancelled && S.shapeMode === 'auto' && P.moved && P.pts.length >= 18) {
-    const r = G.recognizeShape(G.toPairs(P.pts, 3), { strict: true });
-    if (r) { free = tempStroke(); setShape(r, true); }
+    const r = G.recognizeShape(G.toPairs(cleanPts(true), 3), { strict: true });
+    if (r) { free = tempStroke(); free.p = cleanPts(); setShape(r, true); }
   }
   const st = tempStroke();
   st.id = uid();
-  st.p = st.g ? st.p.slice() : G.settleStroke(st.p);
+  st.p = st.g ? st.p.slice() : cleanPts();
   if (ED.rec) st.r = { id: ED.rec.id, t: Math.round(now() - ED.rec.t0) };
   if (free) {
     // figura automática: el primer «deshacer» recupera tu trazo a mano, el segundo lo quita
@@ -1807,6 +1821,19 @@ function addRecent(c) {
   S.recent = [c].concat((S.recent || []).filter(x => x !== c)).slice(0, 10); saveS();
 }
 
+// Alisa trazos que ya estaban escritos (la selección o toda la página)
+function smoothStrokes(page, ids) {
+  const el = ED.els.get(page.id), px = el ? ED.zoom / el._ppu : 0.8;
+  let n = 0;
+  const out = page.strokes.map(st => {
+    if (st.g || (ids && !ids.has(st.id)) || st.p.length < 15) return st;
+    n++; return Object.assign({}, st, { p: G.vectorize(st.p, { px, tol: 0.9 }), v: 2 });
+  });
+  if (!n) { toast('No hay letra que alisar'); return 0; }
+  setContent(page, out); refreshPage(page);
+  toast(n === 1 ? 'Trazo alisado' : `${n} trazos alisados`, 3000, { label: 'Deshacer', fn: undo });
+  return n;
+}
 // ---------- Borrador ----------
 function startErase(x, y) {
   clearTimeout(ED.ebT); P.type = 'erase'; P.before = P.page.strokes; P.changed = false; P.lx = x; P.ly = y; P.ex = x; P.ey = y;
@@ -1947,11 +1974,12 @@ function select(el, ids, items) {
   } else {
     const pal = T.pen.palette.slice(0, 6);
     menu.innerHTML = pal.map(c => `<button class="sw" data-sc="${c}" style="background:${c}"></button>`).join('') +
-      '<button data-sa="ai">✦ IA</button><button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="cut">Cortar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
+      '<button data-sa="ai">✦ IA</button><button data-sa="smooth">Alisar</button><button data-sa="dup">Duplicar</button><button data-sa="copy">Copiar</button><button data-sa="cut">Cortar</button><button data-sa="del" style="color:#fca5a5">Borrar</button>';
   }
   menu.addEventListener('click', e => {
     const c = e.target.closest('[data-sc]'); if (c) { recolorSel(c.dataset.sc); return; }
     const b = e.target.closest('[data-sa]'), a = b?.dataset.sa;
+    if (a === 'smooth') { const q = ED.sel; clearSelection(); smoothStrokes(q.page, q.ids); }
     if (a === 'dup') dupSel(); if (a === 'copy') { copySel(); toast('Copiado'); } if (a === 'cut') { copySel(); deleteSel(); } if (a === 'del') deleteSel();
     if (a === 'crop') openCrop(); if (a === 'rot') rotateImage(); if (a === 'op') imgOpacity(b);
     if (a === 'front' || a === 'back') reorderImg(a === 'front');
@@ -2346,42 +2374,78 @@ const GS = { mode: null, fingers: 0, max: 0, moved: false, t0: 0, vx: 0, vy: 0, 
 // solo los dedos sobre la hoja: el que sostiene un botón de la barra no cuenta para los gestos
 const fingers = e => [...e.touches].filter(t => t.touchType !== 'stylus' && scroller.contains(t.target));
 function stopMomentum() { if (GS.mom) cancelAnimationFrame(GS.mom); GS.mom = 0; }
-// El lápiz manda: corta cualquier gesto y, si la palma alcanzó a mover la hoja, la devuelve a su sitio
-function cancelGesture() {
-  stopMomentum(); clearTimeout(GS.lp);
+// ---------- Rechazo de palma ----------
+// En una web app el iPad entrega la palma como 1 a 5 toques normales, y al reconocerla los cancela.
+// Reglas: (1) un toque cancelado nunca es un gesto; (2) mover o ampliar exige un movimiento deliberado;
+// (3) si algo del grupo parece palma se ignora el grupo entero hasta que levantes la mano;
+// (4) cuando baja el lápiz, la hoja vuelve a donde estaba antes de apoyar la mano.
+const TC = new Map();      // id del toque → dónde y cuándo empezó
+const NEAR = 380;          // radio (px) alrededor del lápiz donde descansa la mano
+const palmOn = () => S.palm && S.penSeen;
+function sincePen() { return penActive() ? 0 : ED.lastPen ? now() - ED.lastPen.t : Infinity; }
+// 2 = palma segura · 1 = sospechoso (hay que confirmar con un arrastre largo) · 0 = dedo
+function palmScore(t) {
+  if (!palmOn()) return 0;
+  if (Math.max(t.radiusX || 0, t.radiusY || 0) > 32) return 2;
+  const l = ED.lastPen, dt = sincePen();
+  if (dt < 350) return 2;
+  if (!l || dt > 4000) return 0;
+  const dx = (t.clientX - l.x) * (S.hand === 'left' ? -1 : 1), dy = t.clientY - l.y;
+  return Math.hypot(dx, dy) < NEAR && dx > -110 && dy > -70 ? 1 : 0;
+}
+function undoPan() { if (Math.abs(scroller.scrollTop - GS.oy) < 220 && Math.abs(scroller.scrollLeft - GS.ox) < 220) { scroller.scrollTop = GS.oy; scroller.scrollLeft = GS.ox; } }
+function dropPinch() {
+  if (!pagesEl.style.transform) return;
+  pagesEl.style.transform = ''; pagesEl.style.willChange = ''; $('#zoomHud').classList.remove('show');
+}
+// deshace lo que el gesto en curso haya movido y lo descarta
+function abortGesture() {
+  stopMomentum(); clearTimeout(GS.lp); clearTimeout(GS.tapT);
   if (GS.mode === 'pick') hideLoupe();
-  if (pagesEl.style.transform) commitPinch();
-  if (GS.mode === 'pan' && GS.moved && now() - GS.t0 < 700 && Math.abs(scroller.scrollTop - GS.oy) < 90) { scroller.scrollTop = GS.oy; scroller.scrollLeft = GS.ox; }
-  endPull(false); GS.mode = null;
+  if (GS.mode === 'selpinch') { endSel(true); P = { id: null }; }
+  dropPinch();
+  if (GS.mode === 'pan' && GS.moved) undoPan();
+  endPull(false); GS.mode = null; GS.moved = true;
 }
-// Palma: contacto ancho, o un toque suelto que cae debajo y cerca de donde acabas de escribir
-function palmLike(t) {
-  if (!S.palm) return false;
-  if (Math.max(t.radiusX || 0, t.radiusY || 0) > 34) return true;
-  const l = ED.lastPen;
-  return !!l && now() - l.t < 900 && t.clientY > l.y - 30 && Math.hypot(t.clientX - l.x, t.clientY - l.y) < 340;
+function rejectGroup() { abortGesture(); GS.palm = true; }
+// El lápiz manda: corta cualquier gesto y devuelve la hoja a su sitio
+function cancelGesture() {
+  const z = GS.zc, still = GS.fingers > 0;
+  abortGesture();
+  if (still) GS.palm = true; // lo que siga apoyado es la mano que escribe
+  // un zoom que terminó justo antes de bajar el lápiz también fue la palma
+  if (palmOn() && z && now() - z.t < 450) { ED.zoom = z.z; layout(); scroller.scrollTop = z.top; scroller.scrollLeft = z.left; repositionSel(); positionZone(); clearTimeout(GS.rt); updateVisible(); rescaleMounted(); scheduleDetail(60); }
+  GS.zc = null;
 }
+const span = f => Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY);
 scroller.addEventListener('touchstart', e => {
   if ([...e.changedTouches].some(t => t.touchType === 'stylus')) {
     if (!e.target.closest('textarea,.selmenu,button,input')) e.preventDefault();
     return;
   }
   if (e.target.closest('.selmenu,textarea')) return;
-  const f = fingers(e);
-  if (f.length === [...e.changedTouches].length) { GS.max = 0; GS.moved = false; GS.t0 = now(); }
+  const f = fingers(e), t = now();
+  clearTimeout(GS.tapT);
+  if (f.length === e.changedTouches.length) { TC.clear(); GS.max = 0; GS.moved = false; GS.palm = false; GS.t0 = t; GS.mode = null; }
+  for (const c of e.changedTouches) TC.set(c.identifier, { x: c.clientX, y: c.clientY, t });
   GS.fingers = f.length; GS.max = Math.max(GS.max, f.length);
+  if (penActive()) {
+    // QuickShape: un dedo apoyado mientras el lápiz sostiene la forma = forma perfecta
+    if (P.type === 'stroke' && P.shape && !P.shapeAuto && !P.constrain) { P.constrain = true; buzz(10); liveFrame(); }
+    GS.palm = true; GS.mode = null; return;
+  }
+  if (GS.palm) return;
+  if (S.lock) { GS.palm = true; lockHint(); return; }
+  const scores = f.map(palmScore), sure = scores.includes(2), first = Math.min(...f.map(q => (TC.get(q.identifier) || { t }).t));
+  if (palmOn() && (sure || f.length > (S.gestures ? 4 : 2) || (f.length === 2 && (scores[0] || scores[1]) && sincePen() < 900) || (f.length > 1 && !GS.moved && t - first > 450))) { rejectGroup(); return; }
+  GS.sus = scores.some(Boolean);
   const selOp = P.id !== null && P.ptype === 'touch' && (P.type === 'move' || P.type === 'scale');
   if (selOp && f.length === 1) { GS.mode = null; return; }
-  if (f.length === 2 && ED.sel && !penActive() && GS.mode !== 'selpinch') {
+  if (f.length === 2 && ED.sel && GS.mode !== 'selpinch' && !GS.sus) {
     if (selOp) { endSel(true); P = { id: null }; }
     if (startSelPinch(f)) return;
   }
   if (GS.mode === 'selpinch') return;
-  if (penActive()) {
-    // QuickShape: un dedo apoyado mientras el lápiz sostiene la forma = forma perfecta
-    if (P.type === 'stroke' && P.shape && !P.shapeAuto && !P.constrain) { P.constrain = true; buzz(10); liveFrame(); }
-    GS.mode = null; return;
-  }
   stopMomentum();
   clearTimeout(GS.lp);
   if (f.length === 1) {
@@ -2389,16 +2453,25 @@ scroller.addEventListener('touchstart', e => {
     GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = GS.ox = scroller.scrollLeft; GS.sy = GS.oy = scroller.scrollTop;
     GS.hist = [[GS.x, GS.y, now()]];
     if (e.target.closest && e.target.closest('.zwbox')) { GS.mode = 'zw'; GS.zx = ZW.x; GS.zy = ZW.y; return; }
-    if (palmLike(f[0])) { GS.mode = 'palm'; return; }
+    if (GS.sus) { GS.mode = 'palm'; return; }
     GS.mode = 'pan';
-    // cuentagotas: mantener un dedo quieto sobre la hoja
+    // cuentagotas: mantener un dedo quieto sobre la hoja (solo con los gestos de dedos encendidos)
     const lx = GS.x, ly = GS.y;
-    GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = 'pick'; GS.pick = pickMove(lx, ly); buzz(15); } }, S.penSeen ? 700 : 550);
+    if (S.gestures) GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = 'pick'; GS.pick = pickMove(lx, ly); buzz(15); } }, S.penSeen ? 700 : 550);
   } else if (f.length === 2) {
     if (P.id !== null && P.ptype === 'touch') cancelPointerOp();
-    startPinch(f);
+    if (GS.mode === 'pan' && GS.moved) { GS.ox = scroller.scrollLeft; GS.oy = scroller.scrollTop; }
+    GS.d1 = span(f); GS.okz = false; GS.mode = S.pinch === false ? 'multi' : 'pinch';
   } else GS.mode = 'multi';
 }, { passive: false });
+// ¿Dos dedos que se abren o se cierran a propósito? Los apoyos de la palma se deslizan juntos, en el mismo sentido
+function pinchMeant(f) {
+  const need = GS.sus ? 70 : palmOn() ? 26 : 12;
+  if (Math.abs(span(f) - GS.d1) < need) return false;
+  if (!palmOn()) return true;
+  const v = f.map(q => { const o = TC.get(q.identifier) || { x: q.clientX, y: q.clientY }; return [q.clientX - o.x, q.clientY - o.y]; });
+  return v[0][0] * v[1][0] + v[0][1] * v[1][1] <= Math.hypot(...v[0]) * Math.hypot(...v[1]) * 0.35;
+}
 function startPinch(f) {
   const [a, b] = f;
   GS.mode = 'pinch';
@@ -2437,7 +2510,8 @@ scroller.addEventListener('touchmove', e => {
   const f = fingers(e);
   if (GS.mode === 'selpinch') { e.preventDefault(); if (f.length >= 2) moveSelPinch(f); return; }
   if (GS.mode === 'pick') { e.preventDefault(); if (f.length) GS.pick = pickMove(f[0].clientX, f[0].clientY) || GS.pick; return; }
-  if (penActive() || !GS.mode) return;
+  if (penActive() || !GS.mode || GS.palm) { if (GS.palm) e.preventDefault(); return; }
+  if (palmOn() && f.some(q => Math.max(q.radiusX || 0, q.radiusY || 0) > 32)) { e.preventDefault(); rejectGroup(); return; }
   if (GS.mode === 'zw' && f.length) {
     e.preventDefault(); GS.moved = true;
     const ppu = ZW.el._ppu; ZW.x = GS.zx + (f[0].clientX - GS.x) / ppu; ZW.y = GS.zy + (f[0].clientY - GS.y) / ppu; zwClamp(); zwDraw(); return;
@@ -2445,7 +2519,7 @@ scroller.addEventListener('touchmove', e => {
   if (GS.mode === 'palm' && f.length === 1) {
     // la palma apenas se desliza; un arrastre largo sí es intención de desplazar
     e.preventDefault();
-    if (Math.hypot(f[0].clientX - GS.x, f[0].clientY - GS.y) > 60) { GS.mode = 'pan'; GS.moved = true; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.hist = [[GS.x, GS.y, now()]]; }
+    if (Math.hypot(f[0].clientX - GS.x, f[0].clientY - GS.y) > 70) { GS.mode = 'pan'; GS.moved = true; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.hist = [[GS.x, GS.y, now()]]; }
     return;
   }
   if (GS.mode === 'pan' && f.length === 1) {
@@ -2462,12 +2536,14 @@ scroller.addEventListener('touchmove', e => {
   } else if (GS.mode === 'pinch' && f.length >= 2) {
     e.preventDefault();
     const [a, b] = f;
-    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    const m = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
-    if (Math.abs(d - GS.d0) > 12 || Math.hypot(m[0] - GS.m0[0], m[1] - GS.m0[1]) > 12) GS.moved = true;
-    if (!GS.moved) return;
+    if (!GS.okz) {
+      if (f.some(q => { const o = TC.get(q.identifier); return o && Math.hypot(q.clientX - o.x, q.clientY - o.y) > 10; })) GS.moved = true;
+      if (!pinchMeant(f)) return;
+      GS.okz = GS.moved = true; startPinch(f); // empieza desde aquí, sin salto
+    }
+    const d = span(f), m = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
     pinchPreview(GS.z0 * d / GS.d0, m);
-  } else if (GS.mode === 'multi') { GS.moved = GS.moved || false; }
+  } else if (GS.mode === 'multi') { if (f.some(q => { const o = TC.get(q.identifier); return o && Math.hypot(q.clientX - o.x, q.clientY - o.y) > 10; })) GS.moved = true; }
 }, { passive: false });
 // ================================================================
 //  Lupa de escritura: escribes grande abajo y queda pequeño y prolijo en la hoja.
@@ -2791,7 +2867,7 @@ function toggleFocus(on) {
   ed.classList.toggle('focus', v);
   closePop();
   setTimeout(relayoutKeep, 0);
-  if (v) toast('Pantalla limpia · toca con 4 dedos o la esquina para salir');
+  if (v) toast('Pantalla limpia · sal con el botón de la esquina');
 }
 $('#exitFocus').onclick = () => toggleFocus(false);
 function zoomAt(z, m, anchor, delay = 160) {
@@ -2807,29 +2883,27 @@ function zoomAt(z, m, anchor, delay = 160) {
   clearTimeout(hud._t); hud._t = setTimeout(() => hud.classList.remove('show'), 700);
   clearTimeout(GS.rt); GS.rt = setTimeout(() => { updateVisible(); rescaleMounted(); scheduleDetail(60); }, delay);
 }
-function touchEnd(e) {
+function touchEnd(e, cancelled = false) {
+  if ([...e.changedTouches].every(t => t.touchType === 'stylus')) return;
   const f = fingers(e);
   GS.fingers = f.length;
   clearTimeout(GS.lp);
-  if ([...e.changedTouches].every(t => t.touchType === 'stylus')) return;
+  // el iPad cancela los toques que reconoce como palma: no son un gesto y se revierte lo que movieron
+  if (cancelled && !GS.palm) { if (f.length) rejectGroup(); else { abortGesture(); GS.palm = true; } }
+  if (GS.palm) { if (!f.length) { GS.palm = false; GS.mode = null; TC.clear(); } return; }
   if (GS.mode === 'pick') { hideLoupe(); if (!f.length) { applyPicked(GS.pick); GS.mode = null; GS.moved = true; } return; }
   if (GS.mode === 'selpinch') {
     // el pellizco ya se usó: que no cuente como toque de 2 dedos (deshacer)
     if (f.length < 2) { endSel(); P = { id: null }; GS.moved = true; GS.mode = null; }
     return;
   }
+  if (GS.mode === 'pinch' && pagesEl.style.transform) { GS.zc = { z: ED.zoom, top: scroller.scrollTop, left: scroller.scrollLeft, t: now() }; commitPinch(); }
   if (f.length > 0) {
-    if (GS.mode === 'pinch') commitPinch();
-    if (GS.mode === 'pinch' && f.length === 1 && !S.fingerDraw) { GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = scroller.scrollLeft; GS.sy = scroller.scrollTop; GS.hist = [[GS.x, GS.y, now()]]; }
+    if (GS.mode === 'pinch' && GS.okz && f.length === 1 && !S.fingerDraw) { GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = GS.ox = scroller.scrollLeft; GS.sy = GS.oy = scroller.scrollTop; GS.hist = [[GS.x, GS.y, now()]]; }
     return;
   }
-  if (GS.mode === 'pinch') commitPinch();
   const dur = now() - GS.t0;
-  if (S.gestures && !GS.moved && !penActive()) {
-    if (GS.max === 2 && dur < 320) undo();
-    else if (GS.max === 3 && dur < 380) redo();
-  }
-  if (!GS.moved && GS.max === 4 && dur < 450) toggleFocus();
+  if (!GS.moved && GS.max > 1 && S.gestures && !penActive()) fingersTap(GS.max, dur);
   if (!GS.moved && GS.max === 1 && dur < 350 && GS.mode === 'pan' && !penActive()) fingerTap(GS.x, GS.y);
   if (GS.mode === 'zw' && !GS.moved) GS.moved = true;
   if (endPull(true)) { GS.mode = null; return; }
@@ -2848,6 +2922,36 @@ function touchEnd(e) {
   }
   GS.mode = null;
 }
+// Toques de 2, 3 y 4 dedos (opcionales): solo si los dedos bajan a la vez, duran poco, están separados como
+// yemas y el lápiz lleva un rato lejos. Se espera un instante por si era la mano llegando antes que el lápiz.
+function fingersTap(n, dur) {
+  const o = [...TC.values()], ts = o.map(q => q.t);
+  if (o.length !== n || dur > 260 || Math.max(...ts) - Math.min(...ts) > 140) return;
+  if (palmOn()) {
+    if (sincePen() < 1500) return;
+    let far = 0; for (const a of o) for (const b of o) far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+    if (far < 45 || far > 420) return;
+  }
+  clearTimeout(GS.tapT);
+  GS.tapT = setTimeout(() => { if (P.id !== null || GS.fingers || !ED.note) return; if (n === 2) undo(); else if (n === 3) redo(); else if (n === 4) toggleFocus(); }, palmOn() ? 180 : 0);
+}
+// ---------- Candado: la hoja no responde a los dedos, solo al lápiz ----------
+function setLock(v) {
+  S.lock = v; saveS();
+  const b = $('#btnLock'); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v);
+  b.setAttribute('aria-label', v ? 'Desbloquear la hoja' : 'Bloquear la hoja: solo escribe el lápiz');
+  if (ED.note) toast(v ? 'Hoja bloqueada: solo responde el lápiz' : 'Hoja libre: los dedos desplazan y amplían');
+}
+function lockHint() { if (sincePen() > 2500 && now() - (GS.lh || 0) > 6000) { GS.lh = now(); const b = $('#btnLock'); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); } }
+$('#btnLock').onclick = () => setLock(!S.lock);
+if (S.lock) setLock(true);
+// un botón flotante tocado por la mano que acaba de escribir no cuenta
+let lastPt = '';
+addEventListener('pointerdown', e => { lastPt = e.pointerType; }, true);
+addEventListener('click', e => {
+  if (!palmOn() || !ED.note || lastPt !== 'touch' || sincePen() > 600) return;
+  if (e.target.closest?.('#corner,#endAdd,#exitFocus,#rail,#toolPill')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 // Tirar hacia arriba al final de la nota añade una página
 function pullMove(want) {
   const over = want - (scroller.scrollHeight - scroller.clientHeight), el = $('#pullAdd');
@@ -2865,8 +2969,8 @@ function endPull(done) {
   if (ok) { buzz(15); const n = ED.note.pages; insertPages(n.length, [pageLike(n[n.length - 1])]); }
   return ok;
 }
-scroller.addEventListener('touchend', touchEnd);
-scroller.addEventListener('touchcancel', touchEnd);
+scroller.addEventListener('touchend', e => touchEnd(e));
+scroller.addEventListener('touchcancel', e => touchEnd(e, true));
 scroller.addEventListener('wheel', e => {
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
@@ -3102,9 +3206,10 @@ $('#btnMore').onclick = e => {
     ${spRow}<button class="menu-i" data-a="paper"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Papel y plantilla</button>
     <div class="row" style="padding:4px 6px"><button class="btn" data-z="-">−</button><button class="btn" data-z="fit" style="flex:1;justify-content:center">Ajustar al ancho · ${Math.round(ED.zoom * 100)}%</button><button class="btn" data-z="+">+</button></div>
     <div class="tog" style="padding:10px 6px"><div class="tl">Dibujar con el dedo<small>Apagado: solo el Apple Pencil escribe y el dedo desplaza</small></div><input type="checkbox" class="sw-t" id="fd" ${S.fingerDraw ? 'checked' : ''}></div>
+    <button class="menu-i" data-a="smooth"><svg class="i" viewBox="0 0 24 24"><path d="M3 8l2-2 2 3 2-3 2 2"/><path d="M3 17c5-7 9 5 18-3"/></svg>Alisar la letra de esta página</button>
     <button class="menu-i" data-a="laser"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l9-9"/><circle cx="17" cy="7" r="2.2"/><path d="M17 1.8v1.6M17 10.6v1.6M22.2 7h-1.6M13.4 7h-1.6"/></svg>Puntero láser</button>
     <button class="menu-i" data-a="tools"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>${S.hideTools ? 'Mostrar lápices' : 'Ocultar lápices'}</button>
-    <button class="menu-i" data-a="focus"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Pantalla limpia<small>4 dedos</small></button>
+    <button class="menu-i" data-a="focus"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Pantalla limpia${S.gestures ? '<small>4 dedos</small>' : ''}</button>
     <button class="menu-i" data-a="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>`, pop => {
     $('#fd', pop).addEventListener('change', ev => { S.fingerDraw = ev.target.checked; saveS(); });
     $('#mTitle', pop).addEventListener('input', ev => { ED.note.title = ev.target.value || 'Sin título'; $('#noteTitle').value = ev.target.value; changed(); });
@@ -3132,6 +3237,7 @@ $('#btnMore').onclick = e => {
       if (a === 'settings') openSettings();
       if (a === 'focus') toggleFocus(true);
       if (a === 'tools') toggleTools();
+      if (a === 'smooth') smoothStrokes(ED.note.pages[currentPageIndex()]);
       if (a === 'laser') setTool('laser');
     });
   });
@@ -3633,11 +3739,12 @@ async function openSettings() {
   const w = modal('Ajustes', `
     ${grp('Escritura', `
       ${tg('sPr', 'Tinta adelantada', 'Dibuja la punta unos milisegundos por delante del lápiz para que la sientas pegada', S.predict)}
-      ${tg('sPa', 'Protección de palma', 'Ignora la mano apoyada cerca de donde escribes', S.palm)}
+      ${tg('sPa', 'Protección de palma', 'Ignora la mano apoyada mientras usas el Apple Pencil', S.palm)}
+      <div class="row"><label>Mano con la que escribes</label>${sg('hand', [['left', 'Izquierda'], ['right', 'Derecha']], S.hand)}</div>
       ${tg('sSc', 'Tachar para borrar', 'Un rayón de ida y vuelta sobre lo escrito lo borra', S.scribble)}
       ${tg('sEb', 'Volver al lápiz al borrar', 'Tras usar el borrador regresa a tu último lapicero', S.eraserBack)}
       ${tg('sFd', 'Dibujar con el dedo', 'Apagado: solo el Apple Pencil escribe y el dedo desplaza', S.fingerDraw)}
-      <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div>
+      <div class="row"><label>Suavizado del trazo</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div>
       <div class="row"><label>Sensibilidad a la presión</label><input type="range" id="sPg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"><span class="val"></span></div>`)}
     ${grp('Figuras geométricas', `${sg('shm', [['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']], S.shapeMode, 'data-shp')}
       <div class="row"><label>Tiempo de espera</label><input type="range" id="sHm" min="250" max="1000" step="50" value="${S.holdMs}"><span class="val" id="sHv">${S.holdMs} ms</span></div>`,
@@ -3646,13 +3753,16 @@ async function openSettings() {
       <div class="row"><label>Tema</label>${sg('theme', [['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Automático']], S.theme)}</div>
       ${tg('sFw', 'Hoja a todo el ancho', 'Sin márgenes alrededor de la hoja', S.fullWidth)}
       <div class="row"><label>Barra lateral de grosor</label>${sg('rside', [['off', 'Oculta'], ['left', 'Izq.'], ['right', 'Der.']], S.railSide)}</div>
-      ${tg('sGe', 'Gestos de deshacer', 'Toque con 2 dedos deshace · con 3 dedos rehace', S.gestures)}
+      ${tg('sPz', 'Zoom con dos dedos', 'Apágalo si quieres que la hoja no cambie de tamaño', S.pinch)}
+      ${tg('sGe', 'Toques con varios dedos', '2 deshacer · 3 rehacer · 4 pantalla limpia · mantener uno clona un color. La palma puede activarlos', S.gestures)}
       ${tg('sHa', 'Vibración', 'En botones, solo Android', S.haptics)}`)}
     ${grp('Rendimiento', sg('perf', Object.entries(PERF_PROFILES).map(([k, p]) => [k, p.label]), S.perf, 'id="sPerf"'), 'Equilibrado está ajustado al iPad mini 5. Ligero ahorra memoria con PDF grandes.')}
     ${grp('Inteligencia artificial y datos', `<button class="menu-i" id="sAi">${AI_ICON}Gemini y Groq<small>${AI.ready() ? 'Configurada' : 'Sin clave'}</small></button>
       <div class="tog"><div class="tl">Almacenamiento<small>${est}${persisted ? ' · protegido contra borrado' : ' · instala la app en tu pantalla de inicio para protegerlo'}</small></div>${persisted ? '' : '<button class="btn sm" id="sPe">Proteger</button>'}</div>
       <button class="menu-i" id="sNews">Novedades y gestos<small>v${VERSION}</small></button>`, 'Todo se guarda en este dispositivo y funciona sin conexión.')}`);
   const bind = (id, key) => $('#' + id, w).addEventListener('change', e => { S[key] = e.target.checked; saveS(); });
+  bind('sPz', 'pinch');
+  w.querySelectorAll('[data-hand]').forEach(b => b.addEventListener('click', () => { S.hand = b.dataset.hand; saveS(); applyHand(); w.querySelectorAll('[data-hand]').forEach(x => x.classList.toggle('on', x === b)); }));
   bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sHa', 'haptics'); bind('sPr', 'predict'); bind('sPa', 'palm'); bind('sSc', 'scribble'); bind('sEb', 'eraserBack');
   w.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => {
     S.theme = b.dataset.theme; saveS(); applyTheme(); if (ED.note) renderToolOpts();
@@ -3678,13 +3788,12 @@ async function openSettings() {
 // ---------- Novedades ----------
 function openNews() {
   const it = (ic, t, d) => `<li><span>${ic}</span><div><b>${t}</b>${d}</div></li>`, sv = p => `<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
-  modal('Trazo 8', `<ul class="news">
-    ${it(sv('<rect x="3" y="4" width="18" height="9" rx="2"/><path d="M6 17h12M8 20.5h8"/><path d="M7 9.5c2-3 3 2 5 0s3 0 5-1"/>'), 'Lupa de escritura', 'Escribe grande abajo y queda pequeño en la hoja. Avanza sola y baja de renglón.')}
-    ${it(sv('<path d="M3 12c2-6 3 6 5 0s3 6 5 0 3 6 5 0"/><path d="M4 19h16"/>'), 'Tachar para borrar', 'Raya de ida y vuelta sobre una palabra y desaparece. Si no te gusta, apágalo en Ajustes.')}
-    ${it(sv('<path d="M9 11V5a2 2 0 0 1 4 0v5l5 1.5c1 .3 1.5 1 1.3 2L18 20H9l-4-6c-.6-1 .6-2 1.6-1.4L9 14"/>'), 'Herramienta momentánea', 'Mantén pulsado el borrador con la otra mano, borra con el lápiz y suelta: vuelves a tu lapicero.')}
-    ${it(sv('<path d="M12 19V6m0 0-5 5m5-5 5 5"/><path d="M5 21h14"/>'), 'Tira al final para añadir página', 'Sigue desplazando hacia arriba al terminar la nota y suelta.')}
-    ${it(sv('<path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5V4.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V13c0 5-2 8-6 8-3 0-4.5-1.5-6.5-5L2.8 14"/>'), 'Protección de palma', 'Trazo reconoce la palma cerca del lápiz para que la hoja se quede quieta.')}
-    </ul><p class="gfoot">Gestos: 2 dedos deshacer · 3 dedos rehacer · 4 dedos pantalla limpia · mantener un dedo clona un color.</p>`, { footer: '<button class="btn primary" data-close>Entendido</button>' });
+  modal('Trazo 8.1', `<ul class="news">
+    ${it(sv('<path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5V4.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V13c0 5-2 8-6 8-3 0-4.5-1.5-6.5-5L2.8 14"/>'), 'Apoya la mano sin miedo', 'La palma ya no deshace, no amplía ni oculta las barras. Los toques de 2, 3 y 4 dedos vienen apagados; si los quieres, enciéndelos en Ajustes.')}
+    ${it(sv('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), 'Candado', 'Está junto al número de página. Puesto, la hoja queda fija y solo responde el lápiz.')}
+    ${it(sv('<path d="M3 12c2-6 3 6 5 0s3 6 5 0 3 6 5 0"/><path d="M4 19h16"/>'), 'Trazo más firme', 'Cada trazo se convierte en una curva limpia que quita el temblor y respeta las puntas de tus letras.')}
+    ${it(sv('<path d="M4 7c1.500-2 2.500 2 4 0s2.500 2 4 0"/><path d="M4 17c5-5 9 3 16-2"/>'), 'Alisar lo ya escrito', 'En el menú ⋯ toca «Alisar la letra de esta página», o encierra una parte con el lazo y toca «Alisar».')}
+    </ul><p class="gfoot">¿Escribes con la izquierda? Indícalo en Ajustes → Mano con la que escribes.</p>`, { footer: '<button class="btn primary" data-close>Entendido</button>' });
 }
 // ================================================================
 //  Guardar en el iPad (Archivos) y abrir desde el iPad
@@ -4322,7 +4431,7 @@ function openAiSettingsWith(selId, v) {
   await DB.open();
   try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch (_) {}
   await renderLibrary();
-  if (localStorage.getItem('trazo.news') !== '8') { localStorage.setItem('trazo.news', '8'); if (LIB.metas.length) openNews(); }
+  if (localStorage.getItem('trazo.news') !== '8.1') { localStorage.setItem('trazo.news', '8.1'); if (LIB.metas.length) openNews(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, TRO, blocksFromItems, pdfTextItems, startTrOverlay, stopTrOverlay, fixTrPage, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText, ZW, openZoomWin, closeZoomWin, zwAdvance, zwNewLine, zwView, SPRING, liveTip, bbOf, applyTheme };
+  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, TRO, blocksFromItems, pdfTextItems, startTrOverlay, stopTrOverlay, fixTrPage, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText, ZW, openZoomWin, closeZoomWin, zwAdvance, zwNewLine, zwView, setLock, smoothStrokes, palmScore, TC, SPRING, liveTip, bbOf, applyTheme };
 })();

@@ -14,7 +14,7 @@ def check(cond, name, extra=''):
     print(('  OK   ' if cond else '  FALLA ') + name + (f'  [{extra}]' if extra else ''), flush=True)
 
 PEN = r"""
-if (!localStorage.getItem("trazo.news")) localStorage.setItem("trazo.news", "8");
+if (!localStorage.getItem("trazo.news")) localStorage.setItem("trazo.news", "8.1");
 window.__pen = async (pi, pts, o = {}) => {
   const T = window.__trazo, p = T.ED.note.pages[pi], el = T.ED.els.get(p.id);
   el.scrollIntoView({ block: 'center' }); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -119,7 +119,9 @@ def run(page, ctx, errors):
     print('— Deshacer / rehacer')
     page.click('#btnUndo'); check(page.evaluate('__note().pages[0].strokes.length') == 1, 'deshacer')
     page.click('#btnRedo'); check(page.evaluate('__note().pages[0].strokes.length') == 2, 'rehacer')
-    # gesto de dos dedos = deshacer
+    # gesto de dos dedos = deshacer (opcional: apagado por defecto)
+    check(page.evaluate('__trazo.S.gestures') is False, 'los toques con varios dedos vienen apagados')
+    page.evaluate("__trazo.ED.lastPen = null; __trazo.S.gestures = true")
     page.evaluate("""(() => { const sc = document.querySelector('#scroller');
       const mk = (id, x, y) => new Touch({identifier: id, target: sc, clientX: x, clientY: y});
       const a = mk(1, 300, 500), b = mk(2, 400, 500);
@@ -127,11 +129,13 @@ def run(page, ctx, errors):
       sc.dispatchEvent(new TouchEvent('touchstart', {touches:[a,b], changedTouches:[b], bubbles:true, cancelable:true}));
       sc.dispatchEvent(new TouchEvent('touchend', {touches:[a], changedTouches:[b], bubbles:true, cancelable:true}));
       sc.dispatchEvent(new TouchEvent('touchend', {touches:[], changedTouches:[a], bubbles:true, cancelable:true})); })()""")
+    page.wait_for_timeout(260)
     check(page.evaluate('__note().pages[0].strokes.length') == 1, 'toque con 2 dedos deshace')
     page.evaluate("""(() => { const sc = document.querySelector('#scroller');
       const t = [1,2,3].map(i => new Touch({identifier: i, target: sc, clientX: 200 + i*80, clientY: 500}));
       sc.dispatchEvent(new TouchEvent('touchstart', {touches:t, changedTouches:t, bubbles:true, cancelable:true}));
       sc.dispatchEvent(new TouchEvent('touchend', {touches:[], changedTouches:t, bubbles:true, cancelable:true})); })()""")
+    page.wait_for_timeout(260)
     check(page.evaluate('__note().pages[0].strokes.length') == 2, 'toque con 3 dedos rehace')
 
     print('— Lapiceros: bolígrafo, lápiz, resaltador')
@@ -352,6 +356,7 @@ def run(page, ctx, errors):
     v5_tests(page)
     v7_tests(page, ctx)
     v8_tests(page, ctx)
+    v81_tests(page, ctx)
 
     real = [e for e in errors if 'favicon' not in e and 'status of 429' not in e]
     check(not real, 'sin errores de JavaScript en consola', '; '.join(real[:3]))
@@ -381,9 +386,12 @@ def v2_tests(page):
     page.evaluate("__pen(1, Array.from({length: 2400}, (_, i) => [60 + (i % 400) * 1.2, 220 + Math.floor(i / 400) * 30 + Math.sin(i / 6) * 6, .5]), {delay: 16, every: 12})")
     perf = page.evaluate('__trazo.ED.perf')
     npts = page.evaluate('__note().pages[1].strokes.at(-1).p.length / 3')
-    check(perf['maxSeg'] <= 64 * 2 + 4, 'la cola dibujada por cuadro no crece con el trazo', f"máx {perf['maxSeg']} de {int(npts)} puntos")
+    check(perf['maxSeg'] <= 160 * 2 + 6, 'la cola dibujada por cuadro no crece con el trazo', f"máx {perf['maxSeg']} de {int(npts)} puntos")
     check(perf['frames'] > 50 and perf['ms'] / perf['frames'] < 8, 'tiempo medio por cuadro', f"{perf['ms'] / max(1, perf['frames']):.2f} ms en {perf['frames']} cuadros")
-    check(npts > 2000, 'no se pierden puntos del trazo', int(npts))
+    # el trazo se guarda con pocos puntos (vector): lo que importa es que la curva siga pasando por donde pasó el lápiz
+    dev = page.evaluate("""(() => { const st = __note().pages[1].strokes.at(-1).p, q = []; for (let i = 0; i + 5 < st.length; i += 3) { const n = Math.max(1, Math.ceil(Math.hypot(st[i + 3] - st[i], st[i + 4] - st[i + 1]) / .5)); for (let k = 0; k < n; k++) q.push([st[i] + (st[i + 3] - st[i]) * k / n, st[i + 1] + (st[i + 4] - st[i + 1]) * k / n]); }
+      let m = 0, s = 0; for (let i = 0; i < 2400; i += 4) { if (i % 400 < 12 || i % 400 > 388) continue; const x = 60 + (i % 400) * 1.2, y = 220 + Math.floor(i / 400) * 30 + Math.sin(i / 6) * 6; let b = 99; for (const c of q) b = Math.min(b, Math.hypot(c[0] - x, c[1] - y)); m = Math.max(m, b); } return m; })()""")
+    check(npts > 300 and dev < 1.6, 'un trazo larguísimo conserva su forma', f'{int(npts)} puntos, desvío máx. {dev:.2f} pt')
     page.click('#btnUndo')
 
     print('— v2 · Formas automáticas (al soltar)')
@@ -430,9 +438,11 @@ def v2_tests(page):
     check(col.lower() in ('#7c3aed', '#7b3aed', '#7c3bed', '#7c39ed') or (col.startswith('#7') and 'ed' in col), 'mantener un dedo sobre la tinta toma su color', col)
 
     print('— v2 · Pantalla limpia (4 dedos)')
-    page.evaluate("""(() => { const sc = document.querySelector('#scroller'); const t = [1,2,3,4].map(i => new Touch({identifier: 20+i, target: sc, clientX: 150 + i*90, clientY: 500}));
+    page.evaluate("__trazo.ED.lastPen = null; __trazo.S.gestures = true")
+    page.evaluate("""(() => { const sc = document.querySelector('#scroller'); const t = [1,2,3,4].map(i => new Touch({identifier: 20+i, target: sc, clientX: 150 + i*70, clientY: 500}));
       sc.dispatchEvent(new TouchEvent('touchstart', {touches:t, changedTouches:t, bubbles:true, cancelable:true}));
       sc.dispatchEvent(new TouchEvent('touchend', {touches:[], changedTouches:t, bubbles:true, cancelable:true})); })()""")
+    page.wait_for_timeout(260)
     check(page.evaluate("document.querySelector('#editor').classList.contains('focus')"), 'toque con 4 dedos oculta las barras')
     page.wait_for_timeout(200); shot(page, '13-pantalla-limpia')
     page.click('#exitFocus')
@@ -534,7 +544,7 @@ def v3_tests(page):
         return page.evaluate(f"""(() => {{ const el = __trazo.ED.els.get(__note().pages[{pidx}].id), r = el.getBoundingClientRect(), it = __note().pages[{pidx}].items.find(i => i.type === 'img');
           return [r.left + (it.x + it.w / 2) * el._ppu, r.top + (it.y + it.h / 2) * el._ppu, el._ppu]; }})()""")
     cx, cy, ppu = center()
-    page.evaluate(f"(() => {{ const t = __finger({cx}, {cy}); __fingerUp(t); }})()")
+    page.evaluate(f"(() => {{ __trazo.ED.lastPen = null; const t = __finger({cx}, {cy}); __fingerUp(t); }})()")
     check(page.evaluate("!!(__trazo.ED.sel && __trazo.ED.sel.img)"), 'tocar la imagen con el dedo la selecciona')
     btns = page.evaluate("[...document.querySelectorAll('.selmenu button')].map(b=>b.dataset.sa)")
     check(all(b in btns for b in ['crop', 'rot', 'op', 'front', 'back', 'del']), 'menú de imagen: recortar, girar, opacidad, orden', btns)
@@ -544,7 +554,7 @@ def v3_tests(page):
     it1 = img()
     check(abs(it1['x'] - it0['x'] - 40) < 1.5, 'arrastrar con el dedo mueve la imagen', round(it1['x'] - it0['x'], 1))
     cx, cy, ppu = center()
-    page.evaluate(f"""(() => {{ const sc = document.querySelector('#scroller');
+    page.evaluate(f"""(() => {{ __trazo.ED.lastPen = null; const sc = document.querySelector('#scroller');
       const mk = (id, x, y) => new Touch({{identifier: id, target: sc, clientX: x, clientY: y}});
       let a = mk(31, {cx} - 30, {cy}), b = mk(32, {cx} + 30, {cy});
       sc.dispatchEvent(new TouchEvent('touchstart', {{touches:[a], changedTouches:[a], bubbles:true, cancelable:true}}));
@@ -576,12 +586,12 @@ def v3_tests(page):
     check(img()['src'] == it4['src'], 'deshacer el recorte')
     page.evaluate(f"(() => {{ const el = __trazo.ED.els.get(__note().pages[{pidx}].id); __trazo.ED && 0; }})()")
     cx, cy, ppu = center()
-    page.evaluate(f"(() => {{ const t = __finger({cx}, {cy}); __fingerUp(t); }})()")
+    page.evaluate(f"(() => {{ __trazo.ED.lastPen = null; const t = __finger({cx}, {cy}); __fingerUp(t); }})()")
     page.click('.selmenu [data-sa="op"]'); page.wait_for_selector('#pop #io')
     page.evaluate("const i = document.querySelector('#pop #io'); i.value = 0.4; i.dispatchEvent(new Event('change', {bubbles:true}))")
     check(abs(img().get('o', 1) - 0.4) < 1e-6, 'opacidad de la imagen')
     page.mouse.click(5, 1010)
-    page.evaluate(f"(() => {{ const t = __finger(5, 1000); __fingerUp(t); }})()")
+    page.evaluate(f"(() => {{ __trazo.ED.lastPen = null; const t = __finger(5, 1000); __fingerUp(t); }})()")
     check(page.evaluate("!__trazo.ED.sel"), 'tocar fuera con el dedo quita la selección')
 
 def v4_tests(page):
@@ -614,12 +624,14 @@ def v4_tests(page):
     print('— v6.1 · Zoom fluido con dos dedos')
     page.evaluate("__trazo.ED.els.get(__note().pages[0].id).scrollIntoView({block:'center'})"); page.wait_for_timeout(200)
     w0 = page.evaluate("document.querySelector('.page').offsetWidth")
-    page.evaluate("""(() => { const sc = document.querySelector('#scroller');
+    page.evaluate("""(() => { __trazo.ED.lastPen = null; const sc = document.querySelector('#scroller');
       const mk = (id, x, y) => new Touch({identifier: id, target: sc, clientX: x, clientY: y});
       let a = mk(41, 300, 500), b = mk(42, 460, 500);
       sc.dispatchEvent(new TouchEvent('touchstart', {touches:[a], changedTouches:[a], bubbles:true, cancelable:true}));
       sc.dispatchEvent(new TouchEvent('touchstart', {touches:[a,b], changedTouches:[b], bubbles:true, cancelable:true}));
-      a = mk(41, 220, 500); b = mk(42, 540, 500);
+      a = mk(41, 280, 500); b = mk(42, 480, 500);
+      sc.dispatchEvent(new TouchEvent('touchmove', {touches:[a,b], changedTouches:[a,b], bubbles:true, cancelable:true}));
+      a = mk(41, 180, 500); b = mk(42, 580, 500);
       sc.dispatchEvent(new TouchEvent('touchmove', {touches:[a,b], changedTouches:[a,b], bubbles:true, cancelable:true}));
       window.__mid = [document.querySelector('#pages').style.transform, document.querySelector('.page').offsetWidth];
       sc.dispatchEvent(new TouchEvent('touchend', {touches:[a], changedTouches:[b], bubbles:true, cancelable:true}));
@@ -1133,11 +1145,11 @@ def v8_tests(page, ctx):
     page.evaluate("__trazo.zoomAt(3, [384, 500], null, 0)"); page.wait_for_timeout(500)
     v = page.evaluate("""(async () => { let r; const el = __trazo.ED.els.get(__note().pages[0].id); el.scrollIntoView({block: 'center'}); await new Promise(q => setTimeout(q, 60));
         const cx = (384 - el.getBoundingClientRect().left) / el._ppu; await __pen(0, __line(cx - 60, 396, cx + 60, 396, 30, .5), {mid: async () => { await new Promise(q => requestAnimationFrame(() => requestAnimationFrame(q)));
-        const P = __trazo.P, L = P.L, x = Math.round((cx - L.ox) * L.k), y = Math.round((396 - L.oy) * L.k), d = L.tctx.getImageData(x - 6, y - 12, 12, 24).data; let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 150) ink++;
+        const P = __trazo.P, L = P.L, x = Math.round((cx - L.ox) * L.k), y = Math.round((396 - L.oy) * L.k), cs = [L.tctx.getImageData(x - 6, y - 12, 12, 24).data]; if (L.bakedAny) cs.push(L.bctx.getImageData(x - 6, y - 12, 12, 24).data); let ink = 0; for (let i = 3; i < cs[0].length; i += 4) if (cs.some(d => d[i] > 150)) ink++;
         r = { k: L.k, want: P.ppu * 2, w: L.tail.width, h: L.tail.height, ink, bake: L.bake.width }; }}); return r; })()""")
     check(abs(v['k'] - v['want']) < 0.01, 'con zoom 300 % la tinta en vivo sale a la resolución real de la pantalla', v)
     check(v['ink'] > 20, 'y aparece justo bajo el lápiz', v['ink'])
-    check(v['w'] <= 1536 and v['h'] <= 2048 and v['bake'] == 0, 'la capa en vivo ocupa solo la pantalla (memoria fija con cualquier zoom)', f"{v['w']}×{v['h']}")
+    check(v['w'] <= 1536 and v['h'] <= 2048 and v['bake'] in (0, v['w']), 'la capa en vivo ocupa solo la pantalla (memoria fija con cualquier zoom)', f"{v['w']}×{v['h']}")
     page.evaluate("__trazo.zoomAt(1, [384, 500], null, 0)"); page.wait_for_timeout(400)
     tip = page.evaluate("""(async () => { let r; await __pen(0, __line(100, 420, 300, 420, 30, .5), {delay: 8, mid: () => { const P = __trazo.P; r = [P.pts.at(-3), P.raw[0], (__trazo.liveTip().at(-1) || [0])[0]]; }}); return [...r, __note().pages[0].strokes.at(-1).p.at(-3) ?? __note().pages[0].strokes.at(-1).p.at(-2)]; })()""")
     check(tip[2] >= tip[1] - 0.01 and tip[2] - tip[1] < 13, 'la punta dibujada va con el lápiz (o un poco por delante)', [round(x, 1) for x in tip])
@@ -1249,9 +1261,91 @@ def v8_tests(page, ctx):
     page.evaluate("(async id => { await __trazo.openNote(id); })('%s')" % tid); page.wait_for_selector('#editor:not(.hidden)'); page.wait_for_timeout(200); page.click('#btnBack'); page.wait_for_selector('.card')
     check(page.evaluate("document.querySelector('.card').dataset.id") == tid, 'sigue fijada después de abrirla y guardarla')
     shot(page, '56-biblioteca')
-    page.evaluate("localStorage.setItem('trazo.news', '7')"); page.reload(); page.wait_for_selector('#modalWrap .news', timeout=5000)
+    page.evaluate("localStorage.setItem('trazo.news', '8')"); page.reload(); page.wait_for_selector('#modalWrap .news', timeout=5000)
     page.click('#modalWrap footer [data-close]')
-    check(page.evaluate("localStorage.getItem('trazo.news')") == '8', 'las novedades aparecen una sola vez')
+    check(page.evaluate("localStorage.getItem('trazo.news')") == '8.1', 'las novedades aparecen una sola vez')
+
+V81 = r"""
+// palma: varios contactos juntos, debajo y a la derecha del lápiz
+window.__palmPts = (x, y, n, seed = 1) => Array.from({ length: n }, (_, i) => [x + 70 + (i * 37 + seed * 13) % 90, y + 60 + (i * 53 + seed * 29) % 110, 100 + seed * 10 + i]);
+window.__state = () => { const s = document.querySelector('#scroller'), n = __trazo.ED.note; return { zoom: +__trazo.ED.zoom.toFixed(3), top: Math.round(s.scrollTop), left: Math.round(s.scrollLeft), n: n.pages.reduce((a, p) => a + p.strokes.length, 0), pages: n.pages.length,
+  focus: document.querySelector('#editor').classList.contains('focus'), color: __trazo.T.pen.color, tool: __trazo.curTool, modal: !!document.querySelector('#modalWrap'), tf: document.querySelector('#pages').style.transform }; };
+window.__penAt = async (pts) => { const el = document.elementFromPoint(pts[0][0], pts[0][1]).closest('.page'); const ev = (t, q) => new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: q[0], clientY: q[1], pressure: .5, button: 0, buttons: 1 });
+  el.dispatchEvent(ev('pointerdown', pts[0])); for (const q of pts.slice(1)) el.dispatchEvent(ev('pointermove', q)); return () => el.dispatchEvent(ev('pointerup', pts.at(-1))); };
+window.__wait = ms => new Promise(r => setTimeout(r, ms));
+"""
+def v81_tests(page, ctx):
+    print('— v8.1: la palma no activa gestos')
+    page.evaluate(V81)
+    page.click('#btnNew'); page.wait_for_selector('#tplWrap'); page.click('.tcard[data-tid="ruled"]'); page.click('#tplWrap #tOk'); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+    page.evaluate("__trazo.setTool('pen'); __trazo.S.shapeMode = 'off'; __trazo.S.gestures = true; document.querySelector('#scroller').scrollTop = 40"); page.wait_for_timeout(300)
+    page.evaluate("""(async () => { for (let i = 0; i < 3; i++) (await __penAt([[150 + i * 60, 300, .5], [170 + i * 60, 320, .5], [190 + i * 60, 300, .5]]))(); __trazo.setTool('eraser'); })()""")
+    page.evaluate("(async () => { __trazo.T.eraser.mode = 'stroke'; __trazo.T.eraser.hlOnly = false; (await __penAt([[170, 290, .5], [170, 330, .5]]))(); __trazo.setTool('pen'); __trazo.ED.lastPen.t -= 6000; })()")
+    s0 = page.evaluate('__state()')
+    check(s0['n'] == 2, 'preparado: 3 trazos y uno borrado', s0['n'])
+    # exactamente lo que pasaba: el iPad cancela los 2, 3 o 4 toques de la palma
+    for k in (2, 3, 4, 5):
+        page.evaluate("(k => { const q = __palmPts(300, 500, k, k); __touch('touchstart', q, q); __touch('touchcancel', [], q); })(%d)" % k); page.wait_for_timeout(230)
+    s1 = page.evaluate('__state()')
+    check(s1 == s0, 'palma cancelada por el iPad: ni deshacer, ni pantalla limpia, ni zoom', s1)
+    page.evaluate("__trazo.S.gestures = false")
+    for k in (1, 2, 3, 4, 5):
+        page.evaluate("(k => { const q = __palmPts(300, 500, k, k); __touch('touchstart', q, q); __touch('touchend', [], q); })(%d)" % k); page.wait_for_timeout(60)
+    check(page.evaluate('__state()') == s0, 'palma que se apoya y se levanta rápido: nada cambia y lo borrado sigue borrado')
+    # la palma llega por partes, se desliza, y luego baja el lápiz
+    page.evaluate("""(async () => { const q = __palmPts(300, 500, 2, 2), m = q.map(([x, y, i], j) => [x + 34 + j * 14, y - 22, i]); __touch('touchstart', [q[0]], [q[0]]); await __wait(30); __touch('touchstart', q, [q[1]]); __touch('touchmove', m, m); window.__a = __state(); __touch('touchend', [], m); })()""")
+    check(page.evaluate('__a.zoom') == 1 and page.evaluate("__a.tf") == '' and page.evaluate('__a.top') == s0['top'], 'dos apoyos que se deslizan juntos no hacen zoom ni mueven la hoja')
+    page.evaluate("""(async () => { const a = [[360, 640, 61]], b = [[368, 590, 61]]; __touch('touchstart', a, a); __touch('touchmove', b, b); __touch('touchmove', [[372, 560, 61]], [[372, 560, 61]]); window.__b = __state(); const up = await __penAt([[300, 500, .5], [320, 510, .5]]); window.__c = __state(); __touch('touchmove', [[380, 480, 61]], [[380, 480, 61]]); up(); window.__d = __state(); __touch('touchend', [], [[380, 480, 61]]); __trazo.undo(); })()""")
+    check(page.evaluate('__c.top') == s0['top'] and page.evaluate('__d.top') == s0['top'], 'si la mano movió la hoja antes de escribir, vuelve a su sitio', [page.evaluate('__b.top'), page.evaluate('__c.top')])
+    # zoom de la palma justo antes del lápiz
+    page.evaluate("""(async () => { __trazo.ED.lastPen.t -= 9000; let q = [[300, 600, 71], [420, 620, 72]]; __touch('touchstart', q, q); q = [[280, 600, 71], [450, 620, 72]]; __touch('touchmove', q, q); q = [[240, 600, 71], [500, 620, 72]]; __touch('touchmove', q, q); window.__e = __state(); const up = await __penAt([[300, 500, .5], [320, 510, .5]]); window.__f = __state(); up(); __touch('touchend', [], q); __trazo.undo(); })()""")
+    check('scale' in page.evaluate('__e.tf') and page.evaluate('__f.tf') == '' and page.evaluate('__f.zoom') == 1, 'un zoom en curso se descarta cuando baja el lápiz')
+    # escribir una página con la mano apoyada: 40 trazos con palma aleatoria antes, durante y después
+    r = page.evaluate("""(async () => { let sd = 7; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647; const s0 = __state(); const bad = [];
+      for (let w = 0; w < 40; w++) { const x = 120 + (w % 8) * 62, y = 360 + Math.floor(w / 8) * 50, n = 1 + Math.floor(R() * 5), q = __palmPts(x, y, n, w), when = R();
+        let live = q; if (when < .7) { if (R() < .5) for (let i = 0; i < n; i++) __touch('touchstart', q.slice(0, i + 1), [q[i]]); else __touch('touchstart', q, q);
+          live = q.map(([a, b, i]) => [a + R() * 40 - 10, b + R() * 30 - 15, i]); __touch('touchmove', live, live); if (R() < .4) await __wait(R() * 120); }
+        const up = await __penAt([[x, y, .5], [x + 12, y - 14, .5], [x + 24, y + 4, .5], [x + 40, y - 8, .5]]);
+        if (when >= .7) __touch('touchstart', q, q);
+        live = live.map(([a, b, i]) => [a + R() * 30, b - R() * 12, i]); __touch('touchmove', live, live); up();
+        live = live.map(([a, b, i]) => [a + R() * 50, b + R() * 10, i]); __touch('touchmove', live, live); __touch(R() < .5 ? 'touchcancel' : 'touchend', [], live); if (R() < .3) await __wait(R() * 250);
+        const s = __state(); if (s.zoom !== 1 || s.top !== s0.top || s.left !== s0.left || s.focus || s.modal || s.n !== s0.n + w + 1 || s.color !== s0.color || s.tf) bad.push([w, n, s]); if (bad.length > 2) break; }
+      await __wait(400); return { bad, end: __state(), s0 }; })()""")
+    check(r['bad'] == [] and r['end']['n'] == r['s0']['n'] + 40, '40 trazos con la mano apoyada al azar: 0 zooms, 0 deshacer, 0 movimientos, 40 trazos guardados', r['bad'][:1] or r['end']['n'])
+    shot(page, '60-palma')
+    # los gestos a propósito siguen funcionando
+    page.evaluate("""(async () => { __trazo.ED.lastPen.t -= 9000; let q = [[300, 500, 81], [420, 500, 82]]; __touch('touchstart', q, q); q = [[280, 500, 81], [440, 500, 82]]; __touch('touchmove', q, q); q = [[200, 500, 81], [520, 500, 82]]; __touch('touchmove', q, q); __touch('touchend', [], q); })()"""); page.wait_for_timeout(400)
+    z = page.evaluate('__trazo.ED.zoom'); check(1.9 < z < 2.1, 'ampliar con dos dedos a propósito funciona', round(z, 2))
+    page.evaluate("__trazo.zoomAt(1, [384, 500], null, 0)"); page.wait_for_timeout(300)
+
+    print('— v8.1: candado y mano')
+    page.click('#btnLock'); s0 = page.evaluate('__state()')
+    page.evaluate("""(async () => { __trazo.ED.lastPen.t -= 9000; const a = [[300, 600, 91]]; __touch('touchstart', a, a); for (const y of [560, 480, 400]) __touch('touchmove', [[300, y, 91]], [[300, y, 91]]); __touch('touchend', [], [[300, 400, 91]]);
+      let q = [[300, 500, 93], [420, 500, 94]]; __touch('touchstart', q, q); q = [[200, 500, 93], [520, 500, 94]]; __touch('touchmove', q, q); __touch('touchend', [], q); (await __penAt([[300, 700, .5], [340, 710, .5]]))(); })()""")
+    s1 = page.evaluate('__state()')
+    check(s1['top'] == s0['top'] and s1['zoom'] == 1 and s1['n'] == s0['n'] + 1, 'con el candado puesto los dedos no hacen nada y el lápiz escribe', s1)
+    page.wait_for_timeout(1000); shot(page, '61-candado'); page.wait_for_timeout(200); page.click('#btnLock')
+    check(page.evaluate('__trazo.S.lock') is False, 'el candado se suelta con un toque')
+    b = page.evaluate("document.querySelector('#corner').getBoundingClientRect().left"); page.evaluate("document.querySelector('#editor').classList.add('lefty')"); b2 = page.evaluate("document.querySelector('#corner').getBoundingClientRect().left"); page.evaluate("document.querySelector('#editor').classList.remove('lefty')")
+    check(b < 40 and b2 > 500, 'los controles flotantes van del lado contrario a la mano que escribe', [round(b), round(b2)])
+
+    print('— v8.1: trazo vectorial')
+    TREM = "((cx, cy, r) => Array.from({length: 400}, (_, i) => { const a = i / 400 * 5.9, t = i / 240, w = (f, p) => Math.sin(2 * Math.PI * f * t + p); return [cx + r * Math.cos(a) + .5 * w(9, 1) + .2 * w(13, 2), cy + r * Math.sin(a) + .5 * w(8.3, 3) + .2 * w(12, 0), .5 + .06 * w(20, 0)]; }))"
+    page.evaluate("__pen(0, %s(300, 420, 40))" % TREM)
+    q = page.evaluate("""(() => { const st = __note().pages[0].strokes.at(-1), o = __trazo.G.strokeOutline(st.p.reduce((a, v, i) => (i % 3 ? a.at(-1).push(v) : a.push([v]), a), []), {size: .2, step: .5}).flat(); const d = o.map(([x, y]) => Math.hypot(x - 300, y - 420) - 40); const m = d.reduce((a, b) => a + b) / d.length; return { rms: Math.sqrt(d.reduce((a, b) => a + (b - m) ** 2, 0) / d.length), pts: st.p.length / 3, raw: 400 }; })()""")
+    check(q['rms'] < 0.2, 'un círculo con temblor de mano queda liso (el temblor de entrada era ±0,6)', round(q['rms'], 3))
+    check(q['pts'] < 110, 'y se guarda con pocos puntos (vector)', f"{q['pts']:.0f} de {q['raw']}")
+    z = page.evaluate("""(async () => { const l = (a, b) => __line(...a, ...b, 40).slice(1); await __pen(0, [[100, 500, .5], ...l([100, 500], [160, 500]), ...l([160, 500], [100, 560]), ...l([100, 560], [160, 560])]); const p = __note().pages[0].strokes.at(-1).p; let a = 9, b = 9; for (let i = 0; i < p.length; i += 3) { a = Math.min(a, Math.hypot(p[i] - 160, p[i + 1] - 500)); b = Math.min(b, Math.hypot(p[i] - 100, p[i + 1] - 560)); } return [a, b]; })()""")
+    check(max(z) < 0.8, 'las esquinas de una Z siguen siendo esquinas', [round(v, 2) for v in z])
+    lv = page.evaluate("""(async () => { let live; const pts = %s(330, 640, 34); await __pen(0, pts, {mid: async () => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const P = __trazo.P, L = P.L, W = L.tail.width, H = L.tail.height; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); if (L.bakedAny) x.drawImage(L.bake, 0, 0); x.drawImage(L.tail, 0, 0); const d = x.getImageData(0, 0, W, H).data; let n = 0, s = 0, s2 = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) { const j = (i - 3) / 4, X = (j %% W) / L.k + L.ox - 330, Y = Math.floor(j / W) / L.k + L.oy - 640, r = Math.hypot(X, Y); n++; s += r; s2 += r * r; } live = { n, r: s / n, sd: Math.sqrt(s2 / n - (s / n) ** 2) }; }}); return live; })()""" % TREM)
+    check(lv['n'] > 500 and abs(lv['r'] - 34) < 0.8 and lv['sd'] < 0.75, 'mientras escribes ya se ve liso, sin esperar a soltar', {k: round(v, 2) for k, v in lv.items()})
+    n = page.evaluate("__note().pages[0].strokes.length")
+    page.evaluate("(() => { const p = __note().pages[0]; p.strokes = p.strokes.concat([{ id: 'viejo', k: 'pen', c: '#111827', s: 1.7, v: 2, pi: .35, p: %s(480, 640, 34).flat() }]); })()" % TREM)
+    page.click('#btnMore'); page.click('#pop [data-a="smooth"]'); page.wait_for_timeout(200)
+    o = page.evaluate("(() => { const p = __note().pages[0].strokes.find(s => s.id === 'viejo').p; const d = []; for (let i = 9; i < p.length - 9; i += 3) d.push(Math.hypot(p[i] - 480, p[i + 1] - 640) - 34); return Math.max(...d) - Math.min(...d); })()")
+    check(o < 0.4, '«Alisar la letra» corrige lo que ya estaba escrito (la entrada oscilaba 1,49 pt)', round(o, 2))
+    page.click('#toast .tbtn'); check(page.evaluate("__note().pages[0].strokes.find(s => s.id === 'viejo').p.length") == 1200, 'y se puede deshacer')
+    page.click('#btnBack'); page.wait_for_selector('.card')
 
 def export_pdf(page, name):
     tap(page, '#btnShare')

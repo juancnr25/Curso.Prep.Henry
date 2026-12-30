@@ -5,6 +5,14 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v8.1 · palma y trazo firme
+- **La palma ya no activa nada.** Causa del fallo: el iPad entrega la palma como 1 a 5 toques y enseguida los *cancela* (`touchcancel`); Trazo contaba esa cancelación como un toque de 2 dedos (deshacer) o de 4 (pantalla limpia). Ahora un toque cancelado nunca es un gesto.
+- Los toques de 2, 3 y 4 dedos y el cuentagotas por pulsación larga vienen **apagados** (Ajustes → *Toques con varios dedos*).
+- El zoom exige que los dedos se abran o cierren a propósito: dos apoyos que se deslizan juntos no amplían. Si la mano movió o amplió la hoja justo antes de escribir, la hoja vuelve a su sitio cuando baja el lápiz.
+- **Candado** junto al número de página: la hoja solo responde al lápiz. Ajuste **Mano con la que escribes**: los controles flotantes van al lado contrario.
+- **Trazo vectorial nuevo**: remuestreo a distancia constante, suavizado de Whittaker de 3.er orden con detección de esquinas y salida en pocos puntos. Quita el temblor de la mano y los escalones de posición sin redondear las puntas de M, Z o 4. Se ve igual mientras escribes y al soltar.
+- **Alisar**: corrige la letra ya escrita (menú ⋯ para la página, o el lazo para una parte). Se puede deshacer.
+
 ## Novedades v8 · escritura e interfaz
 - **Una sola barra de 52 px** (antes 104): plumas ilustradas que asoman con su tinta en la punta, grosor con muestra real, colores y acciones. La barra lateral de grosor queda como opción en Ajustes.
 - **Lupa de escritura**: panel inferior ampliado (1,4× a 5×); avanza sola en la zona derecha, baja un renglón exacto y crea la página siguiente. Un toque en la hoja o arrastrar el recuadro la mueve.
@@ -78,7 +86,7 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 - 8 grosores por lapicero en una barra lateral tipo Procreate, con control de opacidad. Puedes ponerla a la derecha u ocultarla.
 - Temas de papel: blanco, negro, pizarra y texturizado, rayado o cuadriculado. En papel oscuro la tinta negra se ve blanca, también en el PDF.
 - Formas automáticas tipo Sketchbook: una figura grande se ajusta al soltar ("Dejar a mano" la revierte). Al mantener el lápiz quieto, arrástralo para escalar y girar; apoya un dedo para un círculo, cuadrado o triángulo perfecto, o una línea a 15°.
-- Cuentagotas (mantén un dedo sobre la tinta), pantalla limpia (4 dedos o tecla F), sombreado con el lápiz inclinado, colores recientes.
+- Cuentagotas (panel de color, o mantén un dedo sobre la tinta con los toques de varios dedos encendidos), pantalla limpia (menú ⋯, tecla F o 4 dedos), sombreado con el lápiz inclinado, colores recientes.
 
 ## Funciones
 - Lapiceros: pluma estilográfica (presión real del Apple Pencil), bolígrafo, lápiz con grano y resaltador que queda debajo de la tinta. Paleta editable de 6 colores y 3 grosores ajustables por lapicero, más favoritos ★.
@@ -89,7 +97,7 @@ En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (as�
 - Papel: liso, rayado, rayado fino, cuadrícula, puntos y Cornell; 5 colores; Carta o A4.
 - PDF: importar (respeta rotación y tamaño), anotar y exportar con el PDF original vectorial y las anotaciones encima.
 - Grabación de audio sincronizada: al reproducir, la escritura aparece al ritmo del audio; toca un trazo para saltar a ese momento.
-- Gestos: un dedo desplaza (rechazo de palma), pellizco para zoom, 2 dedos deshacer, 3 dedos rehacer.
+- Gestos: un dedo desplaza (rechazo de palma), pellizco para zoom. Opcionales, apagados por defecto: 2 dedos deshacer, 3 rehacer, 4 pantalla limpia.
 - Carpetas, búsqueda, miniaturas, gestor de páginas y respaldo `.trazo` completo.
 
 ## Pruebas

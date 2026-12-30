@@ -291,7 +291,18 @@ export function snapAngle(a, b, stepDeg = 15) {
 //  Línea central Catmull-Rom → cinta con ancho suave → puntas redondas.
 //  Devuelve una lista de polígonos (se rellenan juntos con regla nonzero).
 // ================================================================
-const CR = (a, b, c, d, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3); };
+// Cúbica de Hermite b→c con tangentes que respetan la distancia real entre puntos (Catmull-Rom no uniforme):
+// si los puntos vienen a intervalos desiguales la curva no hace ondas.
+function hermite(a, b, c, d) {
+  const L = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]), d1 = L(b, c) || 1e-6, d0 = L(a, b), d2 = L(c, d);
+  const tan = (p, q, r, e0, e1, k) => { // derivada en q, escalada al tramo
+    if (e0 < 1e-6) return (r[k] - q[k]) / e1 * d1; if (e1 < 1e-6) return (q[k] - p[k]) / e0 * d1;
+    return ((q[k] - p[k]) / e0 * e1 + (r[k] - q[k]) / e1 * e0) / (e0 + e1) * d1;
+  };
+  const m0x = tan(a, b, c, d0, d1, 0), m0y = tan(a, b, c, d0, d1, 1), m1x = tan(b, c, d, d1, d2, 0), m1y = tan(b, c, d, d1, d2, 1);
+  return t => { const t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2;
+    return [h0 * b[0] + h1 * m0x + h2 * c[0] + h3 * m1x, h0 * b[1] + h1 * m0y + h2 * c[1] + h3 * m1y]; };
+}
 function circlePoly(x, y, r, n = 16) { const o = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; o.push([x + r * Math.cos(a), y + r * Math.sin(a)]); } return o; }
 function smoothPressure(pts, a) {
   // filtro de fase cero: ida y vuelta
@@ -353,9 +364,10 @@ export function strokeOutline(raw, o = {}) {
     for (let i = 0; i < rn - 1; i++) {
       const a = P(i - 1), b = run[i], c = run[i + 1], d = P(i + 2);
       const m = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step));
+      const H = m > 1 ? hermite(a, b, c, d) : null;
       for (let j = 0; j < m; j++) {
-        const t = j / m;
-        S.push([CR(a[0], b[0], c[0], d[0], t), CR(a[1], b[1], c[1], d[1], t), W(b[2] + (c[2] - b[2]) * t)]);
+        const t = j / m, q = j ? H(t) : b;
+        S.push([q[0], q[1], W(b[2] + (c[2] - b[2]) * t)]);
       }
     }
     S.push([run[rn - 1][0], run[rn - 1][1], W(run[rn - 1][2])]);
@@ -487,4 +499,119 @@ export function coverage(pairs, poly, m = 0) {
     if (hit) k++;
   }
   return pairs.length ? k / pairs.length : 0;
+}
+
+// ================================================================
+//  Trazo vectorial: de las muestras del lápiz a una curva limpia
+//  1. se remuestrea a distancia constante; 2. se busca la curva más lisa que siga a la mano dentro de una
+//  tolerancia de medio píxel (suavizado de Whittaker de 3.er orden: quita el temblor y no encoge las letras);
+//  3. las esquinas (M, Z, 4) se respetan; 4. se guardan pocos puntos, más juntos donde hay curva.
+// ================================================================
+// añade a `out` (stride 3) puntos cada `step` a lo largo de flat; st = { i, rest } guarda el avance para seguir después
+export function resampleInto(out, flat, step, st) {
+  const n = flat.length / 3;
+  if (!out.length && n) { out.push(flat[0], flat[1], flat[2]); st.i = 0; st.rest = 0; }
+  for (let i = st.i + 1; i < n; i++) {
+    const ax = flat[i * 3 - 3], ay = flat[i * 3 - 2], ap = flat[i * 3 - 1], bx = flat[i * 3], by = flat[i * 3 + 1], bp = flat[i * 3 + 2];
+    const L = Math.hypot(bx - ax, by - ay); let s = step - st.rest;
+    while (s <= L) { const t = L ? s / L : 0; out.push(ax + (bx - ax) * t, ay + (by - ay) * t, ap + (bp - ap) * t); s += step; }
+    st.rest = L - (s - step); st.i = i;
+  }
+  return out;
+}
+// minimiza Σ w(z−y)² + λ Σ (Δ³z)² con un sistema de banda (tiempo lineal). cut: índices de esquina donde la curva puede quebrar
+export function whittaker(flat, lam, { w = null, cut = null, ch = 0, out = null } = {}) {
+  const n = flat.length / 3, z = out || flat.slice();
+  if (n < 5) return z;
+  const a0 = new Float64Array(n), a1 = new Float64Array(n), a2 = new Float64Array(n), a3 = new Float64Array(n);
+  for (let i = 0; i < n; i++) a0[i] = w ? w[i] : 1;
+  for (let j = 0; j + 3 < n; j++) {
+    if (cut && (cut[j + 1] || cut[j + 2])) continue;
+    a0[j] += lam; a0[j + 1] += 9 * lam; a0[j + 2] += 9 * lam; a0[j + 3] += lam;
+    a1[j] -= 3 * lam; a1[j + 1] -= 9 * lam; a1[j + 2] -= 3 * lam;
+    a2[j] += 3 * lam; a2[j + 1] += 3 * lam; a3[j] -= lam;
+  }
+  // LDLᵀ de banda 3
+  const D = a0, l1 = a1, l2 = a2, l3 = a3;
+  for (let i = 0; i < n; i++) {
+    const d = D[i], u1 = l1[i], u2 = l2[i], u3 = l3[i];
+    if (i + 1 < n) { D[i + 1] -= u1 * u1 / d; l1[i + 1] -= u1 * u2 / d; l2[i + 1] -= u1 * u3 / d; }
+    if (i + 2 < n) { D[i + 2] -= u2 * u2 / d; l1[i + 2] -= u2 * u3 / d; }
+    if (i + 3 < n) D[i + 3] -= u3 * u3 / d;
+    l1[i] = u1 / d; l2[i] = u2 / d; l3[i] = u3 / d;
+  }
+  const b = new Float64Array(n);
+  for (const c of ch === 'p' ? [2] : [0, 1]) {
+    for (let i = 0; i < n; i++) {
+      let v = (w ? w[i] : 1) * flat[i * 3 + c];
+      if (i > 0) v -= l1[i - 1] * b[i - 1]; if (i > 1) v -= l2[i - 2] * b[i - 2]; if (i > 2) v -= l3[i - 3] * b[i - 3];
+      b[i] = v;
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      let v = b[i] / D[i];
+      if (i + 1 < n) v -= l1[i] * b[i + 1]; if (i + 2 < n) v -= l2[i] * b[i + 2]; if (i + 3 < n) v -= l3[i] * b[i + 3];
+      b[i] = v; z[i * 3 + c] = v;
+    }
+  }
+  return z;
+}
+// esquinas: un giro fuerte y concentrado en un punto. En una curva cerrada (la panza de una «a») el giro se
+// reparte a lo largo del arco, así que se compara el giro a 3 y a 6 muestras: solo cuenta si ya ocurrió casi todo a 3.
+export function findCorners(flat, m = 6) {
+  const n = flat.length / 3, cut = new Uint8Array(n);
+  if (n < m * 2 + 3) return cut;
+  const q = whittaker(flat, 3), tr = new Float32Array(n), h = m >> 1;
+  const turn = (i, k) => {
+    const ax = q[i * 3] - q[(i - k) * 3], ay = q[i * 3 + 1] - q[(i - k) * 3 + 1], bx = q[(i + k) * 3] - q[i * 3], by = q[(i + k) * 3 + 1] - q[i * 3 + 1];
+    return Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+  };
+  for (let i = m; i < n - m; i++) { const t = turn(i, m); if (t > CORNER.min && turn(i, h) > t * CORNER.ratio) tr[i] = t; }
+  for (let i = m; i < n - m; i++) {
+    if (!tr[i]) continue;
+    let best = true; for (let j = -m; j <= m && best; j++) if (tr[i + j] > tr[i] || (tr[i + j] === tr[i] && j < 0)) best = false;
+    if (best) cut[i] = 1;
+  }
+  return cut;
+}
+export const CORNER = { min: 1.2, ratio: 0.8 };
+// Safari puede entregar posiciones enteras: ese escalón de ±½ px se suma a la tolerancia
+export const isStepped = (pairs, tolr = 0.02) => { let k = 0; for (const [x, y] of pairs) if (Math.abs(x - Math.round(x)) < tolr && Math.abs(y - Math.round(y)) < tolr) k++; return pairs.length > 5 && k > pairs.length * 0.95; };
+const endWeights = (n, cut, e0, e1) => { const w = new Float64Array(n).fill(1); w[0] = e0; w[n - 1] = e1; for (let i = 0; i < n; i++) if (cut[i]) w[i] = 6; return w; };
+export const TOL = { base: 0.36 };
+export const liveLambda = stab => 40 * Math.exp(stab * 8);
+// suavizado en vivo de una ventana ya remuestreada: sin retraso, porque la punta queda anclada al lápiz
+export function smoothWindow(flat, lam, first = true) {
+  const n = flat.length / 3; if (n < 5) return flat;
+  const cut = findCorners(flat), w = endWeights(n, cut, first ? 12 : 1, 12), z = whittaker(flat, lam, { w, cut });
+  return whittaker(flat, 4000, { ch: 'p', out: z });
+}
+// trazo terminado. px: unidades por píxel de pantalla; stab 0–0.8; keep: no reduce puntos
+export function vectorize(flat, { px = 1, stab = 0.18, keep = false, tol = 0, stepped = false } = {}) {
+  const n0 = flat.length / 3; if (n0 < 4) return flat.slice();
+  const rs = resampleInto([], flat, px, { i: 0, rest: 0 }), e = flat.length - 3, l = rs.length - 3;
+  if (Math.hypot(flat[e] - rs[l], flat[e + 1] - rs[l + 1]) > px * 0.3) rs.push(flat[e], flat[e + 1], flat[e + 2]); else { rs[l] = flat[e]; rs[l + 1] = flat[e + 1]; }
+  const n = rs.length / 3; if (n < 5) return flat.slice();
+  const cut = findCorners(rs), w = endWeights(n, cut, 12, 12), T = (tol || TOL.base + stab * 0.9 + (stepped ? 0.14 : 0)) * px;
+  // la curva más lisa cuyo error medio no pasa de la tolerancia
+  let z = null;
+  for (let lam = liveLambda(stab), k = 0; k < 7; k++, lam *= 6) {
+    const c = whittaker(rs, lam, { w, cut });
+    let s2 = 0, big = 0;
+    for (let i = 0; i < n; i++) { const d = Math.hypot(c[i * 3] - rs[i * 3], c[i * 3 + 1] - rs[i * 3 + 1]); s2 += d * d; if (d > T * 2.4) big++; }
+    if (z && (Math.sqrt(s2 / n) > T || big > n * 0.02)) break;
+    z = c;
+  }
+  whittaker(rs, 4000, { ch: 'p', out: z });
+  const R = v => Math.round(v * 100) / 100, out = [];
+  if (keep) { for (let i = 0; i < z.length; i++) out.push(R(z[i])); return out; }
+  // pocos puntos: uno cada 7° de giro o cada 8 px, y las esquinas
+  let turn = 0, last = 0; const put = i => { out.push(R(z[i * 3]), R(z[i * 3 + 1]), R(z[i * 3 + 2])); last = i; turn = 0; };
+  put(0);
+  for (let i = 1; i < n - 1; i++) {
+    const ax = z[i * 3] - z[i * 3 - 3], ay = z[i * 3 + 1] - z[i * 3 - 2], bx = z[i * 3 + 3] - z[i * 3], by = z[i * 3 + 4] - z[i * 3 + 1];
+    turn += Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+    if (cut[i] || turn > 0.12 || i - last >= 8) put(i);
+  }
+  put(n - 1);
+  return out;
 }
