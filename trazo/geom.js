@@ -415,3 +415,76 @@ function settleOnce(flat) {
   }
   return out;
 }
+
+// ---------- Tinta adelantada ----------
+// Predice dónde estará la punta dentro de `ms` milisegundos a partir de las últimas muestras crudas
+// [[x, y, t(ms)], ...]. Frena la predicción en curvas cerradas y a baja velocidad para no pasarse de largo.
+export function predictPoint(hist, ms = 14, maxDist = 14) {
+  const n = hist.length;
+  if (n < 3) return null;
+  const c = hist[n - 1];
+  let i = n - 2; while (i > 0 && c[2] - hist[i][2] < 10) i--;
+  const b = hist[i], dt1 = c[2] - b[2];
+  if (dt1 < 4 || dt1 > 60) return null;
+  const vx = (c[0] - b[0]) / dt1, vy = (c[1] - b[1]) / dt1, sp = Math.hypot(vx, vy);
+  if (sp < 0.03) return null;
+  let j = i - 1; while (j > 0 && b[2] - hist[j][2] < 10) j--;
+  let damp = 0.85;
+  if (j >= 0) {
+    const a = hist[j], dt0 = b[2] - a[2];
+    if (dt0 >= 4 && dt0 <= 60) {
+      const ux = (b[0] - a[0]) / dt0, uy = (b[1] - a[1]) / dt0, su = Math.hypot(ux, uy);
+      const cos = su > 1e-6 ? (ux * vx + uy * vy) / (su * sp) : 1;
+      if (cos < 0.3) return null;              // giro brusco: mejor no adivinar
+      damp *= cos * cos * Math.min(1, sp / (su || sp) + 0.15); // frenando = predice menos
+    }
+  }
+  const d = Math.min(maxDist, sp * ms * damp);
+  return d < 0.2 ? null : [c[0] + vx / sp * d, c[1] + vy / sp * d];
+}
+
+export function convexHull(pts) {
+  const p = pts.map(q => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = list => { const h = []; for (const q of list) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  return half(p).concat(half(p.slice().reverse()));
+}
+
+// ---------- Tachar para borrar ----------
+// Un rayón de ida y vuelta (≥ 5 cambios de sentido sobre su eje principal) devuelve su contorno; si no, null.
+export function scribbleHull(pairs, minTurns = 5) {
+  if (pairs.length < 16) return null;
+  const c = centroid(pairs);
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const [x, y] of pairs) { const dx = x - c[0], dy = y - c[1]; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(th), uy = Math.sin(th);
+  let lo = Infinity, hi = -Infinity;
+  const pr = pairs.map(([x, y]) => { const v = (x - c[0]) * ux + (y - c[1]) * uy; if (v < lo) lo = v; if (v > hi) hi = v; return v; });
+  const ext = hi - lo;
+  if (ext < 14) return null;
+  // cambios de sentido con amplitud de al menos 35 % del ancho del rayón
+  const amp = ext * 0.35;
+  let turns = 0, dir = 0, ref = pr[0];
+  for (const v of pr) {
+    if (dir >= 0 && v > ref) { ref = v; if (!dir && v - pr[0] > amp) dir = 1; }
+    else if (dir <= 0 && v < ref) { ref = v; if (!dir && pr[0] - v > amp) dir = -1; }
+    if (dir === 1 && ref - v > amp) { turns++; dir = -1; ref = v; }
+    else if (dir === -1 && v - ref > amp) { turns++; dir = 1; ref = v; }
+  }
+  let w0 = Infinity, w1 = -Infinity;
+  for (const [x, y] of pairs) { const v = (y - c[1]) * ux - (x - c[0]) * uy; if (v < w0) w0 = v; if (v > w1) w1 = v; }
+  // pasadas juntas (≤ 12 pt entre ida y vuelta): renglones o sombreados amplios no cuentan
+  if (turns < minTurns || pathLength(pairs) < ext * 4 || (w1 - w0) / turns > 12) return null;
+  return convexHull(pairs);
+}
+// Fracción de puntos dentro de un polígono con holgura m
+export function coverage(pairs, poly, m = 0) {
+  let k = 0;
+  for (const [x, y] of pairs) {
+    let hit = pointInPoly(x, y, poly);
+    if (!hit && m > 0) for (let i = 0, n = poly.length; i < n && !hit; i++) { const a = poly[i], b = poly[(i + 1) % n]; hit = distToSeg(x, y, a[0], a[1], b[0], b[1]) <= m; }
+    if (hit) k++;
+  }
+  return pairs.length ? k / pairs.length : 0;
+}

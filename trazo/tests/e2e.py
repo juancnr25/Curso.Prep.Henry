@@ -14,6 +14,7 @@ def check(cond, name, extra=''):
     print(('  OK   ' if cond else '  FALLA ') + name + (f'  [{extra}]' if extra else ''), flush=True)
 
 PEN = r"""
+if (!localStorage.getItem("trazo.news")) localStorage.setItem("trazo.news", "8");
 window.__pen = async (pi, pts, o = {}) => {
   const T = window.__trazo, p = T.ED.note.pages[pi], el = T.ED.els.get(p.id);
   el.scrollIntoView({ block: 'center' }); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -51,7 +52,7 @@ def main():
             ctx.add_init_script(PEN)
             page = ctx.new_page()
             errors = []
-            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.on('pageerror', lambda e: errors.append(str(e) + ' ' + str(getattr(e, 'stack', '') or '')[:400]))
             page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
             run(page, ctx, errors)
             br.close()
@@ -60,6 +61,11 @@ def main():
     ok = sum(1 for r in results if r[0]); bad = [r for r in results if not r[0]]
     print(f'\nE2E: {ok} OK, {len(bad)} fallas · capturas en {OUT}')
     sys.exit(1 if bad else 0)
+
+# En vertical varios botones viven en el menú ⋯: abre el que corresponda
+def tap(page, sel):
+    if page.is_visible(sel): page.click(sel); return
+    page.click('#btnMore'); page.click(f'#pop [data-px="{sel}"]')
 
 def shot(page, name):
     page.screenshot(path=os.path.join(OUT, name + '.png'))
@@ -198,7 +204,7 @@ def run(page, ctx, errors):
     check(page.is_visible('.page .tx'), 'el texto se muestra sobre la página')
 
     print('— Imagen')
-    page.click('#btnAdd')
+    tap(page, '#btnAdd')
     with page.expect_file_chooser() as fc:
         page.click('#pop [data-a="img"]')
     fc.value.set_files(make_jpg())
@@ -207,9 +213,9 @@ def run(page, ctx, errors):
     page.evaluate("__trazo.setTool('pen')")
 
     print('— Páginas')
-    page.click('#btnAdd'); page.click('#pop [data-a="page"]')
+    tap(page, '#btnAdd'); page.click('#pop [data-a="page"]')
     check(page.evaluate('__note().pages.length') == 2, 'añadir página')
-    page.click('#btnPages'); page.wait_for_selector('.pcell')
+    tap(page, '#btnPages'); page.wait_for_selector('.pcell')
     page.click('.pcell [data-dp="0"]'); page.wait_for_selector('.pcell')
     check(page.evaluate('__note().pages.length') == 3, 'duplicar página desde el gestor')
     shot(page, '04-gestor-paginas')
@@ -345,13 +351,15 @@ def run(page, ctx, errors):
 
     v5_tests(page)
     v7_tests(page, ctx)
+    v8_tests(page, ctx)
 
     real = [e for e in errors if 'favicon' not in e and 'status of 429' not in e]
     check(not real, 'sin errores de JavaScript en consola', '; '.join(real[:3]))
 
 def v2_tests(page):
     print('— v2 · Barra lateral: 8 grosores y opacidad')
-    page.evaluate("__trazo.setTool('pen')")
+    check(not page.is_visible('#rail'), 'la barra lateral de grosor ya no tapa la hoja por defecto')
+    page.evaluate("__trazo.S.railSide = 'left'; __trazo.setTool('pen')")
     page.wait_for_selector('#rail:not(.hidden)')
     check(page.evaluate("document.querySelectorAll('#rail [data-si]').length") == 8, '8 niveles de grosor en la barra lateral')
     page.click('#rail [data-si="0"]')
@@ -415,7 +423,8 @@ def v2_tests(page):
     page.evaluate("__trazo.T.ball.color = '#0f172a'; __trazo.setTool('pen')")
     pos = page.evaluate("""(() => { const el = __trazo.ED.els.get(__note().pages[1].id); const r = el.getBoundingClientRect();
         const st = __note().pages[1].strokes.at(-1); return [r.left + st.p[30] * el._ppu, r.top + st.p[31] * el._ppu]; })()""")
-    page.evaluate(f"(async () => {{ const t = __finger({pos[0]}, {pos[1]}); await new Promise(r => setTimeout(r, 750)); __fingerUp(t); }})()")
+    page.evaluate("__trazo.ED.lastPen = null")
+    page.evaluate(f"(async () => {{ const t = __finger({pos[0]}, {pos[1]}); await new Promise(r => setTimeout(r, 900)); __fingerUp(t); }})()")
     page.wait_for_timeout(900)
     col = page.evaluate('__trazo.T.pen.color')
     check(col.lower() in ('#7c3aed', '#7b3aed', '#7c3bed', '#7c39ed') or (col.startswith('#7') and 'ed' in col), 'mantener un dedo sobre la tinta toma su color', col)
@@ -458,7 +467,7 @@ def v3_tests(page):
     check(labels == ['Pluma', 'Bolígrafo', 'Lápiz', 'Resaltador', 'Borrador', 'Lazo', 'Texto', 'Puntero láser'], 'cada herramienta tiene ícono propio', labels)
     check(page.evaluate("document.querySelectorAll('#toolbar .tool span').length") == 0, 'sin textos bajo los lápices')
     page.evaluate("__trazo.setTool('pen')")
-    check(page.evaluate("document.querySelectorAll('#tbOpts .sw').length") == 8, '8 colores rápidos por lapicero')
+    check(page.evaluate("document.querySelectorAll('#tbOpts .sw:not(.wheel)').length") == 8, '8 colores rápidos por lapicero')
     tip = page.evaluate("getComputedStyle(document.querySelector('.tool[data-tool=pen]')).getPropertyValue('--ink').trim()")
     check(tip.lower() == page.evaluate('__trazo.T.pen.color').lower(), 'la punta del ícono muestra el color activo', tip)
     page.click('#tbOpts .sw.on'); page.wait_for_selector('#pop .pal8')
@@ -583,8 +592,8 @@ def v4_tests(page):
     page.click('#btnMore'); page.click('#pop [data-a="settings"]'); page.wait_for_selector('#sFw')
     page.evaluate("document.querySelector('#sFw').click()"); page.click('[data-close]'); page.wait_for_timeout(300)
     w0 = page.evaluate("document.querySelector('.page').offsetWidth")
-    page.click('#btnTools'); page.wait_for_timeout(300)
-    check(not page.is_visible('#toolbar') and page.is_visible('#toolPill') and not page.is_visible('#rail'), 'ocultar lápices deja solo una píldora flotante')
+    page.click('#btnMore'); page.click('#pop [data-a="tools"]'); page.wait_for_timeout(300)
+    check(not page.is_visible('#toolbar .tool') and page.is_visible('#toolPill') and not page.is_visible('#rail'), 'ocultar lápices deja solo una píldora flotante')
     w1 = page.evaluate("document.querySelector('.page').offsetWidth")
     top = page.evaluate("document.querySelector('#scroller').getBoundingClientRect().top")
     check(w1 > w0 + 30 and top < 70, 'con márgenes: ocultar lápices da más ancho y alto', f'ancho {w0}→{w1}, la hoja empieza en y={top:.0f}')
@@ -592,7 +601,7 @@ def v4_tests(page):
     page.evaluate("__pen(0, __line(100, 300, 300, 330, 20))")
     check(page.evaluate("__note().pages[0].strokes.at(-1).k") == 'pen', 'con la barra oculta se sigue escribiendo con el lápiz elegido')
     page.click('#toolPill'); page.wait_for_timeout(300)
-    check(page.is_visible('#toolbar') and page.is_visible('#rail'), 'tocar la píldora vuelve a mostrar los lápices')
+    check(page.is_visible('#toolbar .tool') and page.is_visible('#rail'), 'tocar la píldora vuelve a mostrar los lápices')
     page.click('#rail [data-rcol]'); page.wait_for_timeout(300)
     w2 = page.evaluate("document.querySelector('.page').offsetWidth")
     check(page.evaluate("document.querySelector('#rail').classList.contains('col')") and w2 > w0 + 30, 'plegar la barra de grosor da más ancho a la hoja', f'{w0}→{w2}')
@@ -709,13 +718,13 @@ def v5_tests(page):
 def v51_tests(page):
     print('— v5.1 · Cuentagotas para clonar colores')
     page.evaluate("__trazo.setTool('pen')")
-    check(page.is_visible('#tbOpts [data-eye]'), 'botón de cuentagotas junto a los colores')
+    check(page.is_visible('#tbOpts [data-wheel]'), 'rueda de más colores (con cuentagotas) junto a la paleta')
     pidx = page.evaluate("__note().pages.findIndex(p => p.items.some(i => i.type === 'img'))")
     page.evaluate(f"__trazo.ED.els.get(__note().pages[{pidx}].id).scrollIntoView({{block:'center'}})"); page.wait_for_timeout(300)
     cx, cy = page.evaluate(f"""(() => {{ const el = __trazo.ED.els.get(__note().pages[{pidx}].id), r = el.getBoundingClientRect(), it = __note().pages[{pidx}].items.find(i => i.type === 'img');
       return [r.left + (it.x + it.w / 2) * el._ppu, r.top + (it.y + it.h / 2) * el._ppu]; }})()""")
     before = page.evaluate('__trazo.T.pen.color')
-    page.click('#tbOpts [data-eye]')
+    page.click('#tbOpts [data-wheel]'); page.click('#pop [data-pick="page"]')
     check(page.is_visible('#pickLayer') and page.is_visible('.pickhint'), 'modo cuentagotas con indicación en pantalla')
     page.evaluate(f"""(() => {{ const L = document.querySelector('#pickLayer');
       const ev = (t, x, y) => new PointerEvent(t, {{bubbles: true, pointerId: 5, pointerType: 'pen', clientX: x, clientY: y, buttons: t === 'pointerup' ? 0 : 1}});
@@ -773,7 +782,7 @@ def v52_tests(page):
       document.dispatchEvent(new ClipboardEvent('paste', {{ clipboardData: dt, bubbles: true, cancelable: true }})); }})()""")
     page.wait_for_function(f"__note().pages.reduce((a, p) => a + p.items.filter(i => i.type === 'img').length, 0) > {n_img1}", timeout=10000)
     check(True, 'pegar (⌘V) una foto copiada en otra app')
-    page.click('#btnAdd')
+    tap(page, '#btnAdd')
     check(page.is_visible('#pop [data-a="sysPaste"]'), 'opción "Pegar desde otra app" en el menú +')
     page.mouse.click(5, 1010)
     page.click('#btnUndo'); page.click('#btnUndo'); page.click('#btnUndo')
@@ -1073,8 +1082,179 @@ def v71_tests(page, st):
     page.evaluate("(async () => { const m = (await __trazo.DB.all('meta')).find(x => x.title === 'ingles'); await __trazo.openNote(m.id); })()")
     page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
 
+ZPEN = r"""
+window.__zpen = async (pts, o = {}) => { const b = document.querySelector('#zwBody'), r = b.getBoundingClientRect();
+  const ev = (t, q) => new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 8, pointerType: o.type || 'pen', isPrimary: true, clientX: r.left + q[0], clientY: r.top + q[1], pressure: .5, button: 0, buttons: t === 'pointerup' ? 0 : 1 });
+  b.dispatchEvent(ev('pointerdown', pts[0])); for (const q of pts.slice(1)) b.dispatchEvent(ev('pointermove', q));
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (o.mid) o.mid();
+  b.dispatchEvent(ev('pointerup', pts.at(-1))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); };
+window.__touch = (type, list, changed, target) => { const el = target || document.querySelector('#scroller'); const mk = q => new Touch({ identifier: q[2] ?? 1, target: el, clientX: q[0], clientY: q[1], radiusX: q[3] ?? 12, radiusY: q[3] ?? 12 });
+  el.dispatchEvent(new TouchEvent(type, { touches: list.map(mk), changedTouches: changed.map(mk), bubbles: true, cancelable: true })); };
+window.__zig = (x, y, w, h, n) => { const a = []; for (let i = 0; i <= n; i++) { const X = i % 2 ? x + w : x, Y = y + h * i / n; if (a.length) { const [px, py] = a.at(-1); for (let k = 1; k <= 8; k++) a.push([px + (X - px) * k / 8, py + (Y - py) * k / 8, .5]); } else a.push([X, Y, .5]); } return a; };
+"""
+def v8_tests(page, ctx):
+    print('— v8: barra única y bandeja de herramientas')
+    page.evaluate(ZPEN); ctx.add_init_script(ZPEN)
+    page.evaluate("__trazo.S.railSide = 'off'; __trazo.S.shapeMode = 'auto'; __trazo.S.fullWidth = true")
+    page.click('#btnNew'); page.wait_for_selector('#tplWrap')
+    page.click('#tplWrap [data-cat="basic"]') if page.is_visible('#tplWrap [data-cat="basic"]') else None
+    page.click('.tcard[data-tid="ruled"]'); page.click('[data-pc="#ffffff"]'); page.click('#tplWrap #tOk'); page.wait_for_selector('#editor:not(.hidden) .page canvas.ink')
+    page.evaluate("__trazo.setTool('pen')"); page.wait_for_timeout(200)
+    fit = "(() => { const t = document.querySelector('#toolbar'), b = document.querySelector('#topbar'); return [b.offsetHeight, t.scrollWidth - t.clientWidth, b.scrollWidth - innerWidth, document.querySelector('#scroller').getBoundingClientRect().top]; })()"
+    a = page.evaluate(fit)
+    check(a[0] <= 54 and a[1] <= 0 and a[2] <= 0, 'vertical: una sola barra de 52 px y todo entra sin desplazar', a)
+    over = page.evaluate("(() => { const t = document.querySelector('#toolbar'), out = []; for (const k of ['pen','ball','pencil','hl','eraser','lasso','text','laser']) { __trazo.setTool(k); if (t.scrollWidth > t.clientWidth) out.push(k); } __trazo.setTool('pen'); return out; })()")
+    check(over == [], 'ninguna herramienta desborda la barra en vertical', over)
+    page.set_viewport_size({'width': 1024, 'height': 768}); page.wait_for_timeout(300)
+    b = page.evaluate(fit)
+    check(b[0] <= 54 and b[1] <= 0 and b[2] <= 0, 'horizontal: la barra completa también entra', b)
+    shot(page, '50-barra-horizontal')
+    page.set_viewport_size({'width': 768, 'height': 1024}); page.wait_for_timeout(300)
+    page.evaluate("__trazo.T.pen.color = __trazo.T.pen.palette[6]; __trazo.setTool('pen')")
+    check(page.is_visible('#tbOpts .sw.on') and page.evaluate("[...document.querySelectorAll('#tbOpts .sw:not(.wheel)')].filter(b => b.offsetWidth).length") == 5, 'el color activo siempre está entre los 5 visibles')
+    page.evaluate("__trazo.T.pen.color = __trazo.T.pen.palette[0]; __trazo.setTool('pen')")
+    page.click('#tbOpts [data-size]'); page.wait_for_selector('#pop .szgrid')
+    page.click('#pop [data-zi="5"]')
+    check(page.evaluate('__trazo.T.pen.size') == page.evaluate('__trazo.T.pen.sizes[5]'), '8 grosores con muestra real desde la barra')
+    shot(page, '51-grosor')
+    # escribir con el panel abierto: el primer trazo del lápiz no se pierde
+    n = page.evaluate('__note().pages[0].strokes.length')
+    page.evaluate("""(() => { const sh = document.querySelector('#popShade'), el = __trazo.ED.els.get(__note().pages[0].id), r = el.getBoundingClientRect();
+      const ev = (t, x, y) => new PointerEvent(t, {bubbles:true, cancelable:true, pointerId:7, pointerType:'pen', isPrimary:true, clientX:x, clientY:y, pressure:.5, button:0, buttons:1});
+      sh.dispatchEvent(ev('pointerdown', 100, 700)); for (let i = 1; i < 20; i++) el.dispatchEvent(ev('pointermove', 100 + i * 6, 700 + i)); el.dispatchEvent(ev('pointerup', 214, 719)); })()""")
+    check(page.evaluate('__note().pages[0].strokes.length') == n + 1 and not page.is_visible('#pop'), 'con un panel abierto, el lápiz lo cierra y escribe a la vez')
+    page.evaluate("__trazo.T.pen.size = 1.7; __trazo.setTool('pen')")
+    page.click('#toolbar [data-tool="pen"]'); page.wait_for_selector('#pop .inkprev')
+    px = page.evaluate("(() => { const c = document.querySelector('.inkprev'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 90) k++; return k; })()")
+    check(px > 200, 'el panel del lapicero muestra una vista previa con la tinta real', px)
+    shot(page, '52-panel-pluma'); page.evaluate("document.querySelector('#popShade').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, pointerType:'touch'}))")
+
+    print('— v8: tinta en vivo')
+    page.evaluate("__trazo.zoomAt(3, [384, 500], null, 0)"); page.wait_for_timeout(500)
+    v = page.evaluate("""(async () => { let r; const el = __trazo.ED.els.get(__note().pages[0].id); el.scrollIntoView({block: 'center'}); await new Promise(q => setTimeout(q, 60));
+        const cx = (384 - el.getBoundingClientRect().left) / el._ppu; await __pen(0, __line(cx - 60, 396, cx + 60, 396, 30, .5), {mid: async () => { await new Promise(q => requestAnimationFrame(() => requestAnimationFrame(q)));
+        const P = __trazo.P, L = P.L, x = Math.round((cx - L.ox) * L.k), y = Math.round((396 - L.oy) * L.k), d = L.tctx.getImageData(x - 6, y - 12, 12, 24).data; let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 150) ink++;
+        r = { k: L.k, want: P.ppu * 2, w: L.tail.width, h: L.tail.height, ink, bake: L.bake.width }; }}); return r; })()""")
+    check(abs(v['k'] - v['want']) < 0.01, 'con zoom 300 % la tinta en vivo sale a la resolución real de la pantalla', v)
+    check(v['ink'] > 20, 'y aparece justo bajo el lápiz', v['ink'])
+    check(v['w'] <= 1536 and v['h'] <= 2048 and v['bake'] == 0, 'la capa en vivo ocupa solo la pantalla (memoria fija con cualquier zoom)', f"{v['w']}×{v['h']}")
+    page.evaluate("__trazo.zoomAt(1, [384, 500], null, 0)"); page.wait_for_timeout(400)
+    tip = page.evaluate("""(async () => { let r; await __pen(0, __line(100, 420, 300, 420, 30, .5), {delay: 8, mid: () => { const P = __trazo.P; r = [P.pts.at(-3), P.raw[0], (__trazo.liveTip().at(-1) || [0])[0]]; }}); return [...r, __note().pages[0].strokes.at(-1).p.at(-3) ?? __note().pages[0].strokes.at(-1).p.at(-2)]; })()""")
+    check(tip[2] >= tip[1] - 0.01 and tip[2] - tip[1] < 13, 'la punta dibujada va con el lápiz (o un poco por delante)', [round(x, 1) for x in tip])
+    page.evaluate("document.querySelector('#toast').classList.remove('show')")
+
+    print('— v8: tachar para borrar y figuras')
+    page.evaluate("(() => { const p = __note().pages[0]; while (p.strokes.length) __trazo.undo(); })()")
+    page.evaluate("__trazo.S.shapeMode = 'off'")
+    page.evaluate("""(async () => { for (const x of [100, 120, 140]) await __pen(0, Array.from({length: 24}, (_, i) => [x + 7 * Math.cos(i / 4), 200 + 7 * Math.sin(i / 4), .5])); await __pen(0, __line(300, 200, 360, 205, 20)); })()""")
+    page.evaluate("__pen(0, __zig(88, 190, 66, 20, 9))")
+    left = page.evaluate("__note().pages[0].strokes.length")
+    check(left == 1, 'un rayón sobre una palabra la borra y no deja el rayón', left)
+    check(page.evaluate("__inkAt(0, 100, 207)")[3] == 0 and page.evaluate("__inkAt(0, 330, 202.5)")[3] > 0, 'desaparece del lienzo y respeta lo de al lado')
+    page.click('#toast .tbtn')
+    check(page.evaluate("__note().pages[0].strokes.length") == 4, 'el aviso permite deshacerlo')
+    page.evaluate("__pen(0, __zig(100, 500, 120, 60, 9))")
+    check(page.evaluate("__note().pages[0].strokes.length") == 5, 'en blanco, el mismo rayón es un trazo normal')
+    page.evaluate("__trazo.S.scribble = false"); page.evaluate("__pen(0, __zig(88, 190, 66, 20, 9))")
+    check(page.evaluate("__note().pages[0].strokes.length") == 6, 'se puede apagar en Ajustes')
+    page.evaluate("__trazo.undo(); __trazo.undo(); __trazo.S.scribble = true; __trazo.S.shapeMode = 'auto'")
+    page.evaluate("__pen(0, __circle(300, 400, 70))")
+    g1 = page.evaluate("__note().pages[0].strokes.at(-1).g"); page.click('#btnUndo'); g2 = page.evaluate("[__note().pages[0].strokes.length, __note().pages[0].strokes.at(-1).g ?? 0]"); page.click('#btnUndo'); g3 = page.evaluate("__note().pages[0].strokes.length")
+    check(g1 == 1 and g2 == [5, 0] and g3 == 4, 'figura automática: el primer deshacer recupera tu trazo, el segundo lo quita', [g1, g2, g3])
+
+    print('— v8: palma')
+    page.evaluate("__trazo.ED.els.get(__note().pages[0].id).scrollIntoView({block:'center'})"); page.wait_for_timeout(300)
+    page.evaluate("document.querySelector('#scroller').scrollTop = 60"); page.wait_for_timeout(100)
+    s0 = page.evaluate("document.querySelector('#scroller').scrollTop")
+    page.evaluate("__trazo.ED.lastPen = {x: 300, y: 500, t: performance.now()}; __touch('touchstart', [[360, 640]], [[360, 640]]); __touch('touchmove', [[366, 612]], [[366, 612]])")
+    s1 = page.evaluate("document.querySelector('#scroller').scrollTop"); page.evaluate("__touch('touchend', [], [[366, 612]])")
+    check(s1 == s0, 'la palma que se desliza cerca de lo escrito no mueve la hoja', f'{s0}→{s1}')
+    page.evaluate("__trazo.ED.lastPen = null; __touch('touchstart', [[360, 640]], [[360, 640]]); __touch('touchmove', [[363, 635]], [[363, 635]])")
+    check(page.evaluate("document.querySelector('#scroller').scrollTop") == s0, 'un dedo que tiembla menos de 8 px tampoco')
+    page.evaluate("__touch('touchmove', [[363, 600]], [[363, 600]]); __touch('touchmove', [[363, 560]], [[363, 560]])")
+    s2 = page.evaluate("document.querySelector('#scroller').scrollTop")
+    check(s2 > s0 + 25, 'un dedo que desplaza sí', f'{s0}→{s2}')
+    page.evaluate("__trazo.GS.t0 = performance.now(); (() => { const el = __trazo.ED.els.get(__note().pages[0].id); const ev = t => new PointerEvent(t, {bubbles:true, cancelable:true, pointerId:7, pointerType:'pen', isPrimary:true, clientX:300, clientY:400, pressure:.5, button:0, buttons:1}); el.dispatchEvent(ev('pointerdown')); el.dispatchEvent(ev('pointercancel')); })()")
+    s3 = page.evaluate("document.querySelector('#scroller').scrollTop"); page.evaluate("__touch('touchend', [], [[363, 560]])")
+    check(s3 == s0, 'si el lápiz baja, la hoja vuelve a donde estaba antes de apoyar la mano', f'{s2}→{s3}')
+
+    print('— v8: herramienta momentánea')
+    n = page.evaluate("__note().pages[0].strokes.length")
+    page.evaluate("""(() => { const b = document.querySelector('#toolbar [data-tool="eraser"]'); b.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, pointerId:31, pointerType:'touch'})); })()""")
+    page.wait_for_timeout(320); t1 = page.evaluate('__trazo.curTool')
+    page.evaluate("__trazo.T.eraser.mode = 'stroke'; __trazo.T.eraser.hlOnly = false"); page.evaluate("__pen(0, __line(330, 190, 330, 215, 6))")
+    page.evaluate("""(() => { const b = document.querySelector('#toolbar [data-tool="eraser"]'); b.dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerId:31, pointerType:'touch'})); b.click(); })()""")
+    page.wait_for_timeout(100)
+    check(t1 == 'eraser' and page.evaluate("__note().pages[0].strokes.length") == n - 1 and page.evaluate('__trazo.curTool') == 'pen', 'mantener el borrador borra; al soltarlo vuelve la pluma', t1)
+    page.evaluate("__trazo.S.eraserBack = true; __trazo.setTool('ball'); __trazo.setTool('eraser')"); page.evaluate("__pen(0, __line(100, 180, 100, 215, 6))"); page.wait_for_timeout(900)
+    check(page.evaluate('__trazo.curTool') == 'ball', '«Volver al lápiz al borrar» regresa al último lapicero')
+    page.evaluate("__trazo.S.eraserBack = false; __trazo.setTool('pen')")
+
+    print('— v8: lupa de escritura')
+    page.evaluate("document.querySelector('#scroller').scrollTop = 0"); page.wait_for_timeout(100)
+    page.click('#btnZw'); page.wait_for_timeout(300)
+    check(page.is_visible('#zw') and page.is_visible('.zwbox'), 'abre el panel y marca la zona en la hoja')
+    page.evaluate("__trazo.ZW.x = 40; __trazo.zwNewLine()"); page.wait_for_timeout(100)
+    z = page.evaluate("({x: __trazo.ZW.x, y: __trazo.ZW.y, z: __trazo.ZW.z, ppu: __trazo.ZW.el._ppu})")
+    n = page.evaluate("__note().pages[0].strokes.length")
+    page.evaluate("__trazo.S.shapeMode = 'off'"); page.evaluate("__zpen(Array.from({length: 40}, (_, i) => [100 + i * 3, 120 + Math.sin(i / 3) * 20]))")
+    st = page.evaluate("__note().pages[0].strokes.at(-1)")
+    check(page.evaluate("__note().pages[0].strokes.length") == n + 1 and abs(st['p'][0] - (z['x'] + 100 / z['z'])) < 1 and abs(st['p'][1] - (z['y'] + 120 / z['z'])) < 1, 'lo escrito en el panel cae en su lugar de la hoja', [round(st['p'][0]), round(z['x'] + 100 / z['z'])])
+    check(2.2 < z['z'] / z['ppu'] < 2.6, 'aumento de 2,4×', round(z['z'] / z['ppu'], 2))
+    ink = page.evaluate(f"(() => {{ const c = document.querySelector('#zwInk'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 150) k++; return k; }})()")
+    check(ink > 300 and page.evaluate("__inkAt(0, %f, %f)" % (st['p'][30], st['p'][31]))[3] > 0, 'se ve en el panel y en la hoja', ink)
+    shot(page, '53-lupa')
+    page.evaluate("__zpen([[200,150],[260,150],[300,150]], {type: 'touch'})")
+    check(page.evaluate("__note().pages[0].strokes.length") == n + 1, 'la palma sobre el panel no escribe')
+    x0 = page.evaluate("__trazo.ZW.x"); page.evaluate("__zpen(Array.from({length: 20}, (_, i) => [600 + i * 4, 120]))"); page.wait_for_timeout(900)
+    x1 = page.evaluate("__trazo.ZW.x")
+    check(x1 > x0 + 60, 'al escribir en la zona de la derecha avanza sola', f'{x0:.0f}→{x1:.0f}')
+    y0 = page.evaluate("__trazo.ZW.y")
+    page.evaluate("(() => { for (let i = 0; i < 8 && Math.abs(__trazo.ZW.y - %f) < .01; i++) __trazo.zwAdvance(); })()" % y0)
+    d = page.evaluate("[__trazo.ZW.x, __trazo.ZW.y]")
+    check(abs(d[1] - y0 - page.evaluate("__note().pages[0].paper.sp")) < 0.6 and d[0] < 60, 'al llegar al margen baja un renglón exacto y vuelve a la izquierda', [round(v) for v in d])
+    page.evaluate("__trazo.setTool('eraser')"); n = page.evaluate("__note().pages[0].strokes.length")
+    page.evaluate("(() => { const s = __note().pages[0].strokes.at(-1), Z = __trazo.ZW, v = __trazo.zwView(); Z.x = Math.max(0, s.p[0] - 20); Z.y = s.p[1] - v.h / 2; })()")
+    page.evaluate("(() => { const s = __note().pages[0].strokes.at(-1), Z = __trazo.ZW; const X = (s.p[3] - Z.x) * Z.z, Y = (s.p[4] - Z.y) * Z.z; return __zpen([[X, Y - 30], [X, Y], [X, Y + 30]]); })()"); page.wait_for_timeout(150)
+    check(page.evaluate("__note().pages[0].strokes.length") == n - 1, 'el borrador también funciona en el panel')
+    page.evaluate("__trazo.setTool('pen')"); np = page.evaluate("__note().pages.length")
+    page.evaluate("(() => { for (let i = 0; i < 60 && __note().pages.length === %d; i++) __trazo.zwNewLine(); })()" % np); page.wait_for_timeout(200)
+    check(page.evaluate("__note().pages.length") == np + 1 and page.evaluate("__trazo.ZW.el._page === __note().pages[1]"), 'al final de la hoja crea la siguiente y sigue en ella')
+    page.click('[data-zw="+"]'); check(page.evaluate("__trazo.S.zwMag") > 2.4, 'aumento ajustable', page.evaluate("__trazo.S.zwMag"))
+    page.click('[data-zw="x"]')
+    check(not page.is_visible('#zw') and page.evaluate("document.querySelector('#zwInk').width") == 0 and page.evaluate("!document.querySelector('.zwbox')"), 'cerrar la lupa libera su memoria')
+
+    print('— v8: páginas, tema y biblioteca')
+    np = page.evaluate("__note().pages.length")
+    page.evaluate("(() => { const s = document.querySelector('#scroller'); s.scrollTop = s.scrollHeight; __trazo.ED.lastPen = null; })()"); page.wait_for_timeout(150)
+    page.evaluate("__touch('touchstart', [[380, 800]], [[380, 800]]); for (const y of [780, 700, 640]) __touch('touchmove', [[380, y]], [[380, y]])")
+    check(page.evaluate("document.querySelector('#pullAdd').classList.contains('ready')"), 'tirar al final avisa que se añadirá una página')
+    page.evaluate("__touch('touchend', [], [[380, 640]])"); page.wait_for_timeout(200)
+    check(page.evaluate("__note().pages.length") == np + 1, 'al soltar se añade la página')
+    check(page.evaluate("document.querySelector('#pageInd').textContent").endswith(f'/{np + 1}'), 'el indicador muestra la página actual')
+    page.click('#pageInd'); page.wait_for_selector('.pcell'); page.click('#modalWrap [data-close]')
+    page.click('#btnMore'); page.fill('#mTitle', 'Cuaderno de prueba')
+    page.evaluate("document.querySelector('#popShade').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, pointerType:'touch'}))")
+    check(page.evaluate("__note().title") == 'Cuaderno de prueba', 'el título se edita desde el menú')
+    page.click('#btnMore'); page.click('#pop [data-a="settings"]'); page.click('#modalWrap [data-theme="light"]')
+    lum = page.evaluate("getComputedStyle(document.querySelector('.modal')).backgroundColor")
+    check(page.evaluate("document.documentElement.dataset.theme") == 'light' and '255' in lum, 'tema claro', lum)
+    shot(page, '54-ajustes-claro'); page.click('#modalWrap [data-close]'); page.wait_for_timeout(100); shot(page, '55-tema-claro')
+    page.evaluate("__trazo.S.theme = 'dark'; __trazo.applyTheme()")
+    page.evaluate("(() => { dispatchEvent(new Event('resize')); const n = __trazo.ED.note; __trazo.ED.note = null; setTimeout(() => { __trazo.ED.note = n; }, 220); })()"); page.wait_for_timeout(300)
+    page.click('#btnBack'); page.wait_for_selector('.card')
+    check(page.evaluate("document.querySelector('.gh').textContent") == 'Últimos 7 días' and page.evaluate("document.querySelector('.card .tt').textContent") == 'Cuaderno de prueba', 'la biblioteca agrupa por fecha')
+    page.click('.card >> nth=1 >> [data-more]'); tid = page.evaluate("document.querySelectorAll('.card')[1].dataset.id"); page.click('#pop [data-a="pin"]'); page.wait_for_timeout(200)
+    check(page.evaluate("document.querySelector('.gh').textContent") == 'Fijadas' and page.evaluate("document.querySelector('.card').dataset.id") == tid, 'fijar una nota la pone arriba')
+    page.evaluate("(async id => { await __trazo.openNote(id); })('%s')" % tid); page.wait_for_selector('#editor:not(.hidden)'); page.wait_for_timeout(200); page.click('#btnBack'); page.wait_for_selector('.card')
+    check(page.evaluate("document.querySelector('.card').dataset.id") == tid, 'sigue fijada después de abrirla y guardarla')
+    shot(page, '56-biblioteca')
+    page.evaluate("localStorage.setItem('trazo.news', '7')"); page.reload(); page.wait_for_selector('#modalWrap .news', timeout=5000)
+    page.click('#modalWrap footer [data-close]')
+    check(page.evaluate("localStorage.getItem('trazo.news')") == '8', 'las novedades aparecen una sola vez')
+
 def export_pdf(page, name):
-    page.click('#btnShare')
+    tap(page, '#btnShare')
     with page.expect_download(timeout=30000) as dl:
         page.click('#pop [data-a="pdf"]')
     path = os.path.join(OUT, name); dl.value.save_as(path)

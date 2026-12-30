@@ -1,9 +1,9 @@
 // Trazo · notas a mano con Apple Pencil (PWA, sin conexión)
-import * as G from './geom.js?v=5';
+import * as G from './geom.js?v=6';
 import * as TP from './templates.js?v=4';
 import * as AI from './ai.js?v=2';
 
-const VERSION = '7.1.0';
+const VERSION = '8.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -20,6 +20,13 @@ const PERF_PROFILES = {
   light: { label: 'Ligero', cap: 2.6e6, det: 2.2e6, above: 0.15, below: 0.6, step: 0.8, dpr: 1.6 },
 };
 let PERF = PERF_PROFILES.balanced;
+// Tema de la interfaz: oscuro, claro o según el iPad
+const mqDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = S.theme === 'auto' ? (mqDark.matches ? 'dark' : 'light') : S.theme;
+  document.documentElement.dataset.theme = t;
+  $('meta[name="theme-color"]')?.setAttribute('content', '#17181b');
+}
 const isDark = hex => { const [r, g, b] = G.hexToRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45; };
 
 // ---------- Ajustes ----------
@@ -27,10 +34,13 @@ const S = Object.assign({
   fingerDraw: false, penSeen: false, haptics: true, gestures: true, pressureGamma: 0.8,
   autoShape: true, holdMs: 450, paperType: 'ruled', paperColor: '#ffffff', pageSize: 'letter',
   sort: 'updated', exportPaper: true, fullWidth: true, lastBackup: 0, bkSnooze: 0, hideTools: false, railCol: false, paperTex: false, paperSp: 0, paperSrc: null, pageLand: false, favTpl: [], myTpl: [], stab: 0.18, shapeMode: 'auto', railSide: 'left', recent: [], perf: 'balanced', aiLang: 'es',
+  theme: 'dark', predict: true, scribble: true, eraserBack: false, palm: true, zwMag: 2.4,
 }, JSON.parse(localStorage.getItem('trazo.s') || '{}'));
 if (S.autoShape === false && !localStorage.getItem('trazo.s2')) S.shapeMode = 'off';
 localStorage.setItem('trazo.s2', '1');
 PERF = PERF_PROFILES[S.perf] || PERF_PROFILES.balanced;
+// v8: el grosor pasó a la barra superior; la barra lateral queda como opción en Ajustes
+if (!S.ui8) { S.ui8 = true; S.railSide = 'off'; if (S.holdMs === 450) S.holdMs = 500; }
 const saveS = () => localStorage.setItem('trazo.s', JSON.stringify(S));
 
 function buzz(ms = 8) { if (S.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {} }
@@ -80,6 +90,9 @@ const TOOL_DEF = {
   laser: { palette: ['#ef4444', '#22c55e', '#06b6d4', '#f59e0b'] },
 };
 const TOOL_NAME = { pen: 'Pluma', ball: 'Bolígrafo', pencil: 'Lápiz', hl: 'Resaltador', eraser: 'Borrador', lasso: 'Lazo', text: 'Texto', laser: 'Puntero láser' };
+applyTheme();
+mqDark.addEventListener?.('change', () => { applyTheme(); if (ED.note) renderToolOpts(); });
+
 const INK = ['pen', 'ball', 'pencil', 'hl'];
 const T = (() => {
   const saved = JSON.parse(localStorage.getItem('trazo.t') || '{}');
@@ -149,6 +162,7 @@ function cleanupPdfPage(page) {
 // ---------- UI genérica ----------
 function toast(msg, ms = 2200, action) {
   const t = $('#toast'); t.textContent = msg;
+  t.classList.toggle('top', !!(ED.note && !$('#modalWrap,#tplWrap')));
   t.style.pointerEvents = action ? 'auto' : 'none';
   if (action) {
     const b = document.createElement('button'); b.className = 'tbtn'; b.textContent = action.label;
@@ -166,20 +180,27 @@ function busy(msg) {
 }
 function closePop() { $('#pop')?.remove(); $('#popShade')?.remove(); }
 function popover(anchor, html, onMount) {
-  closePop();
+  closePop(); $('#toast').classList.remove('show');
   const shade = document.createElement('div'); shade.id = 'popShade';
   const pop = document.createElement('div'); pop.id = 'pop'; pop.innerHTML = html;
-  shade.addEventListener('pointerdown', e => { e.preventDefault(); closePop(); });
+  shade.addEventListener('pointerdown', e => {
+    e.preventDefault(); closePop();
+    // con el lápiz, el mismo toque que cierra el panel ya empieza a escribir
+    if (e.pointerType === 'pen' && ED.note && !$('#modalWrap,#tplWrap')) { const t = document.elementFromPoint(e.clientX, e.clientY); if (t && t.closest('#zwBody')) zwDown(e); else if (t && t.closest('.page')) onDown(e, t); }
+  });
+  shade.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   document.body.append(shade, pop);
-  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
-  let x = r.left + r.width / 2 - pw / 2, y = r.bottom + 8;
+  let r = anchor.getBoundingClientRect();
+  if (!r.width && ED.note) r = $('#btnMore').getBoundingClientRect(); // botón guardado en el menú ⋯
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const x = r.left + r.width / 2 - pw / 2; let y = r.bottom + 8;
   if (y + ph > innerHeight - 10) y = Math.max(10, r.top - ph - 8);
   pop.style.left = clamp(x, 8, innerWidth - pw - 8) + 'px'; pop.style.top = y + 'px';
   onMount && onMount(pop);
   return pop;
 }
 function modal(title, body, { footer = '', onMount, wide = false } = {}) {
-  closeModal();
+  closeModal(); $('#toast').classList.remove('show');
   const w = document.createElement('div'); w.id = 'modalWrap';
   w.innerHTML = `<div class="modal" style="${wide ? 'width:min(760px,100%)' : ''}"><header><span>${title}</span><button class="ib x" data-close aria-label="Cerrar"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header><div class="mb">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
   w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-close]')) closeModal(); });
@@ -367,16 +388,32 @@ function bbOf(st) {
   if (!b) { b = G.bbox(G.toPairs(st.p, strideOf(st))); const m = st.s / 2 + 1; b = { x0: b.x0 - m, y0: b.y0 - m, x1: b.x1 + m, y1: b.y1 + m }; BBS.set(st, b); }
   return b;
 }
+// Grano de grafito: ruido a varias escalas, sin cortes en el mosaico (imita los poros del papel)
+let GRAIN = null;
+function grain(N) {
+  if (GRAIN) return GRAIN;
+  let seed = 97531;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const oct = step => {
+    const m = N / step, v = Float32Array.from({ length: m * m }, rnd), sm = t => t * t * (3 - 2 * t);
+    return (x, y) => {
+      const fx = x / step, fy = y / step, x0 = Math.floor(fx) % m, y0 = Math.floor(fy) % m, x1 = (x0 + 1) % m, y1 = (y0 + 1) % m, tx = sm(fx % 1), ty = sm(fy % 1);
+      return (v[y0 * m + x0] * (1 - tx) + v[y0 * m + x1] * tx) * (1 - ty) + (v[y1 * m + x0] * (1 - tx) + v[y1 * m + x1] * tx) * ty;
+    };
+  };
+  const a = oct(2), b = oct(4), c = oct(12);
+  GRAIN = new Uint8ClampedArray(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = a(x, y) * 0.55 + b(x, y) * 0.37 + c(x, y) * 0.08; GRAIN[y * N + x] = 105 + clamp((n - 0.24) / 0.36, 0, 1) * 150; }
+  return GRAIN;
+}
 const PATTERNS = new Map();
 function pencilFill(ctx, color, k) {
   const key = color + '|' + k.toFixed(2);
   let pat = PATTERNS.get(key);
   if (!pat) {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'), id = x.createImageData(64, 64), [r, g, b] = G.hexToRgb(color);
-    let seed = 7;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < id.data.length; i += 4) { id.data[i] = r; id.data[i + 1] = g; id.data[i + 2] = b; id.data[i + 3] = 120 + rnd() * 135; }
+    const N = 192, c = document.createElement('canvas'); c.width = c.height = N;
+    const x = c.getContext('2d'), id = x.createImageData(N, N), [r, g, b] = G.hexToRgb(color), gr = grain(N);
+    for (let i = 0; i < gr.length; i++) { id.data[i * 4] = r; id.data[i * 4 + 1] = g; id.data[i * 4 + 2] = b; id.data[i * 4 + 3] = gr[i]; }
     x.putImageData(id, 0, 0);
     pat = ctx.createPattern(c, 'repeat');
     try { pat.setTransform(new DOMMatrix().scale(1 / k)); } catch (_) {}
@@ -446,8 +483,21 @@ function drawContent(ctx, page, k, { exclude = null, onImg = null, clip = null }
 const LIB = { folder: 'all', q: '' };
 let FOLDERS = [];
 
+const DAY = 864e5, dayOf = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function whenGroup(t) {
+  const d = Math.round((dayOf(Date.now()) - dayOf(t)) / DAY);
+  if (d < 7) return 'Últimos 7 días'; if (d < 31) return 'Últimos 30 días';
+  const s = new Date(t).toLocaleDateString('es-PE', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1);
+}
+function fmtWhen(t) {
+  const d = Math.round((dayOf(Date.now()) - dayOf(t)) / DAY), D = new Date(t);
+  if (d <= 0) return D.toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' });
+  if (d < 7) return D.toLocaleDateString('es-PE', { weekday: 'long' });
+  return fmtDate(t);
+}
 async function renderLibrary() {
   const [metas, folders] = await Promise.all([DB.all('meta'), DB.all('folders')]);
+  LIB.metas = metas;
   FOLDERS = folders.sort((a, b) => a.name.localeCompare(b.name));
   const counts = { all: metas.length, none: metas.filter(m => !m.folder).length };
   for (const f of FOLDERS) counts[f.id] = metas.filter(m => m.folder === f.id).length;
@@ -462,14 +512,18 @@ async function renderLibrary() {
   if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q) || (m.txt || '').toLowerCase().includes(q));
   const sorters = { updated: (a, b) => b.updated - a.updated, created: (a, b) => b.created - a.created, title: (a, b) => (a.title || '').localeCompare(b.title || '') };
   list.sort(sorters[S.sort] || sorters.updated);
-  const grid = $('#grid');
-  grid.innerHTML = list.map(m => `<div class="card" data-id="${m.id}" role="button" tabindex="0">
-      <div class="th">${m.thumb ? `<img src="${m.thumb}" alt="">` : ''}</div>
-      ${m.hasPdf ? '<span class="pdfb">PDF</span>' : ''}
-      <div class="tt">${esc(m.title || 'Sin título')}</div>
-      <div class="md">${fmtDate(m.updated)} · ${m.count || 1} pág.</div>
+  $('#libCount').textContent = list.length === 1 ? '1 nota' : `${list.length} notas`;
+  const grid = $('#grid'), fcol = Object.fromEntries(FOLDERS.map(f => [f.id, f.color]));
+  const card = m => `<div class="card ${m.land ? 'land' : ''}" data-id="${m.id}" role="button" tabindex="0">
+      <div class="th ${(m.count || 1) > 1 ? 'multi' : ''}" style="--fc:${fcol[m.folder] || 'transparent'}">${m.thumb ? `<img src="${m.thumb}" alt="" loading="lazy" decoding="async">` : ''}${m.hasPdf ? '<span class="pdfb">PDF</span>' : ''}${m.pin ? '<span class="pinb"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></svg></span>' : ''}</div>
+      <div class="inf"><div class="tt">${esc(m.title || 'Sin título')}</div><div class="md">${fmtWhen(S.sort === 'created' ? m.created : m.updated)} · ${m.count || 1} pág.</div></div>
       <button class="ib more" data-more="${m.id}" aria-label="Opciones"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
-    </div>`).join('');
+    </div>`;
+  // agrupa por fecha: fijadas, últimos 7 y 30 días, meses
+  const groups = new Map(), put = (k, m) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); };
+  for (const m of list) put(m.pin ? 'Fijadas' : q ? 'Resultados' : S.sort === 'title' ? '' : whenGroup(S.sort === 'created' ? m.created : m.updated), m);
+  const order = [...groups.keys()]; if (groups.has('Fijadas')) { order.splice(order.indexOf('Fijadas'), 1); order.unshift('Fijadas'); }
+  grid.innerHTML = order.map(k => (k ? `<h3 class="gh">${k}</h3>` : groups.size > 1 ? '<h3 class="gh">Notas</h3>' : '') + groups.get(k).map(card).join('')).join('');
   $('#empty').classList.toggle('hidden', list.length > 0);
   backupBanner(metas.length);
   grid.classList.toggle('hidden', list.length === 0);
@@ -525,7 +579,8 @@ $('#btnOpenIpad').onclick = () => openFromIpad();
 $('#btnIpad').onclick = () => openBackup();
 
 function noteMenu(anchor, id) {
-  popover(anchor, `<button class="menu-i" data-a="open">Abrir</button><button class="menu-i" data-a="ren">Renombrar</button><button class="menu-i" data-a="move">Mover a carpeta…</button><button class="menu-i" data-a="dup">Duplicar</button><button class="menu-i" data-a="ipad">Guardar en el iPad</button><button class="menu-i" data-a="pdf">Exportar PDF</button><button class="menu-i danger" data-a="del">Eliminar</button>`, pop => {
+  const mt = LIB.metas?.find(m => m.id === id);
+  popover(anchor, `<button class="menu-i" data-a="open">Abrir</button><button class="menu-i" data-a="pin">${mt && mt.pin ? 'Quitar de Fijadas' : 'Fijar arriba'}</button><button class="menu-i" data-a="ren">Renombrar</button><button class="menu-i" data-a="move">Mover a carpeta…</button><button class="menu-i" data-a="dup">Duplicar</button><button class="menu-i" data-a="ipad">Guardar en el iPad</button><button class="menu-i" data-a="pdf">Exportar PDF</button><button class="menu-i danger" data-a="del">Eliminar</button>`, pop => {
     pop.addEventListener('click', async e => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
       closePop();
@@ -533,6 +588,7 @@ function noteMenu(anchor, id) {
       if (!doc) return;
       if (a === 'open') openNote(id);
       if (a === 'ren') { const n = await promptDlg('Renombrar nota', doc.title); if (n) { doc.title = meta.title = n; await DB.put('docs', doc); await DB.put('meta', meta); renderLibrary(); } }
+      if (a === 'pin') { doc.pin = meta.pin = meta.pin ? 0 : Date.now(); await DB.put('docs', doc); await DB.put('meta', meta); renderLibrary(); }
       if (a === 'move') moveMenu(anchor, doc, meta);
       if (a === 'dup') {
         const n = JSON.parse(JSON.stringify(doc)); n.id = uid(); n.title = doc.title + ' (copia)'; n.created = n.updated = Date.now();
@@ -581,7 +637,7 @@ function blankPage(paper, dims) {
 const pageLike = cur => (cur.pdf ? blankPage() : blankPage(cur.paper, [cur.w, cur.h]));
 function metaOf(n) {
   const txt = n.pages.flatMap(p => p.items.filter(i => i.type === 'text').map(i => i.text)).join(' ').slice(0, 3000);
-  return { id: n.id, title: n.title, folder: n.folder || null, created: n.created, updated: n.updated, count: n.pages.length, hasPdf: n.pages.some(p => p.pdf), thumb: n._thumb || null, txt };
+  return { id: n.id, title: n.title, folder: n.folder || null, created: n.created, updated: n.updated, count: n.pages.length, hasPdf: n.pages.some(p => p.pdf), pin: n.pin || 0, land: n.pages[0].w > n.pages[0].h, thumb: n._thumb || null, txt };
 }
 function newNote() { openTemplates({ mode: 'new' }); }
 async function createNote(paper, dims) {
@@ -662,7 +718,7 @@ async function closeNote() {
   await saveNow();
   for (const el of ED.els.values()) unmountPage(el);
   ED.els.clear(); pagesEl.innerHTML = ''; ED.note = null;
-  freeEditorMemory();
+  freeEditorMemory(); closePop(); $('#toast').classList.remove('show');
   $('#editor').classList.add('hidden'); $('#library').classList.remove('hidden');
   renderLibrary();
 }
@@ -674,6 +730,7 @@ function setPerf(k) {
 // Al cerrar una nota se sueltan PDF, imágenes y lienzos: en el iPad mini 5 la RAM se agota rápido
 function freeEditorMemory() {
   releasePdfs(); releaseImgs(); closeAiPanel(); clearAiZone(); AIS.res = null; stopTrOverlay(false);
+  closeZoomWin();
   if (ED.L) { for (const c of [ED.L.bake, ED.L.tail]) { c.width = c.height = 0; } ED.L.wrap.remove(); ED.L = null; }
   PATHS = new WeakMap();
 }
@@ -697,10 +754,13 @@ function buildPages() {
     ED.els.set(p.id, el); frag.append(el);
   });
   for (const el of keep.values()) unmountPage(el);
+  const end = document.createElement('button'); end.id = 'endAdd'; end.className = 'endadd'; end.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Añadir página';
+  end.onclick = () => { const n = ED.note.pages; insertPages(n.length, [pageLike(n[n.length - 1])]); };
+  frag.append(end);
   pagesEl.innerHTML = ''; pagesEl.append(frag);
   layout();
   for (const el of ED.els.values()) if (el._dirtyAll && el._mounted) { el._dirtyAll = false; unmountPage(el); }
-  updateVisible(); updPageInd();
+  updateVisible(); updPageInd(); zwRelayout();
 }
 function railShown() { return S.railSide !== 'off' && !S.hideTools && !S.railCol && !!T[curTool].sizes && !$('#editor').classList.contains('focus'); }
 function layout() {
@@ -752,7 +812,6 @@ function unmountPage(el) {
   el._bg = el._ink = null; el.classList.remove('loading');
   cleanupPdfPage(el._page);
   if (el._trov) { el._trov.remove(); el._trov = null; }
-  if (ED.L && ED.L.wrap.parentNode === el) ED.L.wrap.remove();
 }
 // Reescala los lienzos sin desmontar la página y empieza por la que está a la vista
 let rescaleTok = 0;
@@ -799,6 +858,7 @@ function renderInk(el) {
   const ex = ED.sel && ED.sel.el === el && ED.sel.floating ? ED.sel : null;
   drawContent(ctx, el._page, k, { exclude: ex, onImg: () => renderInk(el) });
   if (el._det) renderDetailInk(el);
+  zwSync(el);
 }
 // ---------- Capa de detalle: nitidez vectorial con zoom ----------
 // Cuando el zoom pide más resolución de la que cabe en un lienzo de página entera,
@@ -816,7 +876,7 @@ function updateDetail() {
     if (!el._mounted) { dropDetail(el); continue; }
     const kw = el._ppu * DPR();
     if (kw <= el._k * 1.08) { dropDetail(el); continue; }
-    const r = el.getBoundingClientRect(), page = el._page, pad = 60;
+    const r = el.getBoundingClientRect(), page = el._page, pad = 30;
     const x0 = Math.max(r.left, sr.left - pad), y0 = Math.max(r.top, sr.top - pad), x1 = Math.min(r.right, sr.right + pad), y1 = Math.min(r.bottom, sr.bottom + pad);
     if (x1 <= x0 || y1 <= y0) { dropDetail(el); continue; }
     const nx0 = (x0 - r.left) / el._ppu, ny0 = (y0 - r.top) / el._ppu, nx1 = (x1 - r.left) / el._ppu, ny1 = (y1 - r.top) / el._ppu;
@@ -880,6 +940,7 @@ function renderInkRect(el, bb) {
   paintInkRect(el._ink, el._k, 0, 0, el, bb);
   const d = el._det; if (d && el._detInk) paintInkRect(el._detInk, d.k, d.ux0, d.uy0, el, bb);
   ED.perf.rects = (ED.perf.rects || 0) + 1;
+  zwSync(el);
 }
 const inkRaf = new Map(); // el -> rectángulo sucio o 'all'
 const bbUnion = (a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
@@ -916,7 +977,7 @@ function updateVisible() {
     const y = el.offsetTop, eh = el.offsetHeight;
     const vis = y + eh > top - h * PERF.above && y < top + h * (1 + PERF.below);
     if (vis && !el._mounted) mountPage(el);
-    else if (!vis && el._mounted && !(ED.sel && ED.sel.el === el) && !(ED.text && ED.text.el === el) && !(P.el === el)) unmountPage(el);
+    else if (!vis && el._mounted && !(ED.sel && ED.sel.el === el) && !(ED.text && ED.text.el === el) && !(P.el === el) && !(ZW.on && ZW.el === el)) unmountPage(el);
   }
 }
 function currentPageIndex() {
@@ -930,14 +991,21 @@ function currentPageIndex() {
   }
   return ED.note.pages.length - 1;
 }
-function updPageInd() { if (ED.note) $('#pageInd').textContent = `${currentPageIndex() + 1}/${ED.note.pages.length}`; }
+function updPageInd() {
+  if (!ED.note) return;
+  const el = $('#pageInd'), t = `${currentPageIndex() + 1}/${ED.note.pages.length}`;
+  if (el.textContent !== t) el.textContent = t;
+  if (!el._on) { el._on = true; el.classList.add('hot'); }
+  clearTimeout(el._h); el._h = setTimeout(() => { el._on = false; el.classList.remove('hot'); }, 1400);
+}
+$('#pageInd').onclick = () => openPageManager();
 let scrollRaf = 0;
 scroller.addEventListener('scroll', () => {
   if (scrollRaf) return;
   scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateVisible(); updPageInd(); if (TRO.on) trStatus(); if (ED.zoom > 1.05) scheduleDetail(); });
 });
 function scrollToPage(i) {
-  const p = ED.note.pages[i]; if (!p) return;
+  const p = ED.note && ED.note.pages[i]; if (!p) return;
   scroller.scrollTop = ED.els.get(p.id).offsetTop - 12;
 }
 function relayoutKeep() {
@@ -945,14 +1013,15 @@ function relayoutKeep() {
   const i = currentPageIndex(), el = ED.els.get(ED.note.pages[i].id);
   if (!el || !el._ppu) return;
   const off = (scroller.scrollTop - el.offsetTop) / el._ppu;
-  layout(); rescaleMounted(); scroller.scrollTop = el.offsetTop + off * el._ppu; updateVisible(); repositionSel(); positionZone();
+  layout(); rescaleMounted(); scroller.scrollTop = el.offsetTop + off * el._ppu; updateVisible(); repositionSel(); positionZone(); zwRelayout();
 }
 let resizeT = 0;
 addEventListener('resize', () => {
   if (!ED.note) return;
   clearTimeout(resizeT);
   resizeT = setTimeout(() => {
-    const i = currentPageIndex(); layout(); rescaleMounted(); scrollToPage(i); updateVisible(); repositionSel(); positionZone();
+    if (!ED.note) return; // la nota pudo cerrarse mientras girabas el iPad
+    const i = currentPageIndex(); layout(); rescaleMounted(); scrollToPage(i); updateVisible(); repositionSel(); positionZone(); zwRelayout();
   }, 150);
 });
 
@@ -1014,32 +1083,43 @@ $('#btnRedo').onclick = redo;
 // ================================================================
 //  Barra de herramientas
 // ================================================================
+let LASTINK = INK.includes(curTool) ? curTool : 'pen';
 function setTool(t) {
   if (ED.text && t !== 'text') commitText();
   if (t !== 'lasso') clearSelection();
-  curTool = t; saveT();
+  curTool = t; if (INK.includes(t)) LASTINK = t;
+  saveT();
   setTimeout(updatePill, 0);
   $$('#toolbar .tool[data-tool]').forEach(b => {
     b.classList.toggle('on', b.dataset.tool === t);
     const c = T[b.dataset.tool].color;
-    // el ícono activo toma el color de la tinta; si es muy oscuro para la barra, se aclara
-    if (c) { b.style.setProperty('--ink', c); b.style.setProperty('--tc', isDark(c) && G.hexToRgb(c).reduce((x, y) => x + y, 0) < 200 ? '#e8ecf1' : c); }
+    if (c) b.style.setProperty('--ink', c);
   });
   renderToolOpts();
 }
+const sizeIdx = t => t.sizes.reduce((a, b, i) => (Math.abs(b - t.size) < Math.abs(t.sizes[a] - t.size) ? i : a), 0);
+// muestra del trazo real: mismo color, grosor relativo y opacidad
+function strokeSample(tool, size, color, w = 30, h = 22, op = 1) {
+  const m = tool === 'hl' ? 0.42 : tool === 'eraser' ? 0.32 : 1.25, sw = clamp(size * m, 0.7, h * 0.72);
+  const pad = sw / 2 + 1.5, d = `M${pad} ${h * 0.62}C${w * 0.3} ${h * 0.12} ${w * 0.42} ${h * 0.12} ${w * 0.5} ${h * 0.5}S${w * 0.72} ${h * 0.9} ${w - pad} ${h * 0.36}`;
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><path d="${d}" fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="${tool === 'hl' ? 'butt' : 'round'}" opacity="${op}"/></svg>`;
+}
+const barInk = c => (!c ? 'var(--txt)' : isDark(c) && G.hexToRgb(c).reduce((x, y) => x + y, 0) < 200 && document.documentElement.dataset.theme !== 'light' ? 'var(--txt)' : c);
 function renderToolOpts() {
   const box = $('#tbOpts'), t = T[curTool];
   let h = '';
-  if (t.palette && curTool !== 'laser') {
-    h += t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-ci="${i}" style="background:${c}" aria-label="Color ${i + 1}"></button>`).join('');
-    h += `<button class="tb-eye" data-eye aria-label="Cuentagotas: clonar un color"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 4.5 5 5M17 2a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5 5 17l-1 3 3-1 9.5-9.5"/></svg></button>`;
-  } else if (curTool === 'laser') {
-    h += t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-ci="${i}" style="background:${c}"></button>`).join('');
+  if (t.sizes) {
+    const inner = curTool === 'text' ? `<b>${t.size}</b>` : curTool === 'eraser' ? `<i style="width:${Math.round(6 + Math.sqrt(t.size / 56) * 18)}px"></i>` : strokeSample(curTool, t.size, barInk(t.color), 30, 22, t.opacity ?? 1);
+    h += `<button class="szb" data-size aria-label="Grosor y opacidad">${inner}</button>`;
   }
-  if (curTool === 'eraser') {
-    h = `<button class="chip ${t.mode === 'stroke' ? 'on' : ''}" data-em="stroke">Trazo</button><button class="chip ${t.mode === 'precise' ? 'on' : ''}" data-em="precise">Preciso</button><button class="chip ${t.hlOnly ? 'on' : ''}" data-hlonly>Solo resaltador</button>`;
+  if (t.palette) {
+    // en vertical caben 5 colores: el activo está siempre entre ellos
+    const on = t.palette.indexOf(t.color);
+    h += t.palette.map((c, i) => `<button class="sw ${i === on ? 'on' : ''}${(on >= 5 ? i >= 4 && i !== on : i >= 5) ? ' xtra' : ''}" data-ci="${i}" style="--c:${c};background:${c}" aria-label="Color ${i + 1}"></button>`).join('');
+    if (curTool !== 'laser') h += `<button class="sw wheel" data-wheel aria-label="Más colores"></button><button class="tb-eye" data-eye aria-label="Cuentagotas: clonar un color"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 4.5 5 5M17 2a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5 5 17l-1 3 3-1 9.5-9.5"/></svg></button>`;
   }
-  if (curTool === 'lasso') h = `<span class="chip" style="border:0;color:var(--mut)">Encierra para seleccionar</span>${ED.clip ? '<button class="chip on" data-paste>Pegar</button>' : ''}`;
+  if (curTool === 'eraser') h += `<button class="chip ${t.mode === 'stroke' ? 'on' : ''}" data-em="stroke">Trazo</button><button class="chip ${t.mode === 'precise' ? 'on' : ''}" data-em="precise">Preciso</button><button class="chip hlc ${t.hlOnly ? 'on' : ''}" data-hlonly aria-label="Borrar solo resaltador"><i></i></button>`;
+  if (curTool === 'lasso') h = ED.clip ? '<button class="chip on" data-paste>Pegar</button>' : '<span class="hintt">Encierra para seleccionar</span>';
   box.innerHTML = h;
   renderRail();
 }
@@ -1087,7 +1167,7 @@ function updatePill() {
   const pill = $('#toolPill'); if (!pill) return;
   const src = $(`#toolbar .tool[data-tool="${curTool}"] svg`);
   $('.pi', pill).innerHTML = src ? src.outerHTML : '';
-  pill.style.setProperty('--tc', T[curTool].color || '#9aa3ae');
+  pill.style.setProperty('--ink', T[curTool].color || '#9aa3ae');
   $('.pc', pill).style.background = T[curTool].color || 'transparent';
   $('.pc', pill).style.display = T[curTool].color ? '' : 'none';
   pill.style.top = ($('#topbar').offsetHeight + ($('#recbar').classList.contains('hidden') ? 0 : $('#recbar').offsetHeight) + 10) + 'px';
@@ -1105,7 +1185,7 @@ $('#rail').addEventListener('click', e => {
   const b = e.target.closest('[data-si]'); if (!b) return;
   const t = T[curTool], s = t.sizes[+b.dataset.si];
   if (Math.abs(s - t.size) < 1e-6) sizeEditPopover(b, +b.dataset.si);
-  else { t.size = s; saveT(); renderRail(); }
+  else { t.size = s; saveT(); renderToolOpts(); }
 });
 $('#rail').addEventListener('pointerdown', e => {
   const tr = e.target.closest('#opTrack'); if (!tr) return;
@@ -1118,18 +1198,21 @@ $('#rail').addEventListener('pointerdown', e => {
     $('.opf', tr).style.height = v * 100 + '%'; $('.opk', tr).style.bottom = `calc(${v * 100}% - 9px)`; $('#opVal').textContent = Math.round(v * 100) + '%';
   };
   set(e);
-  const mv = ev => set(ev), up = () => { tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', up); saveT(); };
+  const mv = ev => set(ev), up = () => { tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', up); saveT(); renderToolOpts(); };
   tr.addEventListener('pointermove', mv); tr.addEventListener('pointerup', up);
 });
 $('#toolbar').addEventListener('click', e => {
   const tb = e.target.closest('.tool[data-tool]');
   if (tb) {
+    if (SPRING.used) { SPRING.used = false; return; }
     const t = tb.dataset.tool;
     if (t === curTool && ((T[t].palette && t !== 'laser') || t === 'eraser')) toolPopover(tb, t);
     else setTool(t);
     return;
   }
   const t = T[curTool];
+  const sb = e.target.closest('[data-size]'); if (sb) { sizePopover(sb); return; }
+  const wh = e.target.closest('[data-wheel]'); if (wh) { colorEditPopover(wh, Math.max(0, t.palette.indexOf(t.color))); return; }
   const ci = e.target.closest('[data-ci]');
   if (ci) {
     const c = t.palette[+ci.dataset.ci];
@@ -1160,6 +1243,28 @@ function hex2hsv(hex) {
   return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx];
 }
 let _bigPal = null;
+// ---------- Herramienta momentánea ----------
+// Mantén pulsada una herramienta con la otra mano mientras usas el lápiz: al soltarla vuelves a la anterior.
+// Suple el doble toque que el Apple Pencil de 1.ª generación no tiene.
+const SPRING = { on: false, used: false, prev: null, t0: 0, id: null };
+$('#toolbar').addEventListener('pointerdown', e => {
+  const tb = e.target.closest('.tool[data-tool]');
+  SPRING.used = false;
+  if (!tb || tb.dataset.tool === curTool || SPRING.on || e.pointerType === 'pen') return;
+  Object.assign(SPRING, { prev: curTool, t0: now(), id: e.pointerId, tool: tb.dataset.tool });
+  SPRING.h = setTimeout(() => { SPRING.on = true; setTool(SPRING.tool); buzz(12); tb.classList.add('held'); }, 260);
+});
+function springEnd(e) {
+  if (e.pointerId !== SPRING.id) return;
+  clearTimeout(SPRING.h); SPRING.id = null;
+  if (!SPRING.on) return;
+  SPRING.on = false; SPRING.used = true; setTimeout(() => { SPRING.used = false; }, 60);
+  $$('#toolbar .held').forEach(b => b.classList.remove('held'));
+  const back = () => { if (P.id !== null) { setTimeout(back, 60); return; } if (curTool === SPRING.tool) setTool(SPRING.prev); };
+  back();
+}
+addEventListener('pointerup', springEnd, true); addEventListener('pointercancel', springEnd, true);
+
 function bigPalette() {
   if (_bigPal) return _bigPal;
   const rows = [['#000000', '#1f2937', '#374151', '#4b5563', '#6b7280', '#9ca3af', '#d1d5db', '#ffffff']];
@@ -1209,38 +1314,95 @@ function colorEditPopover(anchor, idx) {
     $('#hex', pop).addEventListener('input', ev => { const c = ev.target.value; if (/^#[0-9a-f]{6}$/i.test(c)) { [hh, ss, vv] = hex2hsv(c); $('#hue', pop).value = Math.round(hh); $('#cprev', pop).style.background = c; drawSV(); } });
   });
 }
+const sizeLimits = tool => (tool === 'text' ? [8, 72, 1] : tool === 'hl' ? [4, 48, 0.5] : tool === 'eraser' ? [2, 80, 1] : [0.3, 12, 0.1]);
 function sizeEditPopover(anchor, idx) {
-  const t = T[curTool], max = curTool === 'hl' ? 48 : curTool === 'eraser' ? 80 : curTool === 'text' ? 72 : 12;
-  const min = curTool === 'text' ? 8 : curTool === 'hl' ? 4 : curTool === 'eraser' ? 2 : 0.3;
-  popover(anchor, `<div class="ph">Grosor</div><div class="row"><input type="range" id="sr" min="${min}" max="${max}" step="${curTool === 'text' ? 1 : 0.1}" value="${t.sizes[idx]}"><span class="val" id="sv">${t.sizes[idx]}</span></div>`, pop => {
+  const t = T[curTool], [min, max, step] = sizeLimits(curTool);
+  popover(anchor, `<div class="ph">Grosor</div><div class="row"><input type="range" id="sr" min="${min}" max="${max}" step="${step}" value="${t.sizes[idx]}"><span class="val" id="sv">${t.sizes[idx]}</span></div>`, pop => {
     $('#sr', pop).addEventListener('input', e => {
-      const v = +e.target.value; t.sizes[idx] = v; t.size = v; $('#sv', pop).textContent = v; saveT(); renderRail();
+      const v = +e.target.value; t.sizes[idx] = v; t.size = v; $('#sv', pop).textContent = v; saveT(); renderToolOpts();
     });
   });
 }
+// 8 grosores con muestra real + ajuste fino + opacidad
+function sizeGrid(tool) {
+  const t = T[tool], cur = sizeIdx(t);
+  return `<div class="szgrid">${t.sizes.map((z, i) => `<button class="szc ${i === cur ? 'on' : ''}" data-zi="${i}" aria-label="Grosor ${i + 1} de 8">${tool === 'text' ? `<b style="font-size:${clamp(z, 11, 26)}px">A</b>` : tool === 'eraser' ? `<i style="width:${Math.round(6 + Math.sqrt(z / 56) * 24)}px"></i>` : strokeSample(tool, z, barInk(t.color), 58, 30, t.opacity ?? 1)}<small>${String(z).replace('.', ',')}</small></button>`).join('')}</div>`;
+}
+function sizeCtl(tool) {
+  const t = T[tool], [min, max, step] = sizeLimits(tool);
+  return `<div data-szg>${sizeGrid(tool)}</div>
+    <div class="row"><label>Ajuste fino</label><input type="range" data-zfine min="${min}" max="${max}" step="${step}" value="${t.size}"><span class="val" data-zval>${String(t.size).replace('.', ',')}</span></div>
+    ${INK.includes(tool) ? `<div class="row"><label>Opacidad</label><input type="range" data-zop min="0.05" max="1" step="0.05" value="${t.opacity ?? 1}"><span class="val" data-zopv>${Math.round((t.opacity ?? 1) * 100)}%</span></div>` : ''}`;
+}
+function bindSizeCtl(pop, tool, onChange = () => {}) {
+  const t = T[tool], sync = grid => {
+    if (grid) $('[data-szg]', pop).innerHTML = sizeGrid(tool);
+    $('[data-zfine]', pop).value = t.size; $('[data-zval]', pop).textContent = String(t.size).replace('.', ',');
+    saveT(); if (tool === curTool) renderToolOpts(); onChange();
+  };
+  pop.addEventListener('click', e => { const b = e.target.closest('[data-zi]'); if (b) { t.size = t.sizes[+b.dataset.zi]; sync(true); } });
+  $('[data-zfine]', pop).addEventListener('input', e => { const i = sizeIdx(t); t.size = t.sizes[i] = +e.target.value; sync(true); });
+  $('[data-zop]', pop)?.addEventListener('input', e => { t.opacity = +e.target.value; $('[data-zopv]', pop).textContent = Math.round(t.opacity * 100) + '%'; sync(true); });
+}
+function sizePopover(anchor) {
+  popover(anchor, `<div class="ph">${curTool === 'text' ? 'Tamaño de letra' : 'Grosor'}</div>${sizeCtl(curTool)}`, pop => { pop.classList.add('wide'); bindSizeCtl(pop, curTool); });
+}
+// Panel de la herramienta: vista previa con el motor de tinta real, grosor, color y ajuste fino
+function drawPreview(cv, tool) {
+  const t = T[tool], d = DPR(), w = cv.clientWidth || 300, h = cv.clientHeight || 64; cv.width = w * d; cv.height = h * d;
+  const x = cv.getContext('2d'), k = d * 1.3, W = w / 1.3, H = h / 1.3, flat = [];
+  for (let i = 0; i <= 90; i++) { const u = i / 90; flat.push(14 + u * (W - 28), H / 2 + Math.sin(u * Math.PI * 3.2) * H * 0.26 * (1 - u * 0.35), clamp(0.12 + Math.sin(u * Math.PI) * 0.85, 0.08, 1)); }
+  x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.setTransform(k, 0, 0, k, 0, 0);
+  x.strokeStyle = 'rgba(80,120,170,.22)'; x.lineWidth = 0.6; x.beginPath(); x.moveTo(0, H * 0.76); x.lineTo(W, H * 0.76); x.stroke();
+  drawStroke(x, { k: tool, c: t.color, s: t.size, p: flat, v: 2, pi: tool === 'hl' ? undefined : (t.pi ?? DEF_PI[tool]), o: t.opacity ?? 1 }, k);
+}
 function toolPopover(anchor, tool) {
   const t = T[tool];
-  let h = `<div class="ph">${TOOL_NAME[tool]}</div>`;
-  if (tool === 'hl') h += `<div class="row"><label>Opacidad</label><input type="range" id="op" min="0.15" max="0.8" step="0.05" value="${t.opacity}"><span class="val" id="opv">${Math.round(t.opacity * 100)}%</span></div>`;
-  if (INK.includes(tool)) h += `<div class="ph">Formas geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div><div style="font-size:12px;color:var(--mut);padding:6px 4px">Automático: las figuras grandes se ajustan al soltar. Al mantener: deja quieto el lápiz al final; luego arrástralo para escalar y girar, y apoya un dedo para una forma perfecta.</div>
-  <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}" style="width:130px"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">Bajo = la tinta sigue al lápiz sin retraso. Alto = líneas más suaves.</div>`;
-  if (tool === 'pen' || tool === 'pencil' || tool === 'ball') h += `<div class="row"><label>Grosor según presión</label><input type="range" id="pi" min="0" max="1" step="0.05" value="${t.pi ?? DEF_PI[tool]}"><span class="val" id="piv">${Math.round((t.pi ?? DEF_PI[tool]) * 100)}%</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">0% = trazo totalmente uniforme, como bolígrafo.</div>`;
-  if (tool === 'pen' || tool === 'pencil' || tool === 'ball') h += `<div class="row"><label>Sensibilidad a la presión</label><input type="range" id="pg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"></div><div style="font-size:12px;color:var(--mut);padding:0 4px">Más a la izquierda: trazo más grueso con poca presión.</div>`;
-  if (t.palette && tool !== 'laser') h += `<div class="ph">Paleta</div><div class="pal">${t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-pi="${i}" style="background:${c}"></button>`).join('')}</div>`;
-  h += `<button class="menu-i" id="toFav">★ Guardar como favorito</button>`;
-  if (tool === 'eraser') h = `<div class="ph">Borrador</div><div class="tog"><div class="tl">Borrado preciso<small>Borra solo la parte que tocas, no el trazo entero</small></div><input type="checkbox" class="sw-t" id="ep" ${t.mode === 'precise' ? 'checked' : ''}></div><div class="tog"><div class="tl">Solo resaltador<small>Deja intacta la tinta</small></div><input type="checkbox" class="sw-t" id="eh" ${t.hlOnly ? 'checked' : ''}></div>`;
+  if (tool === 'eraser') {
+    popover(anchor, `<div class="ph">Borrador</div>${sizeCtl('eraser')}
+      <div class="tog"><div class="tl">Borrado preciso<small>Borra solo la parte que tocas, no el trazo entero</small></div><input type="checkbox" class="sw-t" id="ep" ${t.mode === 'precise' ? 'checked' : ''}></div>
+      <div class="tog"><div class="tl">Solo resaltador<small>Deja intacta la tinta</small></div><input type="checkbox" class="sw-t" id="eh" ${t.hlOnly ? 'checked' : ''}></div>
+      <div class="tog"><div class="tl">Volver al lápiz al borrar<small>Regresa a tu último lapicero cuando levantas el Pencil</small></div><input type="checkbox" class="sw-t" id="eb" ${S.eraserBack ? 'checked' : ''}></div>
+      <div class="tog"><div class="tl">Tachar para borrar<small>Un rayón de ida y vuelta sobre lo escrito lo borra, sin cambiar de herramienta</small></div><input type="checkbox" class="sw-t" id="es" ${S.scribble ? 'checked' : ''}></div>`, pop => {
+      pop.classList.add('wide'); bindSizeCtl(pop, 'eraser');
+      $('#ep', pop).addEventListener('change', e => { t.mode = e.target.checked ? 'precise' : 'stroke'; saveT(); renderToolOpts(); });
+      $('#eh', pop).addEventListener('change', e => { t.hlOnly = e.target.checked; saveT(); renderToolOpts(); });
+      $('#eb', pop).addEventListener('change', e => { S.eraserBack = e.target.checked; saveS(); });
+      $('#es', pop).addEventListener('change', e => { S.scribble = e.target.checked; saveS(); });
+    });
+    return;
+  }
+  const ink = INK.includes(tool), press = ink && tool !== 'hl';
+  const h = `<div class="iph"><b>${TOOL_NAME[tool]}</b>${ink ? '<button class="btn sm" id="toFav">★ Guardar</button>' : ''}</div>
+    ${ink ? '<canvas class="inkprev"></canvas>' : ''}
+    ${t.palette ? `<div class="pal" data-ppal></div>` : ''}
+    <div class="ph">${tool === 'text' ? 'Tamaño de letra' : 'Grosor'}</div>${sizeCtl(tool)}
+    ${ink && FAVS.length ? `<div class="ph">Tus favoritos</div><div class="favrow">${FAVS.map((f, i) => `<button data-fav="${i}" aria-label="${TOOL_NAME[f.tool]}">${strokeSample(f.tool, f.size, barInk(f.color), 46, 26, f.opacity ?? 1)}</button>`).join('')}</div>` : ''}
+    ${ink ? `<details class="adv"><summary>Ajustes de escritura</summary>
+      ${press ? `<div class="row"><label>Grosor según presión</label><input type="range" id="pi" min="0" max="1" step="0.05" value="${t.pi ?? DEF_PI[tool]}"><span class="val" id="piv">${Math.round((t.pi ?? DEF_PI[tool]) * 100)}%</span></div>
+      <div class="row"><label>Sensibilidad</label><input type="range" id="pg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"><span class="val"></span></div>` : ''}
+      <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div>
+      <div class="ph">Figuras geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div></details>` : ''}`;
   popover(anchor, h, pop => {
-    $('#op', pop)?.addEventListener('input', e => { t.opacity = +e.target.value; $('#opv', pop).textContent = Math.round(t.opacity * 100) + '%'; saveT(); });
-    bindShapeCtl(pop);
+    pop.classList.add('wide');
+    const cv = $('.inkprev', pop), prev = () => { if (cv) drawPreview(cv, tool); };
+    const pal = () => { const b = $('[data-ppal]', pop); if (b) b.innerHTML = t.palette.map((c, i) => `<button class="sw ${c === t.color ? 'on' : ''}" data-pi="${i}" style="--c:${c};background:${c}"></button>`).join('') + '<button class="sw wheel" data-pwheel aria-label="Más colores"></button>'; };
+    pal(); prev(); bindSizeCtl(pop, tool, prev); bindShapeCtl(pop);
     $('#pg', pop)?.addEventListener('input', e => { S.pressureGamma = +e.target.value; saveS(); });
-    $('#pi', pop)?.addEventListener('input', e => { t.pi = +e.target.value; $('#piv', pop).textContent = Math.round(t.pi * 100) + '%'; saveT(); });
-    $('#ep', pop)?.addEventListener('change', e => { t.mode = e.target.checked ? 'precise' : 'stroke'; saveT(); renderToolOpts(); });
-    $('#eh', pop)?.addEventListener('change', e => { t.hlOnly = e.target.checked; saveT(); renderToolOpts(); });
+    $('#pi', pop)?.addEventListener('input', e => { t.pi = +e.target.value; $('#piv', pop).textContent = Math.round(t.pi * 100) + '%'; saveT(); prev(); });
     pop.addEventListener('click', e => {
-      const p = e.target.closest('[data-pi]'); if (p) { t.color = t.palette[+p.dataset.pi]; saveT(); setTool(tool); closePop(); }
+      const p = e.target.closest('[data-pi]'); if (p) { t.color = t.palette[+p.dataset.pi]; saveT(); setTool(tool); pal(); prev(); $('[data-szg]', pop).innerHTML = sizeGrid(tool); return; }
+      if (e.target.closest('[data-pwheel]')) { colorEditPopover(anchor, Math.max(0, t.palette.indexOf(t.color))); return; }
+      const f = e.target.closest('[data-fav]'); if (f) { applyFav(FAVS[+f.dataset.fav]); closePop(); return; }
       if (e.target.closest('#toFav')) { addFav(); closePop(); }
     });
   });
+}
+function applyFav(f) {
+  const t = T[f.tool]; t.color = f.color; t.size = f.size; if (f.opacity) t.opacity = f.opacity;
+  if (!t.palette.includes(f.color)) t.palette[t.palette.length - 1] = f.color;
+  if (!t.sizes.some(s => Math.abs(s - f.size) < 1e-6)) t.sizes[sizeIdx(t)] = f.size;
+  saveT(); setTool(f.tool);
 }
 function bindShapeCtl(root) {
   root.querySelectorAll('[data-shm]').forEach(b => b.addEventListener('click', () => {
@@ -1258,11 +1420,9 @@ function addFav() {
   saveFav(); toast('Lapicero guardado en favoritos ★');
 }
 function favPopover(anchor) {
-  const icon = { pen: 'Pluma', ball: 'Bolígrafo', pencil: 'Lápiz', hl: 'Resaltador' };
-  popover(anchor, `<div class="ph">Lapiceros favoritos</div>${FAVS.map((f, i) => `<div class="row" style="padding:2px 0"><button class="menu-i" data-fi="${i}" style="flex:1"><span class="sw" style="width:22px;height:22px;background:${f.color}"></span>${icon[f.tool]}<small>${f.size}</small></button><button class="ib" data-fd="${i}" aria-label="Quitar"><svg class="i" viewBox="0 0 24 24" style="width:18px"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('') || '<div style="color:var(--mut);padding:6px">Sin favoritos aún</div>'}<button class="menu-i" data-add style="color:var(--amber)">+ Guardar lapicero actual</button>`, pop => {
+  popover(anchor, `<div class="ph">Lapiceros favoritos</div>${FAVS.map((f, i) => `<div class="row" style="padding:0"><button class="menu-i" data-fi="${i}" style="flex:1">${strokeSample(f.tool, f.size, barInk(f.color), 52, 24, f.opacity ?? 1)}${TOOL_NAME[f.tool]}<small>${String(f.size).replace('.', ',')}</small></button><button class="ib" data-fd="${i}" aria-label="Quitar"><svg class="i" viewBox="0 0 24 24" style="width:18px"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('') || '<div style="color:var(--mut);padding:6px">Sin favoritos aún</div>'}<button class="menu-i accent" data-add>+ Guardar lapicero actual</button>`, pop => {
     pop.addEventListener('click', e => {
-      const fi = e.target.closest('[data-fi]');
-      if (fi) { const f = FAVS[+fi.dataset.fi]; const t = T[f.tool]; t.color = f.color; t.size = f.size; if (f.opacity) t.opacity = f.opacity; if (!t.palette.includes(f.color)) t.palette[t.palette.length - 1] = f.color; if (!t.sizes.some(s => Math.abs(s - f.size) < 1e-6)) t.sizes[1] = f.size; saveT(); setTool(f.tool); closePop(); return; }
+      const fi = e.target.closest('[data-fi]'); if (fi) { applyFav(FAVS[+fi.dataset.fi]); closePop(); return; }
       const fd = e.target.closest('[data-fd]'); if (fd) { FAVS.splice(+fd.dataset.fd, 1); saveFav(); closePop(); favPopover(anchor); return; }
       if (e.target.closest('[data-add]')) { addFav(); closePop(); }
     });
@@ -1282,45 +1442,71 @@ function pressureOf(e) {
   if (P.tool === 'pencil' && typeof e.altitudeAngle === 'number') p += (1 - e.altitudeAngle / (Math.PI / 2)) * 0.7;
   return clamp(p, 0.05, 1);
 }
-// Capa en vivo: dos lienzos dentro de un contenedor con la opacidad del lapicero.
-//  · "bake": tramos ya terminados del trazo (se dibujan una sola vez)
+// Capa en vivo: dos lienzos del tamaño de la zona visible, con la opacidad del lapicero.
+//  · "bake": tramos ya terminados del trazo (se dibujan una sola vez; se crea solo si el trazo es largo)
 //  · "tail": solo la cola reciente; cada cuadro borra únicamente su rectángulo sucio
-// Así el costo por cuadro no crece con la longitud del trazo.
+// Así el costo por cuadro no crece con la longitud del trazo ni con el zoom, y la tinta sale nítida
+// a la resolución real de la pantalla mientras escribes, también con la hoja ampliada.
+function mkLive(host) {
+  const wrap = document.createElement('div'); wrap.className = 'livewrap';
+  const bake = document.createElement('canvas'), tail = document.createElement('canvas');
+  bake.width = bake.height = 0;
+  wrap.append(bake, tail); host.append(wrap);
+  return { wrap, bake, tail };
+}
 function attachLive(el, opacity = 1) {
-  let L = ED.L;
-  if (!L) {
-    const wrap = document.createElement('div'); wrap.className = 'livewrap';
-    const bake = document.createElement('canvas'), tail = document.createElement('canvas');
-    wrap.append(bake, tail);
-    L = ED.L = { wrap, bake, tail };
+  const zw = P.zw;
+  let L = zw ? ZW.L : ED.L;
+  if (!L) { L = mkLive(zw ? $('#zwBody') : $('#editor')); if (zw) ZW.L = L; else ED.L = L; }
+  const d = DPR(), box = zw ? ZW.r : scroller.getBoundingClientRect();
+  const W = Math.max(1, Math.round(box.width * d)), H = Math.max(1, Math.round(box.height * d));
+  if (L.tail.width !== W || L.tail.height !== H) { L.tail.width = W; L.tail.height = H; L.bake.width = L.bake.height = 0; }
+  // desfase entre la zona visible y la página, ajustado al píxel
+  const ox = Math.round((box.left - P.rect.left) * d) / d, oy = Math.round((box.top - P.rect.top) * d) / d;
+  L.k = P.ppu * d; L.ox = ox / P.ppu; L.oy = oy / P.ppu;
+  if (!zw) {
+    const ed = $('#editor').getBoundingClientRect(), r = P.rect;
+    Object.assign(L.wrap.style, { left: box.left - ed.left + 'px', top: box.top - ed.top + 'px', width: box.width + 'px', height: box.height + 'px',
+      clipPath: r.left <= box.left && r.top <= box.top && r.right >= box.right && r.bottom >= box.bottom ? '' :
+        `inset(${Math.max(0, r.top - box.top)}px ${Math.max(0, box.right - r.right)}px ${Math.max(0, box.bottom - r.bottom)}px ${Math.max(0, r.left - box.left)}px)` });
   }
-  const w = el._ink.width, h = el._ink.height;
-  for (const c of [L.bake, L.tail]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  L.bctx = L.bake.getContext('2d', { desynchronized: true });
   L.tctx = L.tail.getContext('2d', { desynchronized: true });
-  if (L.wrap.parentNode !== el) el.append(L.wrap);
   L.wrap.style.opacity = opacity;
+  if (ED.laser && ED.laser.V === L && P.type !== 'laser') { L.tctx.setTransform(1, 0, 0, 1, 0, 0); L.tctx.clearRect(0, 0, W, H); ED.laser = null; }
   L.dirty = null; L.bakedAny = false;
+  P.L = L;
   return L;
 }
+function bakeCtx(L) {
+  if (L.bake.width !== L.tail.width || L.bake.height !== L.tail.height) { L.bake.width = L.tail.width; L.bake.height = L.tail.height; }
+  return (L.bctx = L.bake.getContext('2d', { desynchronized: true }));
+}
+const liveT = (L, ctx) => ctx.setTransform(L.k, 0, 0, L.k, -L.ox * L.k, -L.oy * L.k);
 function clearLive() {
-  const L = ED.L; if (!L) return;
+  const L = P.L || ED.L; if (!L || !L.tctx) return;
   if (L.bakedAny) { L.bctx.setTransform(1, 0, 0, 1, 0, 0); L.bctx.clearRect(0, 0, L.bake.width, L.bake.height); }
   L.tctx.setTransform(1, 0, 0, 1, 0, 0);
   if (L.dirty) L.tctx.clearRect(L.dirty[0], L.dirty[1], L.dirty[2], L.dirty[3]);
   else L.tctx.clearRect(0, 0, L.tail.width, L.tail.height);
   L.dirty = null; L.bakedAny = false;
 }
-function clearTailFull() { const L = ED.L; L.tctx.setTransform(1, 0, 0, 1, 0, 0); L.tctx.clearRect(0, 0, L.tail.width, L.tail.height); L.dirty = null; }
+function clearTailFull() { const L = P.L; L.tctx.setTransform(1, 0, 0, 1, 0, 0); L.tctx.clearRect(0, 0, L.tail.width, L.tail.height); L.dirty = null; }
 
-pagesEl.addEventListener('pointerdown', onDown);
+pagesEl.addEventListener('pointerdown', e => onDown(e));
 pagesEl.addEventListener('pointermove', onMove);
 pagesEl.addEventListener('pointerup', onUp);
 pagesEl.addEventListener('pointercancel', onUp);
 
-function onDown(e) {
-  if (e.target.closest('.selmenu') || e.target.closest('.txed')) return;
-  const el = e.target.closest('.page');
+// Mientras escribes, los controles flotantes se apartan y no reciben toques
+function inking() {
+  const ed = $('#editor'); clearTimeout(ED.inkT);
+  if (!ED.inkOn) { ED.inkOn = true; ed.classList.add('inking'); }
+  ED.inkT = setTimeout(function off() { if (P.id !== null) { ED.inkT = setTimeout(off, 400); return; } ED.inkOn = false; ed.classList.remove('inking'); }, 900);
+}
+function hideTransient() { const t = $('#toast'); if (t.classList.contains('show')) t.classList.remove('show'); inking(); }
+function onDown(e, target = e.target) {
+  if (target.closest('.selmenu,.txed,button')) return;
+  const el = target.closest('.page');
   if (e.pointerType === 'pen') {
     ED.penDown = true; cancelGesture();
     if (!S.penSeen) { S.penSeen = true; if (S.fingerDraw) { S.fingerDraw = false; toast('Apple Pencil detectado: ahora el dedo desplaza y el lápiz escribe'); } saveS(); }
@@ -1343,6 +1529,7 @@ function onDown(e) {
   const [x, y] = toPage(e);
   P.x0 = x; P.y0 = y;
   if (hit) { startSelOp(x, y, hit); return; }
+  if (P.ptype !== 'touch' || S.fingerDraw) hideTransient();
   switch (curTool) {
     case 'pen': case 'ball': case 'pencil': case 'hl': startStroke(x, y, e); break;
     case 'eraser': startErase(x, y); break;
@@ -1369,12 +1556,12 @@ function onMove(e) {
   // Puntos predichos: dibujan la punta un poco por delante del lápiz (no se guardan)
   if (P.type === 'stroke' && !P.shape) {
     const pr = e.getPredictedEvents ? e.getPredictedEvents() : [];
-    P.pred = pr.length ? pr.slice(0, 2).map(ev => { const [x, y] = toPage(ev); return [x, y, P.pts[P.pts.length - 1]]; }) : null;
+    P.pred = S.predict && pr.length ? pr.slice(0, 2).map(ev => { const [x, y] = toPage(ev); return [x, y, P.pts[P.pts.length - 1]]; }) : null;
   }
 }
 function onUp(e) {
   if (e.pointerId !== P.id) return;
-  if (e.pointerType === 'pen') ED.penDown = false;
+  if (e.pointerType === 'pen') { ED.penDown = false; ED.lastPen = { x: e.clientX, y: e.clientY, t: now() }; }
   const [x, y] = toPage(e);
   switch (P.type) {
     case 'stroke': endStroke(e.type === 'pointercancel'); break;
@@ -1411,7 +1598,7 @@ function startStroke(x, y, e) {
   const mc = 3 - P.sl * 2.5, t0 = e.timeStamp / 1000;
   P.fx = new G.OneEuro(mc, 0.12); P.fy = new G.OneEuro(mc, 0.12); P.fx.filter(x, t0); P.fy.filter(y, t0);
   P.pts = [r2(x), r2(y), r2(P.f[2])];
-  P.hx = x; P.hy = y; P.bk = 0; P.pred = null; P.cur = [x, y];
+  P.hx = x; P.hy = y; P.bk = 0; P.pred = null; P.cur = [x, y]; P.hist = [[x, y, e.timeStamp]];
   P.dark = pageDark(P.page);
   attachLive(P.el, strokeOpacity(P.tool));
   armHold();
@@ -1426,6 +1613,7 @@ function moveStroke(x, y, ev) {
   P.cur = [x, y];
   if (P.shape) { liveFrame(); return; }
   P.raw = [x, y];
+  P.hist.push([x, y, ev.timeStamp || performance.now()]); if (P.hist.length > 12) P.hist.shift();
   const f = P.f, ts = (ev.timeStamp || performance.now()) / 1000;
   f[0] = P.fx.filter(x, ts); f[1] = P.fy.filter(y, ts); f[2] += (pressureOf(ev) - f[2]) * 0.3;
   const n = P.pts.length;
@@ -1437,7 +1625,7 @@ function moveStroke(x, y, ev) {
 function trySnap() {
   if (P.type !== 'stroke' || P.shape || P.pts.length < 18) return;
   const pairs = G.toPairs(P.pts, 3);
-  if (G.pathLength(pairs) * P.ppu < 25) return;
+  if (G.pathLength(pairs) * P.ppu < 70) return; // una pausa al terminar una letra no debe convertirla en figura
   const r = G.recognizeShape(pairs);
   if (r) setShape(r, false);
 }
@@ -1477,12 +1665,12 @@ function ptsRange(flat, from, to) { // índices de punto, inclusive
   return a;
 }
 const ptAt = (flat, i) => (i >= 0 && i * 3 + 2 < flat.length ? [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]] : undefined);
-function fillOutline(ctx, st, pts, k, ctxPts) {
+function fillOutline(ctx, st, pts, L, ctxPts) {
   const pieces = G.strokeOutline(pts, strokeOpts(st, ctxPts));
   if (!pieces.length) return null;
   const c = inkFor(st.c, P.dark);
-  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1;
-  ctx.fillStyle = st.k === 'pencil' ? pencilFill(ctx, c, k) : c;
+  liveT(L, ctx); ctx.globalAlpha = 1;
+  ctx.fillStyle = st.k === 'pencil' ? pencilFill(ctx, c, L.k) : c;
   ctx.fill(polyPath(pieces));
   return pieces;
 }
@@ -1492,40 +1680,38 @@ function liveFrame() {
   if (liveRaf) return;
   liveRaf = requestAnimationFrame(() => {
     liveRaf = 0;
-    if (P.id === null || !ED.L) return;
-    const t0 = now();
-    const L = ED.L, k = P.el._k;
+    if (P.id === null || !P.L) return;
+    const t0 = now(), L = P.L, k = L.k;
     if (P.type === 'stroke') {
       const st = tempStroke();
       if (st.g) {
-        clearTailFull();
+        clearTailFull(); liveT(L, L.tctx);
         drawStroke(L.tctx, Object.assign({}, st, { o: 1 }), k, 1, P.dark);
-        L.tctx.setTransform(k, 0, 0, k, 0, 0);
       } else {
         const n = P.pts.length / 3, hl = st.k === 'hl';
         // hornear tramos terminados (con los puntos vecinos para que la curva continúe sin costura)
         while (n - 1 - P.bk > CHUNK * 2) {
           const end = P.bk + CHUNK;
-          fillOutline(L.bctx, st, ptsRange(P.pts, P.bk, end), k, { prev: ptAt(P.pts, P.bk - 1), next: ptAt(P.pts, end + 1) });
+          fillOutline(L.bakedAny ? L.bctx : bakeCtx(L), st, ptsRange(P.pts, P.bk, end), L, { prev: ptAt(P.pts, P.bk - 1), next: ptAt(P.pts, end + 1) });
           L.bakedAny = true; P.bk = end;
         }
         const tc = L.tctx;
         tc.setTransform(1, 0, 0, 1, 0, 0);
         if (L.dirty) tc.clearRect(L.dirty[0], L.dirty[1], L.dirty[2], L.dirty[3]);
         let seg = ptsRange(P.pts, P.bk, n - 1);
-        if (P.pred && !hl) seg = seg.concat(P.pred);
-        const pieces = fillOutline(tc, st, seg, k, { prev: ptAt(P.pts, P.bk - 1) });
+        if (!hl) seg = seg.concat(liveTip());
+        const pieces = fillOutline(tc, st, seg, L, { prev: ptAt(P.pts, P.bk - 1) });
         if (pieces) {
           let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
           for (const poly of pieces) for (const [x, y] of poly) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
-          const px = Math.floor(x0 * k) - 3, py = Math.floor(y0 * k) - 3;
-          L.dirty = [px, py, Math.ceil(x1 * k) + 3 - px, Math.ceil(y1 * k) + 3 - py];
+          const px = Math.floor((x0 - L.ox) * k) - 3, py = Math.floor((y0 - L.oy) * k) - 3;
+          L.dirty = [px, py, Math.ceil((x1 - L.ox) * k) + 3 - px, Math.ceil((y1 - L.oy) * k) + 3 - py];
         }
         ED.perf.maxSeg = Math.max(ED.perf.maxSeg, seg.length);
       }
     } else {
       const ctx = L.tctx;
-      clearTailFull(); ctx.setTransform(k, 0, 0, k, 0, 0);
+      clearTailFull(); liveT(L, ctx);
       if (P.type === 'lasso') {
         ctx.setLineDash([4 / P.ppu * 1.5, 4 / P.ppu * 1.5]);
         ctx.lineWidth = 1.5 / P.ppu; ctx.strokeStyle = '#06b6d4'; ctx.fillStyle = 'rgba(6,182,212,.07)';
@@ -1538,6 +1724,18 @@ function liveFrame() {
     ED.perf.frames++; ED.perf.ms += now() - t0; ED.perf.max = Math.max(ED.perf.max, now() - t0);
   });
 }
+// Punta en vivo: el filtro va un poco detrás del lápiz, así que se añade la posición real y un punto
+// adelantado unos milisegundos. Solo se dibuja; nunca se guarda en el trazo.
+function liveTip() {
+  if (P.sl > 0.4 || !P.raw) return P.pred || [];
+  const n = P.pts.length, pr = P.pts[n - 1], out = [];
+  if (Math.hypot(P.raw[0] - P.pts[n - 3], P.raw[1] - P.pts[n - 2]) > 0.3) out.push([P.raw[0], P.raw[1], pr]);
+  if (!S.predict || P.ptype !== 'pen') return out;
+  if (P.pred) return out.concat(P.pred);
+  const q = G.predictPoint(P.hist, 14, 16 / P.ppu);
+  if (q) out.push([q[0], q[1], pr]);
+  return out;
+}
 function endStroke(cancelled) {
   clearTimeout(P.holdT);
   const el = P.el, page = P.page;
@@ -1546,6 +1744,7 @@ function endStroke(cancelled) {
   if (cancelled && P.pts.length < 6) { clearLive(); return; }
   // el filtro va un poco detrás del lápiz: el trazo termina exactamente donde se levantó
   if (!P.shape && P.raw) { const n = P.pts.length; if (Math.hypot(P.raw[0] - P.pts[n - 3], P.raw[1] - P.pts[n - 2]) > 0.25) P.pts.push(r2(P.raw[0]), r2(P.raw[1]), P.pts[n - 1]); }
+  if (S.scribble && !P.shape && !cancelled && P.tool !== 'hl' && P.moved && scribbleErase(el, page)) { clearLive(); return; }
   // Trazo predictivo (Sketchbook): al soltar, una figura grande y clara se ajusta sola
   let free = null;
   if (!P.shape && !cancelled && S.shapeMode === 'auto' && P.moved && P.pts.length >= 18) {
@@ -1556,20 +1755,44 @@ function endStroke(cancelled) {
   st.id = uid();
   st.p = st.g ? st.p.slice() : G.settleStroke(st.p);
   if (ED.rec) st.r = { id: ED.rec.id, t: Math.round(now() - ED.rec.t0) };
-  setContent(page, page.strokes.concat([st]));
+  if (free) {
+    // figura automática: el primer «deshacer» recupera tu trazo a mano, el segundo lo quita
+    Object.assign(free, { id: st.id, p: free.p.slice() }); if (st.r) free.r = st.r;
+    const base = page.strokes;
+    setContent(page, base.concat([free])); setContent(page, base.concat([st]));
+  } else setContent(page, page.strokes.concat([st]));
   if (st.k === 'hl' || page.items.some(i => i.type === 'img')) renderInkRect(el, bbOf(st));
   else {
     const ctx = el._ink.getContext('2d'); ctx.setTransform(el._k, 0, 0, el._k, 0, 0); drawStroke(ctx, st, el._k, 1, P.dark);
     if (el._det && el._detInk) { const d = el._det, dc = el._detInk.getContext('2d'); dc.setTransform(d.k, 0, 0, d.k, -d.ux0 * d.k, -d.uy0 * d.k); drawStroke(dc, st, d.k, 1, P.dark); }
+    zwStroke(el, st);
   }
+  if (P.zw) zwAfterStroke(bbOf(st));
   clearLive();
   addRecent(st.c);
   if (free) {
-    Object.assign(free, { id: st.id, p: free.p.slice() });
-    if (st.r) free.r = st.r;
     ED.lastAuto = { page, id: st.id, free };
     toast('Forma ajustada', 3200, { label: 'Dejar a mano', fn: revertAuto });
   }
+}
+// Tachar para borrar: un rayón de ida y vuelta encima de algo escrito lo borra
+function scribbleErase(el, page) {
+  const hull = G.scribbleHull(G.toPairs(P.pts, 3)); if (!hull) return false;
+  const hb = G.bbox(hull), m = 3;
+  const gone = page.strokes.filter(st => {
+    if (st.k === 'hl') return false;
+    const b = bbOf(st);
+    if (b.x1 < hb.x0 || b.x0 > hb.x1 || b.y1 < hb.y0 || b.y0 > hb.y1) return false;
+    let pts = G.toPairs(st.p, strideOf(st));
+    if (st.g) pts = G.densify(pts, 4, !!st.cl);
+    return G.coverage(pts, hull, m) >= 0.6;
+  });
+  if (!gone.length) return false;
+  const kill = new Set(gone);
+  setContent(page, page.strokes.filter(st => !kill.has(st)));
+  renderInkRect(el, gone.map(bbOf).reduce(bbUnion)); buzz(14);
+  toast(gone.length === 1 ? 'Trazo borrado' : `${gone.length} trazos borrados`, 2600, { label: 'Deshacer', fn: undo });
+  return true;
 }
 function revertAuto() {
   const a = ED.lastAuto; if (!a) return;
@@ -1580,12 +1803,13 @@ function revertAuto() {
   refreshPage(pg);
 }
 function addRecent(c) {
+  if (S.recent && S.recent[0] === c) return; // evita escribir en disco al final de cada trazo
   S.recent = [c].concat((S.recent || []).filter(x => x !== c)).slice(0, 10); saveS();
 }
 
 // ---------- Borrador ----------
 function startErase(x, y) {
-  P.type = 'erase'; P.before = P.page.strokes; P.changed = false; P.lx = x; P.ly = y; P.ex = x; P.ey = y;
+  clearTimeout(ED.ebT); P.type = 'erase'; P.before = P.page.strokes; P.changed = false; P.lx = x; P.ly = y; P.ex = x; P.ey = y;
   attachLive(P.el); eraseSeg(x, y, x, y); liveFrame();
 }
 function moveErase(x, y) { eraseSeg(P.lx, P.ly, x, y); P.lx = x; P.ly = y; P.ex = x; P.ey = y; liveFrame(); }
@@ -1635,6 +1859,7 @@ function eraseSeg(ax, ay, bx, by) {
 function endErase() {
   clearLive();
   if (P.changed) pushUndo(pageEntry(P.page, { s: P.before, i: P.page.items }));
+  if (P.changed && S.eraserBack && !SPRING.on) { clearTimeout(ED.ebT); ED.ebT = setTimeout(() => { if (curTool === 'eraser' && P.id === null) setTool(LASTINK); }, 700); }
 }
 
 // ---------- Lazo y selección ----------
@@ -1847,7 +2072,15 @@ function fingerTap(cx, cy) {
       }
     }
   }
-  if (ED.sel) clearSelection();
+  if (ED.sel) { clearSelection(); return false; }
+  // con la lupa abierta, un toque en la hoja la lleva a ese punto
+  if (ZW.on) {
+    for (const el of ED.els.values()) {
+      const r = el.getBoundingClientRect(); if (!el._mounted || cy < r.top || cy > r.bottom) continue;
+      const v0 = (cy - r.top) / el._ppu; ZW.el = el; zwMeasure();
+      ZW.x = (cx - r.left) / el._ppu - zwView().w * 0.15; zwSnapY(v0); zwClamp(); zwDraw(); return true;
+    }
+  }
   return false;
 }
 function recolorSel(c) {
@@ -2080,17 +2313,17 @@ function commitText() {
 function startLaser(x, y) {
   P.type = 'laser';
   attachLive(P.el);
-  ED.laser = { el: P.el, pts: [[x, y, now()]], active: true };
+  ED.laser = { el: P.el, V: P.L, pts: [[x, y, now()]], active: true };
   laserLoop();
 }
 function endLaser() { if (ED.laser) ED.laser.active = false; }
 function laserLoop() {
   const L = ED.laser; if (!L) return;
-  const el = L.el, c = ED.L && ED.L.tail;
-  if (!c || ED.L.wrap.parentNode !== el) { ED.laser = null; return; }
-  const ctx = c.getContext('2d'), k = el._k, t = now(), life = 750;
+  const V = L.V, c = V.tail;
+  if (!c.isConnected || (P.id !== null && P.type !== 'laser')) { ED.laser = null; return; }
+  const ctx = V.tctx, k = V.k, t = now(), life = 750;
   L.pts = L.pts.filter(p => t - p[2] < life);
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); liveT(V, ctx);
   const col = T.laser.color;
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (let i = 1; i < L.pts.length; i++) {
@@ -2110,9 +2343,24 @@ function laserLoop() {
 //  Gestos con los dedos: desplazar, pellizcar, 2 dedos = deshacer, 3 = rehacer
 // ================================================================
 const GS = { mode: null, fingers: 0, max: 0, moved: false, t0: 0, vx: 0, vy: 0, mom: 0 };
-const fingers = e => [...e.touches].filter(t => t.touchType !== 'stylus');
+// solo los dedos sobre la hoja: el que sostiene un botón de la barra no cuenta para los gestos
+const fingers = e => [...e.touches].filter(t => t.touchType !== 'stylus' && scroller.contains(t.target));
 function stopMomentum() { if (GS.mom) cancelAnimationFrame(GS.mom); GS.mom = 0; }
-function cancelGesture() { stopMomentum(); if (pagesEl.style.transform) commitPinch(); GS.mode = null; }
+// El lápiz manda: corta cualquier gesto y, si la palma alcanzó a mover la hoja, la devuelve a su sitio
+function cancelGesture() {
+  stopMomentum(); clearTimeout(GS.lp);
+  if (GS.mode === 'pick') hideLoupe();
+  if (pagesEl.style.transform) commitPinch();
+  if (GS.mode === 'pan' && GS.moved && now() - GS.t0 < 700 && Math.abs(scroller.scrollTop - GS.oy) < 90) { scroller.scrollTop = GS.oy; scroller.scrollLeft = GS.ox; }
+  endPull(false); GS.mode = null;
+}
+// Palma: contacto ancho, o un toque suelto que cae debajo y cerca de donde acabas de escribir
+function palmLike(t) {
+  if (!S.palm) return false;
+  if (Math.max(t.radiusX || 0, t.radiusY || 0) > 34) return true;
+  const l = ED.lastPen;
+  return !!l && now() - l.t < 900 && t.clientY > l.y - 30 && Math.hypot(t.clientX - l.x, t.clientY - l.y) < 340;
+}
 scroller.addEventListener('touchstart', e => {
   if ([...e.changedTouches].some(t => t.touchType === 'stylus')) {
     if (!e.target.closest('textarea,.selmenu,button,input')) e.preventDefault();
@@ -2138,11 +2386,14 @@ scroller.addEventListener('touchstart', e => {
   clearTimeout(GS.lp);
   if (f.length === 1) {
     if (S.fingerDraw) { GS.mode = 'draw'; return; }
-    GS.mode = 'pan'; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = scroller.scrollLeft; GS.sy = scroller.scrollTop;
+    GS.x = f[0].clientX; GS.y = f[0].clientY; GS.sx = GS.ox = scroller.scrollLeft; GS.sy = GS.oy = scroller.scrollTop;
     GS.hist = [[GS.x, GS.y, now()]];
+    if (e.target.closest && e.target.closest('.zwbox')) { GS.mode = 'zw'; GS.zx = ZW.x; GS.zy = ZW.y; return; }
+    if (palmLike(f[0])) { GS.mode = 'palm'; return; }
+    GS.mode = 'pan';
     // cuentagotas: mantener un dedo quieto sobre la hoja
     const lx = GS.x, ly = GS.y;
-    GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = 'pick'; GS.pick = pickMove(lx, ly); buzz(15); } }, 550);
+    GS.lp = setTimeout(() => { if (GS.mode === 'pan' && !GS.moved && GS.fingers === 1) { GS.mode = 'pick'; GS.pick = pickMove(lx, ly); buzz(15); } }, S.penSeen ? 700 : 550);
   } else if (f.length === 2) {
     if (P.id !== null && P.ptype === 'touch') cancelPointerOp();
     startPinch(f);
@@ -2187,11 +2438,26 @@ scroller.addEventListener('touchmove', e => {
   if (GS.mode === 'selpinch') { e.preventDefault(); if (f.length >= 2) moveSelPinch(f); return; }
   if (GS.mode === 'pick') { e.preventDefault(); if (f.length) GS.pick = pickMove(f[0].clientX, f[0].clientY) || GS.pick; return; }
   if (penActive() || !GS.mode) return;
+  if (GS.mode === 'zw' && f.length) {
+    e.preventDefault(); GS.moved = true;
+    const ppu = ZW.el._ppu; ZW.x = GS.zx + (f[0].clientX - GS.x) / ppu; ZW.y = GS.zy + (f[0].clientY - GS.y) / ppu; zwClamp(); zwDraw(); return;
+  }
+  if (GS.mode === 'palm' && f.length === 1) {
+    // la palma apenas se desliza; un arrastre largo sí es intención de desplazar
+    e.preventDefault();
+    if (Math.hypot(f[0].clientX - GS.x, f[0].clientY - GS.y) > 60) { GS.mode = 'pan'; GS.moved = true; GS.x = f[0].clientX; GS.y = f[0].clientY; GS.hist = [[GS.x, GS.y, now()]]; }
+    return;
+  }
   if (GS.mode === 'pan' && f.length === 1) {
     e.preventDefault();
     const x = f[0].clientX, y = f[0].clientY;
-    if (Math.hypot(x - GS.x, y - GS.y) > 8) { GS.moved = true; clearTimeout(GS.lp); }
+    if (!GS.moved) {
+      // margen de 8 px: la hoja no tiembla al apoyar la mano
+      if (Math.hypot(x - GS.x, y - GS.y) <= 8) return;
+      GS.moved = true; clearTimeout(GS.lp); GS.x = x; GS.y = y;
+    }
     scroller.scrollLeft = GS.sx - (x - GS.x); scroller.scrollTop = GS.sy - (y - GS.y);
+    pullMove(GS.sy - (y - GS.y));
     GS.hist.push([x, y, now()]); if (GS.hist.length > 6) GS.hist.shift();
   } else if (GS.mode === 'pinch' && f.length >= 2) {
     e.preventDefault();
@@ -2203,6 +2469,186 @@ scroller.addEventListener('touchmove', e => {
     pinchPreview(GS.z0 * d / GS.d0, m);
   } else if (GS.mode === 'multi') { GS.moved = GS.moved || false; }
 }, { passive: false });
+// ================================================================
+//  Lupa de escritura: escribes grande abajo y queda pequeño y prolijo en la hoja.
+//  Avanza sola al llegar a la zona de la derecha y baja de renglón al terminar la línea.
+// ================================================================
+const ZW = { on: false, el: null, x: 0, y: 0, z: 3, r: null, L: null, adv: 0, tok: 0 };
+const zwBody = $('#zwBody');
+const zwPage = () => ZW.el && ZW.el._page;
+const zwView = () => ({ w: ZW.r.width / ZW.z, h: ZW.r.height / ZW.z });
+function zwLine(page) { // separación entre renglones de la hoja y margen izquierdo
+  const pp = page.paper || {}, ruled = !page.pdf && pp.sp && /^(ruled|margin)$/.test(pp.t);
+  return { sp: ruled ? pp.sp : pp.sp && !page.pdf && pp.t === 'grid' ? Math.max(pp.sp, 20) : 26, ruled, mx: page.pdf ? 24 : page.w * (pp.t === 'margin' ? 0.13 : 0.06) };
+}
+function zwMeasure() {
+  ZW.r = zwBody.getBoundingClientRect();
+  const page = zwPage(), avail = scroller.clientWidth;
+  ZW.z = avail / page.w * S.zwMag;
+  const d = DPR(), W = Math.round(ZW.r.width * d), H = Math.round(ZW.r.height * d);
+  for (const c of [$('#zwBg'), $('#zwInk')]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+}
+function zwClamp() {
+  const p = zwPage(), v = zwView();
+  ZW.x = clamp(ZW.x, 0, Math.max(0, p.w - v.w)); ZW.y = clamp(ZW.y, 0, Math.max(0, p.h - v.h));
+}
+// coloca la lupa para que el renglón que contiene `y` quede a 2/3 de la altura del panel
+function zwSnapY(y) {
+  const p = zwPage(), v = zwView(), ln = zwLine(p);
+  const base = ln.ruled ? Math.max(1, Math.ceil((y - 1) / ln.sp)) * ln.sp : y + ln.sp * 0.5;
+  ZW.y = base - v.h * 0.68;
+}
+function openZoomWin() {
+  if (!ED.note) return;
+  if (ED.text) commitText();
+  clearSelection(); closePop();
+  if (!INK.includes(curTool) && curTool !== 'eraser') setTool('pen');
+  const i = currentPageIndex(), el = ED.els.get(ED.note.pages[i].id), sr0 = scroller.getBoundingClientRect(), r = el.getBoundingClientRect();
+  ZW.on = true; ZW.el = el;
+  $('#zw').classList.remove('hidden'); $('#editor').classList.add('zwon'); $('#btnZw').classList.add('on');
+  zwMeasure();
+  // empieza debajo de lo último escrito a la vista, o arriba de lo visible
+  const top = Math.max(0, (sr0.top - r.top) / el._ppu), bot = (sr0.bottom - r.top) / el._ppu;
+  const ys = el._page.strokes.map(bbOf).filter(b => b.y1 > top && b.y1 < bot).map(b => b.y1);
+  const ln = zwLine(el._page);
+  ZW.x = Math.max(0, ln.mx - 6);
+  zwSnapY(ys.length ? Math.min(Math.max(...ys) + ln.sp * 0.6, el._page.h - ln.sp) : top + ln.sp * 1.2);
+  zwClamp(); zwDraw(); zwReveal(); updateZwUi();
+}
+function closeZoomWin() {
+  if (!ZW.on) return;
+  ZW.on = false; clearTimeout(ZW.adv); ZW.tok++;
+  $('#zw').classList.add('hidden'); $('#editor').classList.remove('zwon'); $('#btnZw').classList.remove('on');
+  $('.zwbox')?.remove();
+  for (const c of [$('#zwBg'), $('#zwInk')]) c.width = c.height = 0;
+  if (ZW.L) { ZW.L.tail.width = ZW.L.bake.width = 0; ZW.L.wrap.remove(); ZW.L = null; }
+  ZW.el = null;
+}
+function zwBox() {
+  const el = ZW.el, v = zwView();
+  let b = $('.zwbox');
+  if (!b) { b = document.createElement('div'); b.className = 'zwbox'; b.innerHTML = '<i></i>'; }
+  if (b.parentNode !== el) el.append(b);
+  for (const [k, n] of [['--x', ZW.x], ['--y', ZW.y], ['--w', v.w], ['--h', v.h]]) b.style.setProperty(k, r2(n));
+}
+function zwDraw(inkOnly = false) {
+  if (!ZW.on) return;
+  const page = zwPage(), k = ZW.z * DPR();
+  if (!inkOnly) { zwBox(); zwDrawBg(page, k); }
+  const c = $('#zwInk'), x = c.getContext('2d'), v = zwView();
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
+  x.setTransform(k, 0, 0, k, -ZW.x * k, -ZW.y * k);
+  drawTextItems(x, page, true);
+  drawContent(x, page, k, { onImg: () => zwDraw(true), clip: { x0: ZW.x, y0: ZW.y, x1: ZW.x + v.w, y1: ZW.y + v.h } });
+  drawTextItems(x, page);
+}
+async function zwDrawBg(page, k) {
+  const c = $('#zwBg'), x = c.getContext('2d'), tok = ++ZW.tok, ox = ZW.x, oy = ZW.y;
+  x.setTransform(k, 0, 0, k, -ox * k, -oy * k);
+  if (!page.pdf) { drawPaper(x, page.w, page.h, page.paper || { t: 'blank', c: '#fff' }, () => zwDraw()); return; }
+  try {
+    const pg = await (await getPdfDoc(page.pdf.id)).getPage(page.pdf.index + 1);
+    if (tok !== ZW.tok) return;
+    // se pinta aparte para que el panel no parpadee al avanzar
+    const o = document.createElement('canvas'); o.width = c.width; o.height = c.height;
+    const ox2 = o.getContext('2d'); ox2.fillStyle = '#fff'; ox2.fillRect(0, 0, o.width, o.height);
+    await pg.render({ canvasContext: ox2, viewport: pg.getViewport({ scale: k * page.w / pg.getViewport({ scale: 1 }).width, offsetX: -ox * k, offsetY: -oy * k }) }).promise;
+    if (tok === ZW.tok) { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(o, 0, 0); }
+    o.width = o.height = 0;
+  } catch (e) { if (e && e.name !== 'RenderingCancelledException') console.warn(e); }
+}
+let zwRaf = 0;
+function zwSync(el) { if (!ZW.on || el !== ZW.el || zwRaf) return; zwRaf = requestAnimationFrame(() => { zwRaf = 0; zwDraw(true); }); }
+// un trazo recién terminado se añade al panel sin redibujar lo demás
+function zwStroke(el, st) {
+  if (!ZW.on || el !== ZW.el) return;
+  const k = ZW.z * DPR(), x = $('#zwInk').getContext('2d');
+  x.setTransform(k, 0, 0, k, -ZW.x * k, -ZW.y * k); drawStroke(x, st, k, 1, P.dark);
+}
+function zwMove(x, y, slide = 0) {
+  ZW.x = x; ZW.y = y; zwClamp(); zwDraw(); zwReveal(); updateZwUi();
+  if (slide) for (const c of [$('#zwBg'), $('#zwInk')]) c.animate([{ transform: `translateX(${slide}px)` }, { transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+function zwAdvance() {
+  const p = zwPage(), v = zwView(), x0 = ZW.x;
+  if (x0 + v.w >= p.w - 2) { zwNewLine(); return; }
+  const x = Math.min(x0 + v.w * 0.62, p.w - v.w);
+  zwMove(x, ZW.y, (x - x0) * ZW.z);
+}
+function zwBack() {
+  const v = zwView(), x0 = ZW.x;
+  if (x0 <= 1) return;
+  const x = Math.max(0, x0 - v.w * 0.62); zwMove(x, ZW.y, (x - x0) * ZW.z);
+}
+function zwNewLine() {
+  const p = zwPage(), v = zwView(), ln = zwLine(p);
+  let y = ZW.y + ln.sp;
+  if (y + v.h * 0.68 > p.h - 4) { // fin de la página: sigue en la próxima (y la crea si no existe)
+    let i = ED.note.pages.indexOf(p);
+    if (i === ED.note.pages.length - 1) insertPages(i + 1, [pageLike(p)], true);
+    ZW.el = ED.els.get(ED.note.pages[i + 1].id);
+    if (!ZW.el._mounted) mountPage(ZW.el);
+    zwMeasure(); ZW.x = Math.max(0, ln.mx - 6); zwSnapY(ln.sp * 1.2); zwClamp(); zwDraw(); zwReveal(true); updateZwUi(); return;
+  }
+  zwMove(Math.max(0, ln.mx - 6), y);
+}
+// mantiene a la vista la parte de la hoja que se está ampliando
+function zwReveal(force) {
+  const el = ZW.el, v = zwView(), h = scroller.clientHeight, y0 = el.offsetTop + ZW.y * el._ppu, y1 = y0 + v.h * el._ppu;
+  if (force || y0 < scroller.scrollTop + 8 || y1 > scroller.scrollTop + h - 8) scroller.scrollTop = y0 - h * 0.45;
+  const x0 = el.offsetLeft + ZW.x * el._ppu, x1 = x0 + v.w * el._ppu;
+  if (x0 < scroller.scrollLeft || x1 > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = x0 - 20;
+}
+function zwAfterStroke(b) {
+  const v = zwView();
+  clearTimeout(ZW.adv);
+  if (S.zwAuto === false || curTool === 'eraser') return;
+  if (b.x1 - 1 > ZW.x + v.w * 0.74) ZW.adv = setTimeout(() => { if (ZW.on && P.id === null) zwAdvance(); }, 650);
+}
+function zwZoom(f) {
+  const v = zwView(), cy = ZW.y + v.h * 0.68;
+  S.zwMag = clamp(Math.round(S.zwMag * f * 10) / 10, 1.4, 5); saveS();
+  zwMeasure(); ZW.y = cy - zwView().h * 0.68; zwClamp(); zwDraw(); updateZwUi();
+}
+function updateZwUi() { $('#zwMag').textContent = S.zwMag.toFixed(1).replace('.', ',') + '×'; }
+function zwRelayout() {
+  if (!ZW.on) return;
+  const el = ED.els.get(ZW.el.dataset.id);
+  if (!el) { closeZoomWin(); return; }
+  ZW.el = el; zwMeasure(); zwClamp(); zwDraw(); zwReveal();
+}
+function zwDown(e) {
+  if (e.pointerType === 'touch' && !S.fingerDraw) return; // la palma puede descansar sobre el panel
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (P.id !== null) return;
+  if (!INK.includes(curTool) && curTool !== 'eraser') { toast('En la lupa se escribe y se borra. Para lo demás usa la hoja'); return; }
+  e.preventDefault(); clearTimeout(ZW.adv); hideTransient();
+  if (e.pointerType === 'pen') { ED.penDown = true; cancelGesture(); }
+  try { zwBody.setPointerCapture(e.pointerId); } catch (_) {}
+  if (!ZW.el._mounted) mountPage(ZW.el);
+  ZW.r = zwBody.getBoundingClientRect();
+  P = { id: e.pointerId, el: ZW.el, page: zwPage(), ppu: ZW.z, zw: true, ptype: e.pointerType, t0: now(), cx: e.clientX, cy: e.clientY, moved: false,
+    rect: { left: ZW.r.left - ZW.x * ZW.z, top: ZW.r.top - ZW.y * ZW.z } };
+  const [x, y] = toPage(e); P.x0 = x; P.y0 = y;
+  if (curTool === 'eraser') startErase(x, y); else startStroke(x, y, e);
+}
+zwBody.addEventListener('pointerdown', zwDown);
+zwBody.addEventListener('pointermove', onMove);
+zwBody.addEventListener('pointerup', onUp);
+zwBody.addEventListener('pointercancel', onUp);
+for (const t of ['touchstart', 'touchmove']) $('#zw').addEventListener(t, e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
+$('#zw').addEventListener('click', e => {
+  const a = e.target.closest('[data-zw]')?.dataset.zw; if (!a) return;
+  clearTimeout(ZW.adv);
+  if (a === 'x') closeZoomWin();
+  if (a === 'next') zwAdvance();
+  if (a === 'prev') zwBack();
+  if (a === 'nl') zwNewLine();
+  if (a === '-') zwZoom(1 / 1.2);
+  if (a === '+') zwZoom(1.2);
+});
+$('#btnZw').onclick = () => (ZW.on ? closeZoomWin() : openZoomWin());
+
 // ================================================================
 //  Cuentagotas con lupa (como Procreate): clona cualquier color de la hoja,
 //  de una foto insertada, de un PDF o de una imagen del iPad
@@ -2385,6 +2831,8 @@ function touchEnd(e) {
   }
   if (!GS.moved && GS.max === 4 && dur < 450) toggleFocus();
   if (!GS.moved && GS.max === 1 && dur < 350 && GS.mode === 'pan' && !penActive()) fingerTap(GS.x, GS.y);
+  if (GS.mode === 'zw' && !GS.moved) GS.moved = true;
+  if (endPull(true)) { GS.mode = null; return; }
   if (GS.mode === 'pan' && GS.hist && GS.hist.length > 1) {
     const a = GS.hist[0], b = GS.hist[GS.hist.length - 1], dt = b[2] - a[2];
     if (dt > 0 && now() - b[2] < 80) {
@@ -2399,6 +2847,23 @@ function touchEnd(e) {
     }
   }
   GS.mode = null;
+}
+// Tirar hacia arriba al final de la nota añade una página
+function pullMove(want) {
+  const over = want - (scroller.scrollHeight - scroller.clientHeight), el = $('#pullAdd');
+  GS.pull = over > 8 ? over : 0;
+  if (!GS.pull) { el.classList.remove('show'); pagesEl.style.translate = ''; return; }
+  const d = 110 * (1 - Math.exp(-over / 160));
+  pagesEl.style.translate = `0 ${-d}px`;
+  el.classList.add('show'); el.classList.toggle('ready', over > 110);
+  $('span', el).textContent = over > 110 ? 'Suelta para añadir una página' : 'Sigue tirando para añadir una página';
+}
+function endPull(done) {
+  if (!GS.pull) return false;
+  const ok = done && GS.pull > 110; GS.pull = 0;
+  pagesEl.style.translate = ''; $('#pullAdd').classList.remove('show', 'ready');
+  if (ok) { buzz(15); const n = ED.note.pages; insertPages(n.length, [pageLike(n[n.length - 1])]); }
+  return ok;
 }
 scroller.addEventListener('touchend', touchEnd);
 scroller.addEventListener('touchcancel', touchEnd);
@@ -2448,11 +2913,12 @@ $('#btnAdd').onclick = e => {
     });
   });
 };
-function insertPages(at, pages) {
+function insertPages(at, pages, quiet = false) {
   const before = ED.note.pages.slice();
   ED.note.pages.splice(at, 0, ...pages);
   pushUndo(docEntry(before));
   buildPages();
+  if (quiet) return;
   setTimeout(() => scrollToPage(at), 30);
   toast(pages.length === 1 ? 'Página añadida' : `${pages.length} páginas añadidas`);
 }
@@ -2622,7 +3088,7 @@ function liveSpacing(t, sp) {
   ED.note.pages = ED.note.pages.map(p => {
     if (p.pdf || !p.paper || p.paper.t !== t) return p;
     const np = Object.assign({}, p, { paper: Object.assign({}, p.paper, { sp }) });
-    const el = ED.els.get(p.id); if (el) { el._page = np; if (el._mounted) { drawBg(el); if (el._det) renderDetailBg(el); } }
+    const el = ED.els.get(p.id); if (el) { el._page = np; if (el._mounted) { drawBg(el); if (el._det) renderDetailBg(el); if (ZW.on && el === ZW.el) zwDraw(); } }
     return np;
   });
 }
@@ -2630,13 +3096,19 @@ $('#btnMore').onclick = e => {
   const cp = ED.note.pages[currentPageIndex()], cdef = !cp.pdf && cp.paper && TP.TPL[cp.paper.t];
   const spRow = cdef && cdef.sp ? (() => { const v = cp.paper.sp || cdef.sp[1], [mn, mx] = spRange(cdef);
     return `<div class="ph">${spLabel(cp.paper.t)}</div><div class="row" style="padding:2px 6px"><input type="range" id="msp" min="${mn}" max="${mx}" step="0.5" value="${v}"><span class="val" id="mspv" style="min-width:58px">${fmtMM(v)}</span></div><div style="font-size:11px;color:var(--mut);padding:0 6px 6px">Se aplica a las páginas con la plantilla «${esc(cdef.name)}».</div>`; })() : '';
-  popover(e.currentTarget, `${spRow}<button class="menu-i" data-a="paper"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Papel y plantilla</button>
+  const tile = (id, l, ic) => `<button data-px="${id}">${$(id + ' svg').outerHTML}<span>${l}</span></button>`;
+  popover(e.currentTarget, `<input class="field mtitle" id="mTitle" value="${esc(ED.note.title)}" aria-label="Título de la nota" autocomplete="off" spellcheck="false">
+    <div class="tiles">${tile('#btnAdd', 'Insertar')}${tile('#btnPages', 'Páginas')}${tile('#btnShare', 'Compartir')}${tile('#btnRec', ED.rec ? 'Detener' : 'Audio')}</div>
+    ${spRow}<button class="menu-i" data-a="paper"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Papel y plantilla</button>
     <div class="row" style="padding:4px 6px"><button class="btn" data-z="-">−</button><button class="btn" data-z="fit" style="flex:1;justify-content:center">Ajustar al ancho · ${Math.round(ED.zoom * 100)}%</button><button class="btn" data-z="+">+</button></div>
     <div class="tog" style="padding:10px 6px"><div class="tl">Dibujar con el dedo<small>Apagado: solo el Apple Pencil escribe y el dedo desplaza</small></div><input type="checkbox" class="sw-t" id="fd" ${S.fingerDraw ? 'checked' : ''}></div>
+    <button class="menu-i" data-a="laser"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l9-9"/><circle cx="17" cy="7" r="2.2"/><path d="M17 1.8v1.6M17 10.6v1.6M22.2 7h-1.6M13.4 7h-1.6"/></svg>Puntero láser</button>
     <button class="menu-i" data-a="tools"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>${S.hideTools ? 'Mostrar lápices' : 'Ocultar lápices'}</button>
     <button class="menu-i" data-a="focus"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Pantalla limpia<small>4 dedos</small></button>
     <button class="menu-i" data-a="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>`, pop => {
     $('#fd', pop).addEventListener('change', ev => { S.fingerDraw = ev.target.checked; saveS(); });
+    $('#mTitle', pop).addEventListener('input', ev => { ED.note.title = ev.target.value || 'Sin título'; $('#noteTitle').value = ev.target.value; changed(); });
+    $('#mTitle', pop).addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.target.blur(); closePop(); } });
     const msp = $('#msp', pop);
     if (msp) {
       let before = null;
@@ -2644,6 +3116,7 @@ $('#btnMore').onclick = e => {
       msp.addEventListener('change', () => { if (before) { pushUndo(docEntry(before)); before = null; } });
     }
     pop.addEventListener('click', ev => {
+      const px = ev.target.closest('[data-px]'); if (px) { closePop(); $(px.dataset.px).click(); return; }
       const z = ev.target.closest('[data-z]')?.dataset.z;
       if (z) {
         const m = [scroller.getBoundingClientRect().left + scroller.clientWidth / 2, scroller.getBoundingClientRect().top + scroller.clientHeight / 2];
@@ -2659,6 +3132,7 @@ $('#btnMore').onclick = e => {
       if (a === 'settings') openSettings();
       if (a === 'focus') toggleFocus(true);
       if (a === 'tools') toggleTools();
+      if (a === 'laser') setTool('laser');
     });
   });
 };
@@ -2668,7 +3142,7 @@ const spRange = def => [Math.max(8, Math.round(def.sp[0] * 0.6)), Math.round(def
 const spLabel = t => (['grid', 'dots', 'iso'].includes(t) ? 'Tamaño del cuadro' : 'Separación de renglones');
 // ---------- Pantalla de plantillas (como GoodNotes/Notability) ----------
 function openTemplates({ mode = 'new' } = {}) {
-  closePop(); closeModal();
+  closePop(); closeModal(); $('#toast').classList.remove('show');
   const inEditor = mode === 'apply' && ED.note;
   const pi = inEditor ? currentPageIndex() : 0, page = inEditor ? ED.note.pages[pi] : null;
   const base = page && !page.pdf ? page.paper : defaultPaper();
@@ -2910,8 +3384,8 @@ async function renderPageToCanvas(page, widthPx, { paper = true } = {}) {
   return c;
 }
 async function makeThumb(n) {
-  const c = await renderPageToCanvas(n.pages[0], 300);
-  return c.toDataURL('image/jpeg', 0.72);
+  const c = await renderPageToCanvas(n.pages[0], 400);
+  const u = c.toDataURL('image/jpeg', 0.8); c.width = c.height = 0; return u;
 }
 
 // ---------- Exportar PDF (anotaciones vectoriales sobre el PDF original) ----------
@@ -3153,24 +3627,38 @@ async function openSettings() {
   let est = '';
   try { const e = await navigator.storage.estimate(); est = `${(e.usage / 1048576).toFixed(1)} MB usados`; } catch (_) {}
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
-  const tg = (id, label, sub, on) => `<div class="tog"><div class="tl">${label}<small>${sub}</small></div><input type="checkbox" class="sw-t" id="${id}" ${on ? 'checked' : ''}></div>`;
+  const tg = (id, label, sub, on) => `<div class="tog"><div class="tl">${label}${sub ? `<small>${sub}</small>` : ''}</div><input type="checkbox" class="sw-t" id="${id}" ${on ? 'checked' : ''}></div>`;
+  const sg = (attr, list, cur, id = '') => `<div class="seg" ${id}>${list.map(([k, l]) => `<button data-${attr}="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const grp = (title, body, foot = '') => `<div class="ph">${title}</div><div class="grp">${body}</div>${foot ? `<div class="gfoot">${foot}</div>` : ''}`;
   const w = modal('Ajustes', `
-    ${tg('sFw', 'Hoja a todo el ancho', 'Sin márgenes alrededor de la hoja; la barra de grosor flota encima', S.fullWidth)}
-    ${tg('sFd', 'Dibujar con el dedo', 'Apagado: rechazo de palma, solo el Apple Pencil escribe', S.fingerDraw)}
-    ${tg('sGe', 'Gestos de deshacer', 'Toque con 2 dedos deshace · con 3 dedos rehace', S.gestures)}
-    ${`<div class="ph">Formas geométricas</div><div class="seg" data-shp>${[['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']].map(([k, l]) => `<button data-shm="${k}" class="${S.shapeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div><div style="font-size:12px;color:var(--mut);padding:6px 4px">Automático: las figuras grandes se ajustan al soltar. Al mantener: deja quieto el lápiz al final; luego arrástralo para escalar y girar, y apoya un dedo para una forma perfecta.</div>
-  <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}" style="width:130px"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div><div style="font-size:12px;color:var(--mut);padding:0 4px 6px">Bajo = la tinta sigue al lápiz sin retraso. Alto = líneas más suaves.</div>`}
-    <div class="ph">Barra de grosor</div><div class="seg">${[['left', 'Izquierda'], ['right', 'Derecha'], ['off', 'Oculta']].map(([k, l]) => `<button data-rside="${k}" class="${S.railSide === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="row"><label>Tiempo para ajustar forma</label><input type="range" id="sHm" min="250" max="1000" step="50" value="${S.holdMs}" style="width:140px"><span class="val" id="sHv">${S.holdMs} ms</span></div>
-    <div class="row"><label>Sensibilidad a la presión</label><input type="range" id="sPg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}" style="width:140px"></div>
-    <div class="ph">Rendimiento</div><div class="seg" id="sPerf">${Object.entries(PERF_PROFILES).map(([k, p]) => `<button data-perf="${k}" class="${S.perf === k ? 'on' : ''}">${p.label}</button>`).join('')}</div>
-    <div style="font-size:12px;color:var(--mut);padding:6px 4px">Equilibrado está ajustado al iPad mini 5. Ligero ahorra más memoria en PDF grandes. Calidad usa lienzos más grandes (iPad Pro o Air recientes).</div>
-    <button class="menu-i" id="sAi">${AI_ICON}Inteligencia artificial (Gemini y Groq)<small>${AI.ready() ? 'Configurada' : 'Sin clave'}</small></button>
-    ${tg('sHa', 'Vibración', 'Respuesta háptica en botones y al escribir (Android)', S.haptics)}
-    <div class="tog"><div class="tl">Almacenamiento<small>${est}${persisted ? ' · protegido contra borrado' : ' · instala la app en tu pantalla de inicio para protegerlo'}</small></div>${persisted ? '' : '<button class="btn" id="sPe">Proteger</button>'}</div>
-    <p style="font-size:12px;color:var(--mut);margin-top:14px">Trazo ${VERSION} · Todo se guarda en este dispositivo, sin conexión.<br>Gestos: 2 dedos deshacer · 3 dedos rehacer · 4 dedos pantalla limpia · mantener un dedo = cuentagotas.<br>Teclado: P pluma, B bolígrafo, L lápiz, H resaltador, E borrador, S lazo, T texto, X láser, F pantalla limpia.</p>`);
+    ${grp('Escritura', `
+      ${tg('sPr', 'Tinta adelantada', 'Dibuja la punta unos milisegundos por delante del lápiz para que la sientas pegada', S.predict)}
+      ${tg('sPa', 'Protección de palma', 'Ignora la mano apoyada cerca de donde escribes', S.palm)}
+      ${tg('sSc', 'Tachar para borrar', 'Un rayón de ida y vuelta sobre lo escrito lo borra', S.scribble)}
+      ${tg('sEb', 'Volver al lápiz al borrar', 'Tras usar el borrador regresa a tu último lapicero', S.eraserBack)}
+      ${tg('sFd', 'Dibujar con el dedo', 'Apagado: solo el Apple Pencil escribe y el dedo desplaza', S.fingerDraw)}
+      <div class="row"><label>Estabilizador</label><input type="range" id="stb" min="0" max="0.8" step="0.02" value="${S.stab}"><span class="val" id="stbv">${Math.round(S.stab * 100)}</span></div>
+      <div class="row"><label>Sensibilidad a la presión</label><input type="range" id="sPg" min="0.4" max="1.6" step="0.05" value="${S.pressureGamma}"><span class="val"></span></div>`)}
+    ${grp('Figuras geométricas', `${sg('shm', [['auto', 'Automático'], ['hold', 'Al mantener'], ['off', 'Apagado']], S.shapeMode, 'data-shp')}
+      <div class="row"><label>Tiempo de espera</label><input type="range" id="sHm" min="250" max="1000" step="50" value="${S.holdMs}"><span class="val" id="sHv">${S.holdMs} ms</span></div>`,
+      'Automático ajusta figuras grandes al soltar; el primer «deshacer» recupera tu trazo a mano. Con «Al mantener», deja quieto el lápiz al final, arrástralo para escalar y apoya un dedo para una forma perfecta.')}
+    ${grp('Pantalla', `
+      <div class="row"><label>Tema</label>${sg('theme', [['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Automático']], S.theme)}</div>
+      ${tg('sFw', 'Hoja a todo el ancho', 'Sin márgenes alrededor de la hoja', S.fullWidth)}
+      <div class="row"><label>Barra lateral de grosor</label>${sg('rside', [['off', 'Oculta'], ['left', 'Izq.'], ['right', 'Der.']], S.railSide)}</div>
+      ${tg('sGe', 'Gestos de deshacer', 'Toque con 2 dedos deshace · con 3 dedos rehace', S.gestures)}
+      ${tg('sHa', 'Vibración', 'En botones, solo Android', S.haptics)}`)}
+    ${grp('Rendimiento', sg('perf', Object.entries(PERF_PROFILES).map(([k, p]) => [k, p.label]), S.perf, 'id="sPerf"'), 'Equilibrado está ajustado al iPad mini 5. Ligero ahorra memoria con PDF grandes.')}
+    ${grp('Inteligencia artificial y datos', `<button class="menu-i" id="sAi">${AI_ICON}Gemini y Groq<small>${AI.ready() ? 'Configurada' : 'Sin clave'}</small></button>
+      <div class="tog"><div class="tl">Almacenamiento<small>${est}${persisted ? ' · protegido contra borrado' : ' · instala la app en tu pantalla de inicio para protegerlo'}</small></div>${persisted ? '' : '<button class="btn sm" id="sPe">Proteger</button>'}</div>
+      <button class="menu-i" id="sNews">Novedades y gestos<small>v${VERSION}</small></button>`, 'Todo se guarda en este dispositivo y funciona sin conexión.')}`);
   const bind = (id, key) => $('#' + id, w).addEventListener('change', e => { S[key] = e.target.checked; saveS(); });
-  bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sHa', 'haptics');
+  bind('sFd', 'fingerDraw'); bind('sGe', 'gestures'); bind('sHa', 'haptics'); bind('sPr', 'predict'); bind('sPa', 'palm'); bind('sSc', 'scribble'); bind('sEb', 'eraserBack');
+  w.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => {
+    S.theme = b.dataset.theme; saveS(); applyTheme(); if (ED.note) renderToolOpts();
+    w.querySelectorAll('[data-theme]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  $('#sNews', w).onclick = () => { closeModal(); openNews(); };
   $('#sFw', w).addEventListener('change', e => { S.fullWidth = e.target.checked; saveS(); if (ED.note) setTimeout(relayoutKeep, 0); });
   bindShapeCtl(w);
   w.querySelectorAll('[data-perf]').forEach(b => b.addEventListener('click', () => {
@@ -3186,6 +3674,17 @@ async function openSettings() {
   $('#sHm', w).addEventListener('input', e => { S.holdMs = +e.target.value; $('#sHv', w).textContent = S.holdMs + ' ms'; saveS(); });
   $('#sPg', w).addEventListener('input', e => { S.pressureGamma = +e.target.value; saveS(); });
   $('#sPe', w)?.addEventListener('click', async () => { const ok = await navigator.storage.persist?.(); toast(ok ? 'Almacenamiento protegido' : 'Safari lo protege al instalar la app en Inicio'); });
+}
+// ---------- Novedades ----------
+function openNews() {
+  const it = (ic, t, d) => `<li><span>${ic}</span><div><b>${t}</b>${d}</div></li>`, sv = p => `<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
+  modal('Trazo 8', `<ul class="news">
+    ${it(sv('<rect x="3" y="4" width="18" height="9" rx="2"/><path d="M6 17h12M8 20.5h8"/><path d="M7 9.5c2-3 3 2 5 0s3 0 5-1"/>'), 'Lupa de escritura', 'Escribe grande abajo y queda pequeño en la hoja. Avanza sola y baja de renglón.')}
+    ${it(sv('<path d="M3 12c2-6 3 6 5 0s3 6 5 0 3 6 5 0"/><path d="M4 19h16"/>'), 'Tachar para borrar', 'Raya de ida y vuelta sobre una palabra y desaparece. Si no te gusta, apágalo en Ajustes.')}
+    ${it(sv('<path d="M9 11V5a2 2 0 0 1 4 0v5l5 1.5c1 .3 1.5 1 1.3 2L18 20H9l-4-6c-.6-1 .6-2 1.6-1.4L9 14"/>'), 'Herramienta momentánea', 'Mantén pulsado el borrador con la otra mano, borra con el lápiz y suelta: vuelves a tu lapicero.')}
+    ${it(sv('<path d="M12 19V6m0 0-5 5m5-5 5 5"/><path d="M5 21h14"/>'), 'Tira al final para añadir página', 'Sigue desplazando hacia arriba al terminar la nota y suelta.')}
+    ${it(sv('<path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5V4.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V13c0 5-2 8-6 8-3 0-4.5-1.5-6.5-5L2.8 14"/>'), 'Protección de palma', 'Trazo reconoce la palma cerca del lápiz para que la hoja se quede quieta.')}
+    </ul><p class="gfoot">Gestos: 2 dedos deshacer · 3 dedos rehacer · 4 dedos pantalla limpia · mantener un dedo clona un color.</p>`, { footer: '<button class="btn primary" data-close>Entendido</button>' });
 }
 // ================================================================
 //  Guardar en el iPad (Archivos) y abrir desde el iPad
@@ -3823,6 +4322,7 @@ function openAiSettingsWith(selId, v) {
   await DB.open();
   try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch (_) {}
   await renderLibrary();
+  if (localStorage.getItem('trazo.news') !== '8') { localStorage.setItem('trazo.news', '8'); if (LIB.metas.length) openNews(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, TRO, blocksFromItems, pdfTextItems, startTrOverlay, stopTrOverlay, fixTrPage, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText };
+  window.__trazo = { DB, ED, S, T, G, GS, outlineOf, buildPdf, renderPageToCanvas, openNote, setTool, undo, redo, get curTool() { return curTool; }, get P() { return P; }, zoomAt, AI, AIS, runAi, openAiPanel, setAiZone, pageTextFor, TRO, blocksFromItems, pdfTextItems, startTrOverlay, stopTrOverlay, fixTrPage, itemsToText, renderInkRect, get PERF() { return PERF; }, get pdfOpen() { return pdfDocs.size; }, get imgsOpen() { return IMGS.size; }, changed, setPerf, clearAiZone, noteFromText, ZW, openZoomWin, closeZoomWin, zwAdvance, zwNewLine, zwView, SPRING, liveTip, bbOf, applyTheme };
 })();

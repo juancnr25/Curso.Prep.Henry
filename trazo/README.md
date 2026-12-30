@@ -5,6 +5,18 @@ PWA tipo Notability optimizada para iPad mini 5 y Apple Pencil (1.ª gen). Funci
 **Abrir:** https://juancnr25.github.io/Curso.Prep.Henry/trazo/
 En Safari toca Compartir → *Añadir a pantalla de inicio* para instalarla (así Safari no borra tus notas).
 
+## Novedades v8 · escritura e interfaz
+- **Una sola barra de 52 px** (antes 104): plumas ilustradas que asoman con su tinta en la punta, grosor con muestra real, colores y acciones. La barra lateral de grosor queda como opción en Ajustes.
+- **Lupa de escritura**: panel inferior ampliado (1,4× a 5×); avanza sola en la zona derecha, baja un renglón exacto y crea la página siguiente. Un toque en la hoja o arrastrar el recuadro la mueve.
+- **Tinta en vivo nítida con cualquier zoom**: la capa en vivo mide lo mismo que la pantalla, así que la memoria no crece al ampliar. La punta se dibuja en la posición real del lápiz más ~14 ms de adelanto (se puede apagar).
+- **Tachar para borrar**, **herramienta momentánea** (mantener pulsada con la otra mano) y **volver al lápiz al borrar**.
+- **Palma**: margen de 8 px antes de desplazar, se ignoran contactos cerca de lo escrito y la hoja vuelve a su sitio si la mano la movió antes de bajar el lápiz.
+- Con un panel abierto, el lápiz lo cierra y escribe en el mismo toque. Los controles flotantes se apartan mientras escribes.
+- Figuras automáticas: el primer «deshacer» recupera el trazo a mano. Una pausa corta al final de una letra ya no la convierte en figura.
+- Tirar hacia arriba al final (o el botón «Añadir página») agrega una hoja. Indicador de página que abre el gestor.
+- Tema oscuro, claro o automático. Biblioteca por fechas, con lomo del color de la carpeta y notas fijadas.
+- Nuevo grano del lápiz de grafito.
+
 ## Novedades v7.1 · traducción encima del PDF
 - En el panel ✦ toca **Ver la traducción encima del PDF**: cada párrafo queda tapado por su traducción, en el mismo lugar y con la letra ajustada al espacio.
 - Detecta columnas, viñetas y palabras cortadas con guion; los números sueltos (de página) no se traducen.

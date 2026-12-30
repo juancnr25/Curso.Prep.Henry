@@ -147,5 +147,25 @@ ok(near(full, part.filter(p => p[0] > 63 && p[0] < 117)), 'los tramos en vivo ca
   const seg = AI.parseSegments('[[1]]\nUno\n\n[[ 2 ]] Dos\n[[4]] fuera\n[[3]]', 3);
   ok(seg[0] === 'Uno' && seg[1] === 'Dos' && seg[2] === null, 'parseSegments lee las marcas y detecta las faltantes');
 }
+
+{
+  // tinta adelantada
+  const lin = Array.from({ length: 8 }, (_, i) => [i * 5, 0, i * 5]);
+  const q = G.predictPoint(lin, 14, 14);
+  ok(q && q[0] > 35 && q[0] < 49 && Math.abs(q[1]) < 1e-9, 'predice hacia adelante en línea recta: ' + (q && q[0].toFixed(1)));
+  const corner = [[0, 0, 0], [10, 0, 10], [20, 0, 20], [30, 0, 30], [30, 10, 41], [30, 20, 52]];
+  ok(!G.predictPoint(corner.slice(0, 5), 14) || G.predictPoint(corner.slice(0, 5), 14)[0] <= 45, 'no se dispara en una esquina');
+  ok(G.predictPoint([[0, 0, 0], [0.1, 0, 10], [0.2, 0, 20], [0.3, 0, 30]], 14) === null, 'a baja velocidad no predice');
+  ok(G.predictPoint([[0, 0, 0], [500, 0, 5], [900, 0, 10], [1400, 0, 16]], 14, 14)[0] <= 1414.01, 'el adelanto tiene tope');
+  // tachar para borrar
+  const zig = (w, h, n) => { const a = [[0, 0]]; for (let i = 1; i <= n; i++) { const X = i % 2 ? w : 0, Y = h * i / n, [px, py] = a.at(-1); for (let k = 1; k <= 8; k++) a.push([px + (X - px) * k / 8, py + (Y - py) * k / 8]); } return a; };
+  ok(G.scribbleHull(zig(60, 20, 8)) !== null, 'rayón de 8 pasadas detectado');
+  ok(G.scribbleHull(zig(60, 60, 3)) === null, 'una Z no es un rayón');
+  const cursive = Array.from({ length: 200 }, (_, i) => [i * 0.8 + Math.sin(i / 3) * 4, Math.cos(i / 3) * 8]);
+  ok(G.scribbleHull(cursive) === null, 'letra cursiva (mmmm) no es un rayón');
+  ok(G.scribbleHull(Array.from({ length: 80 }, (_, i) => [40 * Math.cos(i / 6), 40 * Math.sin(i / 6)])) === null, 'dar dos vueltas a un círculo no borra');
+  const hull = G.convexHull([[0, 0], [10, 0], [10, 10], [0, 10], [5, 5]]);
+  ok(hull.length === 4 && G.coverage([[5, 5], [20, 20]], hull) === 0.5 && G.coverage([[11, 5]], hull, 2) === 1, 'envolvente y cobertura');
+}
 console.log(`Unitarias: ${pass} OK, ${fail} fallas`);
 process.exit(fail ? 1 : 0);
