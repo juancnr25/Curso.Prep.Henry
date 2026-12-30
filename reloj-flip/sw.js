@@ -1,5 +1,5 @@
 // Sube la versión en cada despliegue para forzar la actualización del caché
-const CACHE = 'reloj-flip-v4';
+const CACHE = 'reloj-flip-v5';
 // Rutas relativas: funciona igual en Netlify (raíz) y en GitHub Pages (subcarpeta)
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
